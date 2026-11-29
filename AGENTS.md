@@ -7,7 +7,9 @@ the engineering. This file is the hand-over between agent sessions.
 written here and in the repository.
 
 > **Sent here only to REVIEW?** Since 2026-11-29 the owner sends agents from other chats to look for
-> errors and security problems and to advise. If that is what he asked of you, you are not the next
+> errors and security problems and to advise (the first review was made that day; what it found and
+> what became of each finding is in section 2, 4.21.0 - look there before you report the same thing
+> again). If that is what he asked of you, you are not the next
 > engineer, and nothing in this file is a task for you. **Change nothing:** no edit of a file, no
 > commit, no push, no pull request, no tag, no release, no edit of pull request #1, of an issue or of
 > a setting of the repository. The GitHub access of your session acts as the owner and could do all of
@@ -506,6 +508,25 @@ written here and in the repository.
   repository connected and the link in the text (the repository is public; not tried); he brings
   the report here, and nothing is mended in the other chat. He was told as well that nobody has
   checked this program for security so far.
+- **2026-11-29, after reply #33** (about 11:30 UTC, two hours later; no files, one long message). It
+  begins «це я хочу добавити» and gives two wishes in the words of an AI (pasted, with headings and
+  bold type): a slider - «Повзунок «Прибрати кольорові рефлекси з фону» (чистий білий / сірий
+  вініл)», «окремий повзунок «Нейтральність фону» (для білих, сірих і чорних фонів). Він м’яко
+  прибиратиме паразитний кольоровий відтінок тільки на вінілі, не чіпаючи шкіру, одяг, кольоровий
+  дим чи кольорові гелеві фільтри» - and «Тихий запуск без чорних вікон і кнопка «Перезапустити /
+  Зупинити сервер» прямо з меню плагіна: щоб про існування .bat-файлів ви взагалі забули і все
+  керувалося тільки мишкою з Photoshop». Then, in his own words: «а це агент написа при перевірці»
+  - and the whole report of the reviewing agent: 12 findings and 3 ideas, made on commit `cccf3be` by
+  reading and by running the checks. So he did what reply #33 described the same morning and
+  brought the report here, as asked. The reviewer changed nothing in the repository (looked at
+  before anything else: two branches, 19 tags, 19 releases, pull request #1 as it was - the
+  reviewer either worked without the repository connected or pushed nothing).
+  4.21.0 answers all of it (reply #34, section 2): both wishes built; every finding checked against
+  the code - eleven true, one half true (finding 12: a file it calls missing exists), all but four
+  parts mended, the four named to him with the reason.
+  Read from this, not said by him: the wishes may come from the reviewer's own list of ideas (its
+  second idea is the stop button) or from a third chat. He does not say which of the findings he
+  cares about; he passes the whole report on and expects the engineer to deal with it.
 
 ## 2. What is in the repository
 
@@ -1853,10 +1874,168 @@ second plugin next to the installed one and lose his presets.
     by hand is found at the next press); anything about the emoji of the small buttons (section
     3, open questions).
 
+- **4.21.0** — the neutral backdrop, the server without a window, and what the first review found;
+  after his message of 2026-11-29 (section 1). The engine, the server, the launcher, the panel.
+  - **«Нейтральність фону»** (`bgNeutral`, 0-100, default 0; `_neutralize_backdrop`, constants
+    `NEUTRAL_*`, the stage between the stains and the blur: `k_neutral`, cache name "neutral"). A
+    pixel of the backdrop moves to the grey of its own luma by slider / 100: `rgb - luma` is taken
+    away, so the luma stays to the level. Read on the reduced copy the stains use (900 / 1400 px),
+    added to the frame, ended at the outline by `_tone_gate` - the pattern of «Розводи».
+    Everything that is not the person is backdrop: the floor under a stand and white smoke carry
+    the same cast, and a patch left warm in a neutral backdrop shows (the first draft kept the gear
+    and smoke maps out; on `1.jpg` that left a warm stripe along a cart at the border).
+    What decides what is a cast: the strength of the tint, `(max - min) / (max + 0.25)` of the
+    three channels, smoothed a little. Up to `NEUTRAL_SAT_FULL` 0.16 it goes, from
+    `NEUTRAL_SAT_KEEP` 0.30 it stays ("meant": a gel, a coloured thing), between them it fades.
+    His backdrops measure 0.085-0.09 all over (a warm tint of his developing); the red reflex on
+    the floor of `0Q5A3534` about 0.15-0.18; the blue gel of `3.jpg` 0.45 and more. The floor 0.25
+    is what makes black vinyl count: a few levels of blue on a value of thirty are a weak tint.
+    The rim of meant colour: a weak tint of the same hue (cosine of the two tints 0.5 -> 0.9) near
+    it (a wide blur of the meant colour, sigma 10% of the long side, reach about twice that) is
+    kept. Without it the right third of the blue pool of `3.jpg` went grey with a visible border.
+    A switch for the whole frame ("lit with colour: do nothing") was built first and thrown away:
+    it turned the tool off on `0Q5A3522` as soon as a strip of the red dress was missing from the
+    silhouette, it could not be overridden, and between its two thresholds two frames of one series
+    got different strengths.
+    Next to the person the reduced copy mixes backdrop and clothes in one pixel; a correction read
+    there paints the opposite of the dress beside it. So it is read where the copy shows backdrop
+    alone (`fg < 0.02`, eroded) and continued from there (`_wide_blur`, a normalised average, in
+    two reaches). `_wide_blur` computes a wide Gaussian on a copy reduced until the sigma is four
+    pixels: the direct blur with a kernel of 800 px cost 7 s per frame here.
+    Not a matter of the preset: the slider is the user's own, like the mixer brush and the stands
+    (`normalizedPresetConfig` gives the slider's value, `presetConfigToSave` drops it, the settings
+    keep it as `neutral`). A preset that carried it would put it to 0 at every window, because the
+    automatic preset puts a preset on the controls each time.
+    Seen on his frames (stand-in silhouettes): `0Q5A3534` - the brown-grey backdrop turns neutral,
+    the pink floor by the hem turns grey, no halo at the dress, the people as they were;
+    `0Q5A3522`, `1.jpg` the same; `3.jpg` - the pool stays. Cost: within the noise of a run.
+    LIMITS, all told to him: a pale-coloured thing the silhouette does not hold goes grey too (the
+    eraser brings it back); a weak tint farther from coloured light than the reach goes; a coloured
+    backdrop (beige, blue paper) turns grey at 100; a cast ON the person is not touched. NOT seen:
+    the real silhouette at hair and hems. `stats["neutral"]` says the slider and the share of the
+    backdrop that carries meant colour; the panel does not show it yet.
+  - **The server without a window.** `setup_launcher.py` writes `server/launch_server_quiet.vbs`:
+    `WshShell.Run "cmd.exe /c ""<start_gpu_server.bat>"" --quiet", 0, False` - window style 0. The
+    address `cleanvinyl2://` runs that script (HKCU, as before). `start_gpu_server.bat --quiet` does
+    what it always did (is our server there already; is one of this folder warming up; stop the
+    python that holds the port) and then runs `server.py --quiet`, which writes what it would print
+    into `server/server.log` (2 MB, then kept once as `server.old.log`). A failed start writes its
+    reason there too; no `pause` in this mode. The scheduled task `CleanVinylPro2Server` ("highest
+    privileges") is not made any more and is deleted by the installer; nothing asks for
+    Administrator rights at run time (`start_gpu_server.bat`, `restart_gpu_server.bat`). The
+    installer and `setup_ps_launch.bat` still raise themselves: they must, to delete that task,
+    and the installer's own path is the one that works on his PC. Why the server ever ran raised
+    is not recorded anywhere; nothing it does needs it.
+    The panel: «⏹ Зупинити сервер» and «🔄 Перезапустити» under «Звільнити VRAM»
+    (`stopServerManual`, `restartServerManual`; `POST /shutdown` answers and ends the process 0.3 s
+    later). A press while a photo is processed must be repeated. A server of 4.20.0 or older has no
+    `/shutdown` (404): the panel says to close its window (`SERVER_OLD_NOTE`) and starts nothing
+    over it. A server that hangs: «Перезапустити» gets no answer, starts the launcher, and the
+    `.bat` kills the python on the port after its 10 s wait - about a minute in all; «Зупинити»
+    cannot stop such a server (a plugin cannot kill a process).
+    The transition on his PC: `install_windows.bat` (raised) stops the old raised server and
+    deletes the task; from then on nothing is raised. If he only unpacks the archive, the old
+    script and the old task still start the new `.bat` minimised and raised - it works as 4.20.0.
+    If an old raised server holds the port when an unraised start comes, the `.bat` says so
+    (window) or writes it into the log (quiet), and the panel shows its error card.
+  - **Who may talk to the server** (`LocalCallersOnly` in `server.py`, the outermost layer). A
+    request of a web page is answered 403 before anything else sees it. A page is told by what it
+    cannot forge or leave out: `Sec-Fetch-Site: cross-site / same-site` (every current browser, on
+    every request), `Origin: http(s)://…` (every writing request and every preflight), a `Host`
+    that is not 127.0.0.1 / localhost / [::1] (DNS rebinding). **What is NOT known: what UXP
+    sends, and whether its `fetch` wants CORS headers on the answer.** Adobe's documentation says
+    nothing; two forum posts of 2021 claim CORS errors in UXP plugins (section 4). So: the CORS
+    headers stay as they were, for whoever passes the guard; an `Origin` that is not a web address,
+    and `null`, pass; no header of the plugin's own is asked for (an older panel still works with
+    the new server). Left open by this, knowingly: a browser too old to send `Sec-Fetch-Site`
+    (Firefox before 90, Safari before 16.4) can still reach the server from a sandboxed frame or by
+    a plain form. `/health` returns `client` - the `Origin`, `Sec-Fetch-Site` and `User-Agent` of
+    the request - and the help box of the panel shows it («Для розробника…», `showClientDiag`):
+    **ask him for a screenshot of the help box; with it the guard can ask for exactly what UXP
+    sends, and the CORS headers can go.** No documentation pages (`docs_url=None`).
+  - **The findings of the review, one by one** (the report is in his message of 2026-11-29; its
+    numbers):
+    1. *The result goes into whatever photo is in front* - TRUE. «У виділенні» and «Формат 5:7»:
+       Photoshop is free while the server computes, and the commands without an address (drop the
+       selection, the canvas size) hit the photo in front. The big window: only when a document
+       comes to the front from outside while the modal window is open. Mended: `findOpenDocument`
+       (by the id taken when the pixels were read), `documentForResult` (still open, same size,
+       brought to the front with `app.activeDocument = doc` - read-write since 23.0 by Adobe's
+       reference - and nothing is written when that does not happen). The window keeps
+       `sessState.docId`, not the document in front when «Застосувати» is pressed.
+    2. *Any web page reaches the server* - TRUE. Above.
+    3. *Models from the internet* - TRUE in all four parts. `download_file` renamed whatever came
+       (a cut-off body gives no error from `resp.read(n)`); now `download_problem` wants the size
+       the server promised, a binary start, the smallest size, and the size and SHA-256 of
+       `KNOWN_FILES` (read 2026-11-29 from Hugging Face's listings; `bria-rmbg-2.0.onnx` has a
+       size only - its listing hides the checksum, GitHub gives none for that upload). The
+       addresses name one commit of each repository. A file already on the disk is judged by
+       `cvpaths.model_ok` only, never by the table: nothing he has is refused or downloaded again.
+       The engine takes no file under the smallest size (`_model_file_ok`) and says which file is
+       cut off. `_import_or_install_ort` installs a missing onnxruntime only when the server
+       has a window; started with `--quiet` it ends with a sentence instead (a trial start of the
+       quiet server in this sandbox fetched 251 MB into the environment of the checks, unseen -
+       that settled it). In a window it installs as before (a second chance after an installer
+       that had no internet). The engine's own download of `lama_fp32.onnx` stays, now once per
+       process and through the same checks.
+    4. *The server runs as Administrator* - TRUE. Above. NOT mended: an installation under another
+       Administrator account writes HKCU of that account (his account is the administrator); a
+       path with an apostrophe breaks the PowerShell line of the two files that still raise
+       themselves (his path has none, and the installer's first lines are not touched without need).
+    5. *«Скасувати» during «Застосувати» closes the window and the layer comes all the same* -
+       TRUE. Mended: `sessState.applyCtrl` / `applyCancelled`; the answer is dropped when the wait
+       was cancelled, the window closed or the session another one.
+    6. *A selection that did not arrive cleans the whole frame* - TRUE, and the `http` check
+       demanded it (equal to v3.2.1). Now 400, in `/process` and `/session/start`.
+    7. *The key of the proxy seed lacks `srcNear`* - TRUE, a bug of 4.16.0 (the lesson was written
+       down then and the second key was missed). The light preview never took the real repair: it
+       ran the fill on its copy after the first scan and after every exact run, and showed its own
+       rough repair. One element added; `check_quick` counts the fills.
+    8. *A failed engine is final; no check of the packet header; thin frames stop OpenCV* - TRUE.
+       `get_engine` tries again `ENGINE_RETRY_SEC` (10 s) after a failure; `_packet_header`
+       answers 400 for sizes that are missing, zero, negative, over 65000 or under 8, for other
+       channel counts and bit depths, for a header longer than the data; five reductions in the
+       engine can no longer be 0 px. A strip of 8 px runs (tried down to 8 x 3000 and 8 x 8 here).
+    9. *No limits on the heavy requests; «Формат 5:7» not greyed; a cancelled scan leaves its
+       session; a cut-off answer is not noticed* - TRUE (the session is one at a time, so it does
+       not pile up). `fetchLimited`: 20 minutes for a whole frame, 8 s for /health;
+       `setMainButtonsDisabled` everywhere; `closeOrphanSession`; `decodeApplyResponse` checks
+       the length.
+    10. *`folders.ini` holds his folders and his Windows name* - TRUE as a fact, and on purpose
+       (section 1: the defaults are his, so that nothing is downloaded twice). NOT changed; he was
+       told, and offered a file without them if he gives the program away.
+    11. *One temporary file for all writers; `_fill_log` read outside the lock* - the first TRUE
+       and mended (`_atomic_write_json`: a lock, a name of its own, three more tries on
+       `PermissionError`); the second NOT mended (it only feeds the note about the time of the fill).
+    12. *The autostart files promise what they do not do; `setup_launcher.py` names a missing
+       file; `remove_autostart.bat` reports success it did not have* - the texts TRUE and mended;
+       the missing file FALSE (`setup_ps_launch.bat` is in the package); the third TRUE and mended
+       (it stops the server, looks whether the task is really gone, and says what needs rights).
+    Its ideas: previews without the document's colour profile (NOT done: whether UXP's `<img>`
+    is colour-managed is not known; the layer itself is right) - told to him; a stop button -
+    done; a guard against frames too large for the memory - NOT done.
+  - **Checks.** New groups: `neutral` (a drawn scene: a warm vinyl, a red dress, its reflex; a gel;
+    a dark 16-bit backdrop), `guard` (five kinds of web page on ten addresses; requests that
+    cannot be frames; the retry of the engine; six writers; the stop), `download` (each rule of
+    `download_problem` broken alone; the engine and cut-off files). `quick` counts the fills of
+    the light preview; `http` expects 400 for the selection that did not arrive. The test client
+    needs `base_url="http://127.0.0.1:18746"` (`SRV_URL`): the default "testserver" is a foreign
+    Host. The window test: 158 scenarios (21 new; the simulated Photoshop got a second photo,
+    records which photo each call touched, and can refuse to bring a photo to the front; the
+    simulated server got `/shutdown`, real answers for `/process` and `/extend-canvas`, a cut-off
+    answer and a path that hangs). `tests/try_defects.py`: the 66 defects of 4.21.0.
+    PROVISIONAL (written while the run of the release tree `2decb1c` was going): expected 57
+    results, 158 scenarios, 110 cases, 66 defects. If the release `cvp2-v4.21.0` exists, the run
+    passed and this paragraph should have been replaced by its numbers; if it does not exist, the
+    session ended before the release - run the checks and release (section 6).
+  - NOT built: the start of the server when the panel is opened (offered twice, not answered); a
+    note in the window that the frame carries meant colour; a way to stop a server that hangs;
+    `folders.ini` without his folders; the previews with a colour profile; a limit by memory.
+
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #33 (2026-11-29: how to let a second agent
-review the program; no code changed). The last release is 4.20.0 (the server is started by a button)._
+_Last updated: by the agent of the first session, after reply #34 (2026-11-29). The last release is 4.21.0:
+the neutral backdrop, the server without a window, and the findings of the first review mended._
 
 - **Released:** 4.20.0, tag `cvp2-v4.20.0`, as a pre-release. Direct download:
   `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.20.0/CleanVinylPro2.zip`
@@ -2510,21 +2689,23 @@ review the program; no code changed). The last release is 4.20.0 (the server is 
   6). If `main` already contains this file, that has happened. Merging also removes the folder
   `CleanVinylPro/` from `main`.
 
-### The review by a second agent (asked on 2026-11-29), and what is known about security
+### The review by a second agent (2026-11-29), and what is known about security
 
-- He will send another agent (a new chat on Arena, or another program) to review this one: section 1,
-  and the note at the top of this file. **When he brings the report**, check every point against the
-  code before a word of it goes into the program or into a reply - a reviewer guesses too, most of
-  all about Photoshop (section 4, «UXP»: read Adobe's documentation first). Answer him point by point,
-  in plain words: true and mended / true, and why it waits / not true, and why. Mend here, never in
+- The first review happened on 2026-11-29 and 4.21.0 answers it: section 2 has every finding with
+  what became of it. The reviewer changed nothing in the repository. **When he brings another
+  report**, do the same: look first whether the reviewer left anything (the list below), then check
+  every point against the code before a word of it goes into the program or into a reply - a
+  reviewer guesses too, most of all about Photoshop. That report said "UXP uses the permissions of
+  the manifest, not CORS" as a fact; Adobe's documentation does not say so (section 4). Answer
+  point by point: true and mended / true, and why it waits / not true, and why. Mend here, never in
   the other chat: two chats that edit make two programs.
-- **Then check that the reviewer changed nothing.** The repository on 2026-11-29, before the review:
-  two branches (`main` at `daae6ed`, `arena/33f1ced8-cleanvinylpro-beta`), 19 tags and 19 releases
-  (`cvp2-v4.2.0` … `cvp2-v4.20.0`), one pull request (#1), no issue. Look with
+- **How to see that a reviewer changed nothing.** The repository after 4.21.0: two branches (`main`
+  at `daae6ed`, `arena/33f1ced8-cleanvinylpro-beta`), 20 tags and 20 releases (`cvp2-v4.2.0` …
+  `cvp2-v4.21.0`), one pull request (#1), no issue. Look with
   `gh api repos/malysh-sl2/CleanVinylPro-Beta/branches --jq '.[].name'`, `git ls-remote --tags origin`,
   `gh pr list --state all`, `gh release list`. A new branch `arena/<other id>-cleanvinylpro-beta` is
   the reviewer's own copy and harms nothing; a pull request from it is not to be merged unasked.
-  Delete nothing of the reviewer's without the owner's word.
+  Delete nothing of a reviewer's without the owner's word.
 - What Arena gives a chat (help.arena.ai, «How to use Agent Mode», read 2026-11-29): with a repository
   connected the agent «works directly in a copy of your repo … commits to a working branch and opens
   a pull request»; the repository and the branch it is cut from are picked in the message box when
@@ -2532,36 +2713,40 @@ review the program; no code changed). The last release is 4.20.0 (the server is 
   `arena/33f1ced8-cleanvinylpro-beta`, or it reads the old program). Seen in this sandbox the same
   day (`gh auth status`, `gh api user`, `.permissions` of the repository): the access acts as the
   user `malysh-sl2`, with admin and push rights. No read-only mode is known. The repository is
-  public, so an agent with no access at all reads it by the link and can change nothing - the only
-  strict "no right to edit"; whether a chat of Arena with no repository connected can fetch it was
-  not tried.
-- **Nobody has reviewed this program for security.** The checks of `tests/` are about the pictures,
-  the panel and the logic of the installer. What follows was seen in a quarter of an hour on
-  2026-11-29, while answering him; it was not analysed further, and nothing was mended:
-  - `server.py`: the server listens on `127.0.0.1:18746` only, asks nobody who is calling, and
-    answers with `allow_origins=["*"]`, all methods, all headers. So a web page open in a browser on
-    the same PC, while the server runs, could call it and read the answers (unless the browser's own
-    guard for local addresses stops it - not looked up): read and overwrite the presets and the
-    settings, write backup files (up to 8 MB each; the ones without a label are never pruned), open
-    the backup folder in Explorer, unload the models, keep the video card busy with its own pixels.
-    Requests carry pixels, not paths: no endpoint was seen that reads or writes a path taken from a
-    request (`/backup/read` takes a name only out of the folder's own listing), and the session
-    endpoints need an id (`uuid4().hex[:12]`). **Whether `fetch` of UXP needs those CORS headers is
-    not known** - read Adobe's documentation before tightening anything, or his panel stops
-    reaching the server, and he is the only one who can find that out.
-  - `start_gpu_server.bat`, `restart_gpu_server.bat`, `install_windows.bat` and `setup_ps_launch.bat`
-    raise themselves to Administrator (`net session`, `Start-Process -Verb RunAs`), so the server
-    itself runs with Administrator rights. Whether it must was never questioned.
-  - `download_models.py`: the models come over HTTPS from GitHub and Hugging Face, some of them from
-    repositories of third parties, and are accepted by their size alone (`cvpaths.MODEL_MIN_MB`) -
-    no checksum. `requirements.txt` gives lower bounds only; `onnxruntime-gpu` is chosen at install
-    time, and `engine.py` installs it at the first start when it is missing.
-  - `setup_launcher.py`: the address `cleanvinyl2://` (HKCU, `Software\Classes\cleanvinyl2`) runs
-    `wscript.exe "<…>\launch_server_minimized.vbs"`; the address itself is not passed on (no `%1`).
-    Any page or program can ask Windows to open it; the effect is that the server starts.
+  public, so an agent with no access at all reads it by the link and can change nothing.
+- **What is still open in security after 4.21.0** (none of it reachable from another computer: the
+  server listens on 127.0.0.1 only):
+  - the guard refuses what is certainly a browser and lets the rest in, with the CORS headers of
+    before, because what UXP sends is not known (section 2, 4.21.0). A browser too old to send
+    `Sec-Fetch-Site` can still reach the server. **Get the line «Для розробника…» of the help box
+    from him** (asked in reply #34), then: ask for what UXP sends, and drop the CORS headers if
+    its requests carry no `Origin`;
+  - any program on the PC can talk to the server and can start it (`cleanvinyl2://`). There is no
+    secret between the plugin and the server: the plugin cannot read a file outside its own
+    folders, and the address carries nothing (no `%1` in the registered command, on purpose);
+  - `engine.py` installs onnxruntime with pip when it is missing and the server has a window;
+    `requirements.txt` gives lower bounds, no hashes; `bria-rmbg-2.0.onnx` is checked by size only;
+  - the installer runs raised, and under another Administrator account it registers the launch
+    for that account.
 
-### Open questions (ask when he reports on 4.20.0)
+### Open questions (ask when he reports on 4.21.0)
 
+- **New with 4.21.0, all asked in reply #34 or in the manual:**
+  - does the server start from the panel with no window and without rights, and do «Зупинити
+    сервер» and «Перезапустити» work? Nothing of the launcher ever ran on Windows here: the `.bat`
+    files and the VBS line are read, not run. If it does not start: `server\server.log`, or a
+    screenshot of the window of `start_gpu_server.bat` started by a double click. If THAT asks for
+    rights or fails where 4.20.0 worked, the cause is the lost raising - `start_gpu_server.bat`
+    can still be started "as administrator" by hand, tell him so and find out what needed it;
+  - does the panel still reach the server (the guard)? If the server runs and the panel says
+    «Вимк.», UXP sends something the guard takes for a browser: the line «Для розробника…» of the
+    help box says what, and `server.log` holds «[Захист] Відхилено запит вебсторінки (…)»;
+  - a screenshot of the help box (the line «Для розробника…») - wanted in any case;
+  - «Нейтральність фону» with the real silhouette: a coloured fringe at hair or hems, a thing
+    that went grey and should not have; which value he ends up using;
+  - another tab clicked while «У виділенні» or «Формат 5:7» works: does Photoshop bring the photo
+    back to the front (then the layer lands there), or does the panel refuse (then nothing is
+    written, and it says so).
 - The panel that unfolded by itself (replies #31, #32): answered - «все ок не виштрикає». Whether it
   comes up again after the next UPDATE of the plugin is not known; if he says so, that is Photoshop
   showing the panel of a plugin it has just installed, and one click on the icon folds it. (A command
@@ -2570,9 +2755,8 @@ review the program; no code changed). The last release is 4.20.0 (the server is 
   Offered twice (replies #31, #32), not answered: now that the panel stays folded, the server can
   start again the moment the panel is opened (the behaviour up to 4.19.0), so that the first
   cleaning does not wait - build it only if he asks.
-- To do in the next version, whatever it is about: the two wrong sentences of the manual's block
-  «ЩО ЗМІНИЛОСЯ У ВЕРСІЇ 4.20.0» (section 2, 4.20.0), and a short part «якщо панель розгортається
-  сама» there, as in `README.md`.
+- (Done in 4.21.0: the two wrong sentences of the manual's block about 4.20.0 are corrected, and
+  the part «ЯКЩО ПАНЕЛЬ РОЗГОРТАЄТЬСЯ САМА» is there.)
 - New with 4.20.0 (asked in reply #30): if the window of the server still comes up by itself, what
   did he press before; and, about the pair of `0Q5A3522`, to circle the place if something is wrong.
   The first is answered by his screenshot: it does not. The second got no answer.
@@ -3201,7 +3385,46 @@ WHAT PHOTOSHOP DOES - 4.20.0 was built on two beliefs about UXP that the documen
 - **`openExternal`** (`manifest-v5`): "users will be asked for their consent when your plugin attempts
   to use `openExternal`". Whether he sees such a question at every start of the server is not known.
 
+Read on 2026-11-29, for 4.21.0:
+
+- **Documents** (`ps-reference/classes/photoshop.md`, `documents.md`, `document.md`):
+  `app.activeDocument` is read-WRITE since 23.0 ("the current document that has the application's
+  focus") - setting it brings a document to the front; `app.documents` is "a collections class
+  allowing for array access", indexable, with `length`; a `Document` has `id` ("will remain valid as
+  long as this document is open"), `name` (23.0), `title`, `width` and `height` "in pixels".
+  `imaging` calls take `documentID`; "if missing, or negative, then the source is the active document"
+  (`ps-reference/media/imaging.md`). `batchPlay` without a document in its target acts on the photo
+  in front - that is how «Формат 5:7» enlarged the wrong canvas.
+- **`fetch`** (`uxp-api/reference-js/global-members/data-transfers/fetch.md`, `request.md`): the options
+  are `method`, `headers`, `body`, `credentials` and (in `request.md`) `signal` - an `AbortSignal`
+  "which can be used to abort a request"; `AbortController` is listed among the globals. No `mode`.
+  The page of `XMLHttpRequest` lists `Origin`, `Host` and everything `sec-…` among the headers a
+  plugin may not set. **Nothing in the documentation says whether UXP enforces CORS or what `Origin`
+  it sends** (a search of the repository for "CORS", "cross-origin", "preflight" finds nothing).
+  Outside it: two posts of 2021 on Adobe's forums say a UXP plugin of Photoshop got "CORS error"
+  from a server of the poster's own (forums.creativeclouddeveloper.com, topic 3414;
+  community.adobe.com, feature request 656784) - one person, no answer from Adobe, and the same
+  post mixes it with a certificate problem. The reviewer of 2026-11-29 wrote the opposite as a fact.
+  Neither is evidence. The server keeps its CORS headers until his Photoshop has shown what it sends
+  (the line «Для розробника…» of the help box).
+
 ### Traps already paid for
+
+- A check that asks only for a status code lets a second line of defence hide the first. Three
+  defects of 4.21.0 were not caught at first: a header longer than the data still gave 400 (from a
+  later rule, with another text); a layer that came back for a closed window was not made at once -
+  it waited in `pendingApplyPayload` for the NEXT window to close, where the scenario no longer
+  looked; and the early "the photo is closed" test repeats the one inside Photoshop's modal state
+  (that one changes nothing and left the list). Ask for the sentence, and look one step past the end.
+- The test client of FastAPI calls the server as "testserver". Since 4.21.0 the server refuses a
+  foreign `Host`: `TestClient(srv.app, base_url=SRV_URL)`.
+- `git add -A CleanVinylPro2/server` after a trial run of the server committed `server/presets.json`
+  (a POST to `/presets` writes it). It is in `.gitignore` now; still, add files by name.
+- A wide Gaussian blur on a working copy of 1400 px (sigma 140) cost 7 s per frame. `_wide_blur`
+  reduces first. Time every new stage on a real frame before believing it is cheap.
+- A frame-wide switch ("this frame is lit with colour: do nothing") looked safe and was not: it
+  depended on what the silhouette missed, could not be overridden, and made two frames of one series
+  differ. A rule per place (the rim of meant colour) replaced it. See section 2, 4.21.0.
 
 - HIS MESSAGE GOES INTO SECTION 1 FIRST, word for word, before any work on it starts. The message of
   the evening of 2026-11-24 was worked on for a whole session before it was written down; the notes of
