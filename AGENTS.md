@@ -6,6 +6,21 @@ the engineering. This file is the hand-over between agent sessions.
 **Before you finish a session, update section 3 ("Current state") and push.** The next agent knows only what is
 written here and in the repository.
 
+> **Sent here only to REVIEW?** Since 2026-11-29 the owner sends agents from other chats to look for
+> errors and security problems and to advise. If that is what he asked of you, you are not the next
+> engineer, and nothing in this file is a task for you. **Change nothing:** no edit of a file, no
+> commit, no push, no pull request, no tag, no release, no edit of pull request #1, of an issue or of
+> a setting of the repository. The GitHub access of your session acts as the owner and could do all of
+> that; he asked that you do not.
+> Write the report in the chat, in Ukrainian, in plain words - he is a photographer, and he carries it
+> to the chat of the engineer, who checks every point against the code. For each point: the file and
+> the line, what is wrong, what can really happen because of it, how to mend it. Say what you ran,
+> what you only read and what you could not check (nothing here has ever run in Photoshop or on
+> Windows - not for the engineer either).
+> Your map: «The product» in section 2 (what lies where); section 4 and `tests/README.md` (how the
+> checks run - run them in a copy of the tree); in section 3 the known limits and «The review by a
+> second agent…» (what the engineer already knows about security - disagree with it freely).
+
 ## 1. The owner
 
 - He writes short, informal Ukrainian. **Answer in Ukrainian**, in plain words, briefly. When he has to do
@@ -478,6 +493,19 @@ written here and in the repository.
   the two steps he took) cured it. The complaint that began with «плагін сам грузе» is closed. He
   said nothing about the offer to start the server again when the panel is opened: not built.
   Reply #32: two lines - nothing is changed, and the offer stands.
+- **2026-11-29** (about 09:30 UTC, no files), in his words: «дивсь хочу дати другому агенту дати достуб
+  до гітхаб щоб він провірив нашу прогу на помилки безбеку і може нам щось пораде. без дозволу на
+  редагування. незнаю яку гілку вибрати у гітхаб у арені розкажи детально як це зробити» - he wants
+  a second agent (another chat on Arena) to check the program for errors and for security and to
+  advise, without the right to edit; which branch does he choose, and how is it done, in detail.
+  Reply #33, in words, no release: the branch is `arena/33f1ced8-cleanvinylpro-beta` (`main` holds the
+  old program); numbered steps for a new chat; a text to paste as its first message (review only,
+  change nothing, report in the chat, in Ukrainian); the honest part - a chat with the repository
+  connected acts on GitHub as him and CAN write, so the ban rests on that text, on the note at the
+  top of this file and on the separate branch such a chat gets; the strict way is a chat with NO
+  repository connected and the link in the text (the repository is public; not tried); he brings
+  the report here, and nothing is mended in the other chat. He was told as well that nobody has
+  checked this program for security so far.
 
 ## 2. What is in the repository
 
@@ -1827,8 +1855,8 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #32 (2026-11-28: he wrote that the panel
-no longer unfolds by itself). The last release is 4.20.0 (the server is started by a button)._
+_Last updated: by the agent of the first session, after reply #33 (2026-11-29: how to let a second agent
+review the program; no code changed). The last release is 4.20.0 (the server is started by a button)._
 
 - **Released:** 4.20.0, tag `cvp2-v4.20.0`, as a pre-release. Direct download:
   `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.20.0/CleanVinylPro2.zip`
@@ -2475,10 +2503,62 @@ no longer unfolds by itself). The last release is 4.20.0 (the server is started 
   old program he does not need is not on his PC and in no download; it only lies in `main` until
   the merge.
   Whether a session can go on after a merge was not tried: a wrong guess would cost him the chat
-  that knows the code.
+  that knows the code. Arena's help centre says it outright (help.arena.ai, «How to use Agent Mode»,
+  read 2026-11-29): «Once the pull request is merged or closed, the session can no longer push to
+  GitHub. … Make sure your work is pushed before merging, or start a fresh session for anything new.»
   Merge it when he writes «зливай зараз», says the work is done, or when the session ends (section
   6). If `main` already contains this file, that has happened. Merging also removes the folder
   `CleanVinylPro/` from `main`.
+
+### The review by a second agent (asked on 2026-11-29), and what is known about security
+
+- He will send another agent (a new chat on Arena, or another program) to review this one: section 1,
+  and the note at the top of this file. **When he brings the report**, check every point against the
+  code before a word of it goes into the program or into a reply - a reviewer guesses too, most of
+  all about Photoshop (section 4, «UXP»: read Adobe's documentation first). Answer him point by point,
+  in plain words: true and mended / true, and why it waits / not true, and why. Mend here, never in
+  the other chat: two chats that edit make two programs.
+- **Then check that the reviewer changed nothing.** The repository on 2026-11-29, before the review:
+  two branches (`main` at `daae6ed`, `arena/33f1ced8-cleanvinylpro-beta`), 19 tags and 19 releases
+  (`cvp2-v4.2.0` … `cvp2-v4.20.0`), one pull request (#1), no issue. Look with
+  `gh api repos/malysh-sl2/CleanVinylPro-Beta/branches --jq '.[].name'`, `git ls-remote --tags origin`,
+  `gh pr list --state all`, `gh release list`. A new branch `arena/<other id>-cleanvinylpro-beta` is
+  the reviewer's own copy and harms nothing; a pull request from it is not to be merged unasked.
+  Delete nothing of the reviewer's without the owner's word.
+- What Arena gives a chat (help.arena.ai, «How to use Agent Mode», read 2026-11-29): with a repository
+  connected the agent «works directly in a copy of your repo … commits to a working branch and opens
+  a pull request»; the repository and the branch it is cut from are picked in the message box when
+  the chat is started (this session was cut from `main`; a reviewer's chat is to be cut from
+  `arena/33f1ced8-cleanvinylpro-beta`, or it reads the old program). Seen in this sandbox the same
+  day (`gh auth status`, `gh api user`, `.permissions` of the repository): the access acts as the
+  user `malysh-sl2`, with admin and push rights. No read-only mode is known. The repository is
+  public, so an agent with no access at all reads it by the link and can change nothing - the only
+  strict "no right to edit"; whether a chat of Arena with no repository connected can fetch it was
+  not tried.
+- **Nobody has reviewed this program for security.** The checks of `tests/` are about the pictures,
+  the panel and the logic of the installer. What follows was seen in a quarter of an hour on
+  2026-11-29, while answering him; it was not analysed further, and nothing was mended:
+  - `server.py`: the server listens on `127.0.0.1:18746` only, asks nobody who is calling, and
+    answers with `allow_origins=["*"]`, all methods, all headers. So a web page open in a browser on
+    the same PC, while the server runs, could call it and read the answers (unless the browser's own
+    guard for local addresses stops it - not looked up): read and overwrite the presets and the
+    settings, write backup files (up to 8 MB each; the ones without a label are never pruned), open
+    the backup folder in Explorer, unload the models, keep the video card busy with its own pixels.
+    Requests carry pixels, not paths: no endpoint was seen that reads or writes a path taken from a
+    request (`/backup/read` takes a name only out of the folder's own listing), and the session
+    endpoints need an id (`uuid4().hex[:12]`). **Whether `fetch` of UXP needs those CORS headers is
+    not known** - read Adobe's documentation before tightening anything, or his panel stops
+    reaching the server, and he is the only one who can find that out.
+  - `start_gpu_server.bat`, `restart_gpu_server.bat`, `install_windows.bat` and `setup_ps_launch.bat`
+    raise themselves to Administrator (`net session`, `Start-Process -Verb RunAs`), so the server
+    itself runs with Administrator rights. Whether it must was never questioned.
+  - `download_models.py`: the models come over HTTPS from GitHub and Hugging Face, some of them from
+    repositories of third parties, and are accepted by their size alone (`cvpaths.MODEL_MIN_MB`) -
+    no checksum. `requirements.txt` gives lower bounds only; `onnxruntime-gpu` is chosen at install
+    time, and `engine.py` installs it at the first start when it is missing.
+  - `setup_launcher.py`: the address `cleanvinyl2://` (HKCU, `Software\Classes\cleanvinyl2`) runs
+    `wscript.exe "<…>\launch_server_minimized.vbs"`; the address itself is not passed on (no `%1`).
+    Any page or program can ask Windows to open it; the effect is that the server starts.
 
 ### Open questions (ask when he reports on 4.20.0)
 
