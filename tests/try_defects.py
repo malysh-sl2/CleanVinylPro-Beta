@@ -82,13 +82,11 @@ DEFECTS = [
      "    if meta_len <= 0 or 4 + meta_len > len(raw):\n", "    if False:\n"),
     # ---- The engine after a failed start, the settings files, the backups, the stop
     ("engine: a failed start is final, as until 4.20.0", "guard", SERVER,
-     "    if ENGINE is None and (ENGINE_ERROR is None or time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC):\n        with _ENGINE_LOCK:\n"
-     "            if ENGINE is None and (ENGINE_ERROR is None or time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC):\n",
-     "    if ENGINE is None and ENGINE_ERROR is None:\n        with _ENGINE_LOCK:\n            if ENGINE is None and ENGINE_ERROR is None:\n"),
+     "    elif ENGINE is None and time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC:\n", "    elif False:\n"),
     ("engine: a failed start is tried again on every request", "guard", SERVER,
-     "    if ENGINE is None and (ENGINE_ERROR is None or time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC):\n        with _ENGINE_LOCK:\n"
-     "            if ENGINE is None and (ENGINE_ERROR is None or time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC):\n",
-     "    if ENGINE is None:\n        with _ENGINE_LOCK:\n            if ENGINE is None:\n"),
+     "    elif ENGINE is None and time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC:\n", "    elif ENGINE is None:\n"),
+    ("engine: the next attempt is made inside the request that asked (the panel waits for the models and gives up)", "guard", SERVER,
+     "            threading.Thread(target=_retry_engine, daemon=True).start()\n", "            _retry_engine()\n"),
     ("settings: a file that Windows holds for an instant is not tried again", "guard", SERVER,
      "                except PermissionError:\n                    if attempt == 3:\n                        raise\n",
      "                except PermissionError:\n                    raise\n"),
@@ -164,7 +162,7 @@ DEFECTS = [
     ("photo: the other photo is not brought to the front at all - the user is only told", panel("layer of the window goes into the photo", "«Формат 5:7»: the canvas of another photo"), MAINJS,
      "    try { app.activeDocument = doc; } catch (_) {}\n", ""),
     ("photo: the size of the photo is not compared - the result lands in a cropped photo", panel("the photo was cropped"), MAINJS,
-     "  if (width && height && (doc.width !== width || doc.height !== height)) {\n", "  if (false) {\n"),
+     "  if (width && height && (Math.abs(doc.width - width) > 0.5 || Math.abs(doc.height - height) > 0.5)) {\n", "  if (false) {\n"),
     ("photo: a photo that was closed is not noticed", panel("the photo was closed meanwhile"), MAINJS,
      "  if (!findOpenDocument(payload.docId)) {\n    setFooterStatus(\"Документ у Photoshop було закрито.\", \"error\");\n    return;\n  }\n",
      ""),

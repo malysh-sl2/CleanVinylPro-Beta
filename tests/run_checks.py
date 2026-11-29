@@ -8049,14 +8049,33 @@ def check_guard():
         srv.ENGINE, srv.ENGINE_ERROR, srv.ENGINE_ERROR_AT = None, None, 0.0
         first = srv.get_engine()
         again = [srv.get_engine() for _ in range(3)]
+        time.sleep(0.3)
         n += 1
         if first is not None or any(x is not None for x in again) or made["n"] != 1 or "ще не підключено" not in str(srv.ENGINE_ERROR):
             bad.append(f"a failed engine: asked {made['n']} times within the waiting time (expected once), error {srv.ENGINE_ERROR!r}")
+        # after the waiting time the next request starts another attempt - beside the request, which is answered
+        # at once with "not ready" (the panel must not wait for the models inside its question)
         made["fail"] = False
+        made["slow"] = 0.4
+
+        class SlowEngine(FakeEngine):
+            def __init__(self, *a, **k):
+                time.sleep(made["slow"])
+                super().__init__(*a, **k)
+
+        srv.CleanVinylEngine = SlowEngine
         srv.ENGINE_ERROR_AT = time.monotonic() - srv.ENGINE_RETRY_SEC - 1.0
-        eng = srv.get_engine()
-        if eng is None or made["n"] != 2 or srv.ENGINE_ERROR is not None:
-            bad.append(f"after the waiting time the engine must be asked for again and the error forgotten: {made['n']}, {srv.ENGINE_ERROR!r}")
+        t_ask = time.monotonic()
+        at_once = [srv.get_engine() for _ in range(3)]
+        asked_for = time.monotonic() - t_ask
+        for _ in range(40):
+            if srv.ENGINE is not None:
+                break
+            time.sleep(0.05)
+        if any(x is not None for x in at_once) or asked_for > 0.2:
+            bad.append(f"the request that starts the next attempt must be answered at once (it took {asked_for:.2f} s)")
+        if srv.get_engine() is None or made["n"] != 2 or srv.ENGINE_ERROR is not None:
+            bad.append(f"after the waiting time the engine must be asked for once more and the error forgotten: {made['n']}, {srv.ENGINE_ERROR!r}")
 
         # ---- 7. two writers of one settings file at the same moment; a file Windows holds for an instant
         target = os.path.join(tmp, "data", "user_settings.json")

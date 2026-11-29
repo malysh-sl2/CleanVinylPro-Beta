@@ -425,23 +425,43 @@ def _set_progress(job_id: str | None, pct: int, stage: str, done: bool = False):
 _ENGINE_LOCK = threading.Lock()
 
 
+def _make_engine() -> None:
+    """One attempt to create the engine: ENGINE on success, otherwise ENGINE_ERROR and the time of the failure."""
+    global ENGINE, ENGINE_ERROR, ENGINE_ERROR_AT
+    try:
+        ENGINE = CleanVinylEngine(MODELS_DIR, idle_unload_sec=_read_saved_idle_unload())
+        ENGINE_ERROR = None
+    except Exception as exc:
+        hint = cvpaths.models_problem()
+        ENGINE_ERROR = str(exc) + ((" " + hint) if hint else "")
+        ENGINE_ERROR_AT = time.monotonic()
+
+
+def _retry_engine() -> None:
+    try:
+        _make_engine()
+    finally:
+        _ENGINE_LOCK.release()
+
+
 def get_engine():
     """
     The engine, or None with ENGINE_ERROR saying why. A failure is not final: the disk with the models may have
-    been asleep or not yet connected when the server started. The engine is asked for again when a request comes
-    ENGINE_RETRY_SEC or more after the failure (not on every request: the panel asks /health every few seconds).
+    been asleep or not yet connected when the server started (until 4.20.0 the server then had to be restarted).
+    The first attempt is made while the server starts, before it answers anybody. A later one is made when a
+    request comes ENGINE_RETRY_SEC or more after the failure - beside the requests, not inside one: loading the
+    models takes long, and the panel that asks /health gives up after a few seconds. Until it is done the
+    answer stays "not ready, and why".
     """
-    global ENGINE, ENGINE_ERROR, ENGINE_ERROR_AT
-    if ENGINE is None and (ENGINE_ERROR is None or time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC):
+    global ENGINE_ERROR_AT
+    if ENGINE is None and ENGINE_ERROR is None:
         with _ENGINE_LOCK:
-            if ENGINE is None and (ENGINE_ERROR is None or time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC):
-                try:
-                    ENGINE = CleanVinylEngine(MODELS_DIR, idle_unload_sec=_read_saved_idle_unload())
-                    ENGINE_ERROR = None
-                except Exception as exc:
-                    hint = cvpaths.models_problem()
-                    ENGINE_ERROR = str(exc) + ((" " + hint) if hint else "")
-                    ENGINE_ERROR_AT = time.monotonic()
+            if ENGINE is None and ENGINE_ERROR is None:
+                _make_engine()
+    elif ENGINE is None and time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC:
+        if _ENGINE_LOCK.acquire(blocking=False):
+            ENGINE_ERROR_AT = time.monotonic()   # (the next attempt is counted from this one)
+            threading.Thread(target=_retry_engine, daemon=True).start()
     return ENGINE
 
 

@@ -1678,7 +1678,8 @@ function findOpenDocument(docId) {
 async function documentForResult(docId, width, height) {
   const doc = findOpenDocument(docId);
   if (!doc) throw new Error("Фото, для якого рахувався результат, уже закрито — записати його нікуди.");
-  if (width && height && (doc.width !== width || doc.height !== height)) {
+  // (half a pixel of tolerance: Photoshop gives the size as a number, not as a count)
+  if (width && height && (Math.abs(doc.width - width) > 0.5 || Math.abs(doc.height - height) > 0.5)) {
     throw new Error("Поки сервер рахував, розмір фото змінили (обрізали або змінили полотно): результат до нього " +
       "вже не підходить. Запустіть очищення ще раз.");
   }
