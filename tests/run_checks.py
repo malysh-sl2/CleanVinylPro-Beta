@@ -164,6 +164,9 @@ FULL = "--full" in sys.argv
 ONLY = [a for a in sys.argv[1:] if not a.startswith("-")]
 E = H.load_engine()
 E_OLD, SRV_OLD = H.load_baseline()
+# The address the plugin calls. The server answers only a caller that names this computer in "Host" (4.21.0), so the
+# test client must not come as its default "testserver".
+SRV_URL = "http://127.0.0.1:18746"
 ENG = E.CleanVinylEngine
 
 _results = []
@@ -2078,7 +2081,7 @@ def check_scene():
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
         try:
             srv.ENGINE, srv.ENGINE_ERROR = H.make_engine(E, sil), None
-            with TestClient(srv.app) as client:
+            with TestClient(srv.app, base_url=SRV_URL) as client:
                 def start(extra):
                     meta = dict({"width": w, "height": h, "channels": 3, "bitDepth": 8, "hasSelection": False, "jobId": "s", "params": asked}, **extra)
                     mb = json.dumps(meta).encode("utf-8")
@@ -3097,7 +3100,7 @@ def check_brush():
         real_out, real_err = sys.stdout, sys.stderr
         sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
         try:
-            with TestClient(srv.app) as client:
+            with TestClient(srv.app, base_url=SRV_URL) as client:
                 for softness in (0, 1, None):
                     body = dict(session_id=r_http["session_id"], op="stroke", points=pts, radius_px=40, erase=True)
                     if softness is not None:
@@ -4310,7 +4313,7 @@ def check_http():
             heal = np.zeros((h // 2, w // 2), np.uint8)
             heal[h // 3:h // 3 + 20, w // 5:w // 5 + 40] = 255
             prot = (np.clip(cv2.resize(sil, (w, h)), 0, 1) * 255).astype(np.uint8)
-            with TestClient(SRV_OLD.app) as co, TestClient(srv.app) as cn:
+            with TestClient(SRV_OLD.app) as co, TestClient(srv.app, base_url=SRV_URL) as cn:
                 def both(path, **kw):
                     return co.post(path, **kw), cn.post(path, **kw)
 
@@ -6444,7 +6447,7 @@ def check_undo():
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
         try:
             srv.ENGINE, srv.ENGINE_ERROR = H.make_engine(E, sil), None
-            with TestClient(srv.app) as client:
+            with TestClient(srv.app, base_url=SRV_URL) as client:
                 meta = json.dumps({"width": w, "height": h, "channels": 3, "bitDepth": 8, "hasSelection": False, "jobId": "u", "params": params}).encode("utf-8")
                 j0 = client.post("/session/start", content=struct.pack("<I", len(meta)) + meta + np.ascontiguousarray(img).tobytes()).json()
                 post = lambda **body: client.post("/session/mask-edit", json=dict(body, session_id=j0["session_id"])).json()  # noqa: E731

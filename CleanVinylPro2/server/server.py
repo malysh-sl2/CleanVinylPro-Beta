@@ -4,6 +4,7 @@ import os
 import re
 import struct
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -34,23 +35,69 @@ def _resolve_user_data_dir() -> str:
     return os.path.join(os.path.expanduser("~"), ".cleanvinylpro2")
 
 
+_WRITE_LOCK = threading.Lock()
+
+
 def _atomic_write_json(path: str, data) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    """
+    The file is written under a name of its own and then put in place of the old one, so a reader never meets a
+    half-written file. Two requests that save at the same moment used to share one "<name>.tmp" and one of them
+    failed; now each has its own temporary file and they take turns. On Windows the swap is refused for a moment
+    while an antivirus or the indexer holds the old file open: it is tried again a few times before giving up.
+    """
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    with _WRITE_LOCK:
+        fd, tmp = tempfile.mkstemp(dir=folder, prefix=os.path.basename(path) + ".", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            for attempt in range(4):
+                try:
+                    os.replace(tmp, path)
+                    break
+                except PermissionError:
+                    if attempt == 3:
+                        raise
+                    time.sleep(0.05 * (attempt + 1))
+        except BaseException:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
 
 
-# Safe logging when started via Windows pythonw.exe (where stdout/stderr are None)
-if sys.stdout is None:
-    sys.stdout = open(os.path.join(BASE_DIR, "server.log"), "a", encoding="utf-8", buffering=1)
+# A server without a window of its own writes what it would print into server/server.log - the only place where a
+# failed start can then be read. That is the case when it is started hidden, from the button of the Photoshop panel
+# ("--quiet", see setup_launcher.py), and when it is started by pythonw.exe (stdout / stderr are None there).
+QUIET = "--quiet" in sys.argv[1:]
+LOG_PATH = os.path.join(BASE_DIR, "server.log")
+LOG_MAX_BYTES = 2 * 1024 * 1024   # an older log is kept once, as server.old.log
+
+
+def _open_log():
+    try:
+        if os.path.getsize(LOG_PATH) > LOG_MAX_BYTES:
+            os.replace(LOG_PATH, os.path.join(BASE_DIR, "server.old.log"))
+    except OSError:
+        pass
+    return open(LOG_PATH, "a", encoding="utf-8", errors="replace", buffering=1)
+
+
+if sys.stdout is None or QUIET:
+    try:
+        sys.stdout = _open_log()
+        print(time.strftime("\n==== %Y-%m-%d %H:%M:%S  запуск сервера без вікна ===="), flush=True)
+    except OSError:
+        if sys.stdout is None:
+            sys.stdout = open(os.devnull, "w", encoding="utf-8")
 elif hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
-if sys.stderr is None:
+if sys.stderr is None or QUIET:
     sys.stderr = sys.stdout
 elif hasattr(sys.stderr, "reconfigure"):
     try:
@@ -69,6 +116,8 @@ LEGACY_IDLE_UNLOAD_SEC = 30.0
 
 ENGINE = None
 ENGINE_ERROR = None
+ENGINE_ERROR_AT = 0.0      # when the last attempt to create the engine failed (time.monotonic())
+ENGINE_RETRY_SEC = 10.0    # ... and how long the answer "it failed" is believed before the next attempt
 
 PROGRESS_LOCK = threading.Lock()
 PROGRESS_STORE: dict[str, dict] = {}
@@ -89,13 +138,80 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Clean Vinyl Pro Local GPU Server", version=APP_VERSION, lifespan=lifespan)
+# (No interactive documentation pages: the only caller is the plugin, and a page of this server opened in a browser
+# would be a web page that talks to it.)
+app = FastAPI(title="Clean Vinyl Pro Local GPU Server", version=APP_VERSION, lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
+# These headers stay for the plugin: whether Photoshop's UXP wants them on an answer is not written in Adobe's
+# documentation and was never tried without them. A web page never gets as far as these headers - see below.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Who may talk to this server. It listens on 127.0.0.1 only, so no other computer reaches it. But a browser lets
+# every web page it shows send requests to http://127.0.0.1 - and until 4.20.0 such a page could read and replace
+# the presets and the settings, fill the backup folder, open Explorer windows or stop the session, because the
+# server answered everybody. Now a request that a browser sends for a web page is refused before anything else
+# looks at it. It is told apart by what a page cannot forge or leave out:
+#   - "Sec-Fetch-Site: cross-site / same-site": every current browser adds it to each request of a page;
+#   - "Origin: http(s)://...": sent with every request of a page that writes (POST) or asks for permission (OPTIONS);
+#   - a "Host" that is not this computer: a page that reached the server under a name of its own (DNS rebinding).
+# The plugin in Photoshop is not a web page and sends none of these (an "Origin" of another kind, or "null", is let
+# through: what UXP sends there is not documented). What the plugin really sends is shown by /health ("client"),
+# so that the next version can ask for exactly that instead of refusing what is known to be a browser.
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+REFUSED_TEXT = "Цей сервер відповідає лише плагіну «Чистий Вініл Pro» у Photoshop, а не вебсторінкам."
+CLIENT_SEEN: dict = {}             # the headers of the last caller that was let in (see /health)
+_REFUSED_LOG = {"at": 0.0, "n": 0}
+
+
+def _web_page_caller(headers: dict) -> str:
+    """'' for a caller that may be the plugin; otherwise what gives a web page away (for the log)."""
+    host = str(headers.get("host", "")).strip().lower()
+    name = host if host.endswith("]") else host.rsplit(":", 1)[0] if ":" in host else host
+    if name not in LOCAL_HOSTS:
+        return f"Host «{host[:60]}»"
+    site = str(headers.get("sec-fetch-site", "")).strip().lower()
+    if site in ("cross-site", "same-site"):
+        return f"Sec-Fetch-Site «{site}»"
+    origin = str(headers.get("origin", "")).strip().lower()
+    if origin.startswith("http://") or origin.startswith("https://"):
+        return f"Origin «{origin[:60]}»"
+    return ""
+
+
+class LocalCallersOnly:
+    """The outermost layer of the server: a request of a web page is answered 403 and goes no further."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in (scope.get("headers") or [])}
+            why = _web_page_caller(headers)
+            if why:
+                now = time.monotonic()
+                _REFUSED_LOG["n"] += 1
+                if now - _REFUSED_LOG["at"] > 60.0:   # (a page can knock many times a second: one line a minute)
+                    _REFUSED_LOG["at"] = now
+                    print(f"[Захист] Відхилено запит вебсторінки ({why}): {scope.get('method')} {scope.get('path')}. "
+                          f"Усього відхилено: {_REFUSED_LOG['n']}.", flush=True)
+                await JSONResponse(status_code=403, content={"ok": False, "error": REFUSED_TEXT})(scope, receive, send)
+                return
+            CLIENT_SEEN.update(
+                origin=headers.get("origin"),
+                fetch_site=headers.get("sec-fetch-site"),
+                agent=(headers.get("user-agent") or "")[:80],
+            )
+        await self.inner(scope, receive, send)
+
+
+app.add_middleware(LocalCallersOnly)   # (added last = asked first)
 
 
 def _user_presets_path() -> str:
@@ -117,6 +233,10 @@ BACKUP_FORMAT = 1
 BACKUP_MAX_BYTES = 8 * 1024 * 1024   # a real backup is a few dozen KB
 BACKUP_LIST_MAX = 200                # newest files looked at when the folder is listed
 BACKUP_AUTO_KEEP = 10                # copies made automatically before a restore: only the newest are kept
+BACKUP_FILES_MAX = 1000              # the folder takes no more backups than this: the owner's own are never deleted
+                                     # by the program, so without a limit a caller could fill the disk with them
+BACKUP_FOLDER_OPEN_EVERY = 2.0       # seconds between two Explorer windows opened from the panel
+_FOLDER_OPENED_AT = [0.0]
 
 
 def _backup_dir() -> str:
@@ -232,6 +352,51 @@ def _packet_array(raw: bytes, offset: int, shape: tuple, dtype):
     return np.frombuffer(raw[offset : offset + nbytes], dtype=dt).reshape(shape)
 
 
+MIN_FRAME_SIDE = 8        # anything thinner is not a photo: a stray one-row selection, a broken packet
+MAX_FRAME_SIDE = 65000    # (far beyond any camera frame or stitched panorama; Photoshop itself stops at 300 000)
+
+
+def _packet_header(raw: bytes):
+    """
+    The start of a binary request, [uint32 length][meta JSON] -> (meta, offset of the pixels, None), or
+    (None, 0, answer 400) for a header that cannot describe a frame: a length that runs past the data, sizes that
+    are missing, zero, negative or absurd, a channel count or a bit depth the plugin never sends. (A negative width
+    used to be "guessed" by numpy and answered 200; a strip one or two pixels wide stopped OpenCV with an
+    assertion and was answered 500.)
+    """
+    def bad(text: str):
+        return None, 0, JSONResponse(status_code=400, content={"ok": False, "error": text})
+
+    if len(raw) < 8:
+        return bad("Empty payload")
+    meta_len = struct.unpack_from("<I", raw, 0)[0]
+    if meta_len <= 0 or 4 + meta_len > len(raw):
+        return bad("Пошкоджений запит: заголовок довший за самі дані.")
+    try:
+        meta = json.loads(raw[4 : 4 + meta_len].decode("utf-8"))
+        w, h = int(meta["width"]), int(meta["height"])
+        channels, bit_depth = int(meta.get("channels", 4)), int(meta.get("bitDepth", 8))
+    except Exception:
+        return bad("Пошкоджений запит: у заголовку немає розмірів кадру.")
+    if channels not in (3, 4) or bit_depth not in (8, 16):
+        return bad(f"Пошкоджений запит: {channels} каналів, {bit_depth} біт (очікується RGB або RGBA, 8 або 16 біт).")
+    if w < 1 or h < 1 or w > MAX_FRAME_SIDE or h > MAX_FRAME_SIDE:
+        return bad(f"Неможливий розмір кадру: {w}×{h} px.")
+    if min(w, h) < MIN_FRAME_SIDE:
+        return bad(f"Ділянка надто вузька ({w}×{h} px): для очищення потрібно щонайменше {MIN_FRAME_SIDE} px "
+                   "у кожен бік. Виділіть більшу ділянку.")
+    return meta, 4 + meta_len, None
+
+
+def _selection_missing():
+    """
+    The request says "inside a selection" and carries no (or too few) bytes of it. Cleaning the whole frame instead,
+    as it was until 4.20.0, changes what the user fenced off: nothing is done, the plugin shows this text.
+    """
+    return JSONResponse(status_code=400, content={
+        "ok": False, "error": "Дані виділення не дійшли до сервера - кадр не змінено. Спробуйте ще раз."})
+
+
 def _binary_response(meta: dict, *arrays) -> Response:
     """[uint32 meta length][meta JSON][raw pixels ...] assembled with a single copy of the pixels."""
     resp_meta = json.dumps(meta, ensure_ascii=False).encode("utf-8")
@@ -257,14 +422,26 @@ def _set_progress(job_id: str | None, pct: int, stage: str, done: bool = False):
                 PROGRESS_STORE.pop(k, None)
 
 
+_ENGINE_LOCK = threading.Lock()
+
+
 def get_engine():
-    global ENGINE, ENGINE_ERROR
-    if ENGINE is None and ENGINE_ERROR is None:
-        try:
-            ENGINE = CleanVinylEngine(MODELS_DIR, idle_unload_sec=_read_saved_idle_unload())
-        except Exception as exc:
-            hint = cvpaths.models_problem()
-            ENGINE_ERROR = str(exc) + ((" " + hint) if hint else "")
+    """
+    The engine, or None with ENGINE_ERROR saying why. A failure is not final: the disk with the models may have
+    been asleep or not yet connected when the server started. The engine is asked for again when a request comes
+    ENGINE_RETRY_SEC or more after the failure (not on every request: the panel asks /health every few seconds).
+    """
+    global ENGINE, ENGINE_ERROR, ENGINE_ERROR_AT
+    if ENGINE is None and (ENGINE_ERROR is None or time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC):
+        with _ENGINE_LOCK:
+            if ENGINE is None and (ENGINE_ERROR is None or time.monotonic() - ENGINE_ERROR_AT >= ENGINE_RETRY_SEC):
+                try:
+                    ENGINE = CleanVinylEngine(MODELS_DIR, idle_unload_sec=_read_saved_idle_unload())
+                    ENGINE_ERROR = None
+                except Exception as exc:
+                    hint = cvpaths.models_problem()
+                    ENGINE_ERROR = str(exc) + ((" " + hint) if hint else "")
+                    ENGINE_ERROR_AT = time.monotonic()
     return ENGINE
 
 
@@ -283,6 +460,7 @@ def health():
                 "install_dir": install_dir,
                 "models_dir": MODELS_DIR,
                 "backup_dir": _backup_dir(),
+                "client": dict(CLIENT_SEEN),
                 "error": ENGINE_ERROR or "Моделі не завантажені",
             },
         )
@@ -294,6 +472,7 @@ def health():
         "install_dir": install_dir,
         "models_dir": MODELS_DIR,
         "backup_dir": _backup_dir(),
+        "client": dict(CLIENT_SEEN),   # the headers this very request came with (see LocalCallersOnly)
         "gpu": eng.gpu_name,
         "provider": eng.provider_name,
         "gpu_error": eng.gpu_error,
@@ -432,6 +611,13 @@ async def backup_save(request: Request):
     label = re.sub(r"[^A-Za-z0-9-]", "", str(data.get("label") or ""))[:24]
 
     folder = _backup_dir()
+    try:
+        held = sum(1 for n in os.listdir(folder) if n.lower().endswith(".json"))
+    except OSError:
+        held = 0
+    if held >= BACKUP_FILES_MAX:
+        return JSONResponse(status_code=507, content={
+            "ok": False, "error": f"У папці бекапів уже {held} файлів. Видаліть непотрібні з «{folder}» і збережіть ще раз."})
     now = time.localtime()
     stem = BACKUP_FILE_PREFIX + time.strftime("%Y-%m-%d_%H-%M-%S", now)
     try:
@@ -495,7 +681,9 @@ async def backup_open_folder():
     opened = False
     try:
         os.makedirs(folder, exist_ok=True)
-        if sys.platform == "win32":
+        now = time.monotonic()
+        if sys.platform == "win32" and now - _FOLDER_OPENED_AT[0] >= BACKUP_FOLDER_OPEN_EVERY:
+            _FOLDER_OPENED_AT[0] = now   # (one window per press, not one per request)
             os.startfile(folder)  # noqa: S606 - a folder of this program, opened in Explorer
             opened = True
     except Exception:
@@ -512,12 +700,10 @@ async def process_image(request: Request):
     job_id = None
     try:
         raw = await request.body()
-        if len(raw) < 8:
-            return JSONResponse(status_code=400, content={"ok": False, "error": "Empty payload"})
-
-        meta_len = struct.unpack_from("<I", raw, 0)[0]
-        meta_bytes = raw[4 : 4 + meta_len]
-        meta = json.loads(meta_bytes.decode("utf-8"))
+        meta, meta_end, refused = _packet_header(raw)
+        if refused is not None:
+            return refused
+        meta_len = meta_end - 4
 
         w = int(meta["width"])
         h = int(meta["height"])
@@ -551,6 +737,8 @@ async def process_image(request: Request):
             sel_bps = 2 if sel_bits == 16 else 1
             sel_byte_len = w * h * sel_bps
             selection_alpha = _packet_array(raw, cur_offset, (h, w), sel_dtype)
+            if selection_alpha is None:
+                return _selection_missing()
             cur_offset += sel_byte_len
 
         custom_fg_mask = None
@@ -614,12 +802,10 @@ async def preview_mask(request: Request):
     job_id = None
     try:
         raw = await request.body()
-        if len(raw) < 8:
-            return JSONResponse(status_code=400, content={"ok": False, "error": "Empty payload"})
-
-        meta_len = struct.unpack_from("<I", raw, 0)[0]
-        meta_bytes = raw[4 : 4 + meta_len]
-        meta = json.loads(meta_bytes.decode("utf-8"))
+        meta, meta_end, refused = _packet_header(raw)
+        if refused is not None:
+            return refused
+        meta_len = meta_end - 4
 
         w = int(meta["width"])
         h = int(meta["height"])
@@ -690,11 +876,10 @@ async def extend_canvas(request: Request):
     job_id = None
     try:
         raw = await request.body()
-        if len(raw) < 8:
-            return JSONResponse(status_code=400, content={"ok": False, "error": "Empty payload"})
-
-        meta_len = struct.unpack_from("<I", raw, 0)[0]
-        meta = json.loads(raw[4 : 4 + meta_len].decode("utf-8"))
+        meta, meta_end, refused = _packet_header(raw)
+        if refused is not None:
+            return refused
+        meta_len = meta_end - 4
         w = int(meta["width"])
         h = int(meta["height"])
         channels = int(meta.get("channels", 4))
@@ -752,12 +937,10 @@ async def session_start(request: Request):
     job_id = None
     try:
         raw = await request.body()
-        if len(raw) < 8:
-            return JSONResponse(status_code=400, content={"ok": False, "error": "Empty payload"})
-
-        meta_len = struct.unpack_from("<I", raw, 0)[0]
-        meta_bytes = raw[4 : 4 + meta_len]
-        meta = json.loads(meta_bytes.decode("utf-8"))
+        meta, meta_end, refused = _packet_header(raw)
+        if refused is not None:
+            return refused
+        meta_len = meta_end - 4
 
         w = int(meta["width"])
         h = int(meta["height"])
@@ -793,6 +976,8 @@ async def session_start(request: Request):
             sel_bps = 2 if sel_bits == 16 else 1
             sel_byte_len = w * h * sel_bps
             selection_alpha = _packet_array(raw, cur_offset, (h, w), sel_dtype)
+            if selection_alpha is None:
+                return _selection_missing()
 
         def _pcb(pct: int, stage: str):
             _set_progress(job_id, pct, stage, done=False)
@@ -958,6 +1143,28 @@ async def session_close(request: Request):
         sid = None
     closed = await run_in_threadpool(eng.close_session, sid)
     return {"ok": True, "closed": bool(closed)}
+
+
+def _exit_process(code: int = 0) -> None:
+    """Ends the server at once (the checks replace this function: there it must not end the run)."""
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except Exception:
+        pass
+    os._exit(code)
+
+
+@app.post("/shutdown")
+async def shutdown_server():
+    """
+    «Зупинити сервер» and «Перезапустити сервер» of the panel. Since 4.21.0 the server started from Photoshop has
+    no window that could be closed, so the panel is where it is stopped. The answer goes out first; the process
+    ends a moment later (the video memory and the session go with it).
+    """
+    print("[Сервер] Зупинка за командою з панелі Photoshop.", flush=True)
+    threading.Timer(0.3, lambda: _exit_process(0)).start()
+    return {"ok": True, "stopping": True}
 
 
 if __name__ == "__main__":

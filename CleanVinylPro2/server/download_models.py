@@ -1,3 +1,4 @@
+import hashlib
 import os
 import shutil
 import sys
@@ -7,6 +8,8 @@ import cvpaths
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# Where the models are downloaded from. The addresses on Hugging Face name one exact state of the repository (the
+# long number after /resolve/), not "main": what lies there cannot be replaced later by whoever owns the account.
 MODELS = [
     {
         "filename": "bria-rmbg-2.0.onnx",
@@ -16,30 +19,72 @@ MODELS = [
         ],
         "fallback_filename": "rmbg14.onnx",
         "fallback_urls": [
-            "https://huggingface.co/briaai/RMBG-1.4/resolve/main/onnx/model.onnx",
+            "https://huggingface.co/briaai/RMBG-1.4/resolve/da1d078376e6691105a5530a374a010627fc60b5/onnx/model.onnx",
         ],
     },
     {
         "filename": "lama_fp32.onnx",
         "min_mb": 180,
         "urls": [
-            "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx",
-            "https://huggingface.co/edgetools/lama/resolve/main/lama_fp32.onnx",
-            "https://huggingface.co/Gaurox/frameshift-models/resolve/main/lama-onnx/lama_fp32.onnx",
+            "https://huggingface.co/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx",
+            "https://huggingface.co/edgetools/lama/resolve/d3f22ee032d32d9a68ac06dd3da40aba1f831f1d/lama_fp32.onnx",
+            "https://huggingface.co/Gaurox/frameshift-models/resolve/b4f8fa610edff25e059959fb478bd3879e26f7a7/lama-onnx/lama_fp32.onnx",
         ],
         "fallback_filename": "lama.onnx",
         "fallback_urls": [
-            "https://huggingface.co/opencv/inpainting_lama/resolve/main/inpainting_lama_2025jan.onnx",
+            "https://huggingface.co/opencv/inpainting_lama/resolve/aee6d22f0a13e5e35af1c9a1c3afd62841fc6f3f/inpainting_lama_2025jan.onnx",
         ],
     },
 ]
 
+# What a whole, unaltered DOWNLOAD of each file is: its exact size and its SHA-256. Read on 2026-11-29 from the file
+# listings of the publishers (https://huggingface.co/api/models/<repository>/tree/main: "size" and "lfs.oid", which
+# is the SHA-256 of the file; the three addresses of lama_fp32.onnx hold the same file). For bria-rmbg-2.0.onnx only
+# the size is known: its publisher's listing hides the checksum, and GitHub gives none for that old upload.
+# A file that comes from the internet and does not match is not taken (download_file). A model that already lies
+# on the disk is never judged by this table - only by its smallest size (cvpaths.model_ok), as before: nothing the
+# owner already has is refused or downloaded again.
+KNOWN_FILES = {
+    "bria-rmbg-2.0.onnx": {"size": 1024331469, "sha256": ""},
+    "rmbg14.onnx": {"size": 176153355, "sha256": "8cafcf770b06757c4eaced21b1a88e57fd2b66de01b8045f35f01535ba742e0f"},
+    "lama_fp32.onnx": {"size": 208044816, "sha256": "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6"},
+    "lama.onnx": {"size": 92591623, "sha256": "7df918ac3921d3daf0aae1d219776cf0dc4e4935f035af81841b40adcf74fdf2"},
+}
+
+
+def download_problem(name: str, got: int, promised: int, sha256: str, head: bytes) -> str:
+    """
+    Why what was just downloaded under `name` is not the model, or '' when it is. Until 4.20.0 whatever the
+    connection brought was renamed into the model: a download cut off by a blink of the Wi-Fi, the error page of a
+    router or of the provider, a file somebody put in place of the real one.
+      got / promised - bytes received, and bytes the server said it would send (0 = it did not say);
+      sha256 - of what was received;  head - its first bytes.
+    """
+    mb = 1024 * 1024
+    if promised > 0 and got != promised:
+        return f"з'єднання обірвалося: отримано {got / mb:.1f} із {promised / mb:.1f} МБ"
+    if head and all(b in (9, 10, 13) or 32 <= b <= 126 for b in head):   # (a model is binary from its first bytes)
+        return "замість моделі прийшла текстова сторінка (схоже, відповів не той сервер)"
+    least = cvpaths.MODEL_MIN_MB.get(name, 0) * mb
+    if got < least:
+        return f"файл замалий: {got / mb:.1f} МБ, а ціла модель - щонайменше {least // mb} МБ"
+    known = KNOWN_FILES.get(name) or {}
+    if known.get("size") and got != known["size"]:
+        return f"розмір файлу {got} байтів, а має бути {known['size']}"
+    if known.get("sha256") and sha256 != known["sha256"]:
+        return "контрольна сума файлу не та, що у його видавця (файл підмінено або пошкоджено дорогою)"
+    return ""
+
 
 def download_file(url: str, dest_path: str) -> bool:
+    """Downloads into `dest_path`. The file appears there only when it is whole and is the model (download_problem)."""
     tmp_path = dest_path + ".part"
+    name = os.path.basename(dest_path)
     print(f"[Завантаження] {url}")
     req = urllib.request.Request(url, headers={"User-Agent": "CleanVinylPro/1.0"})
     try:
+        digest = hashlib.sha256()
+        head = b""
         with urllib.request.urlopen(req, timeout=60) as resp:
             total = int(resp.headers.get("Content-Length") or 0)
             done = 0
@@ -50,6 +95,9 @@ def download_file(url: str, dest_path: str) -> bool:
                     if not chunk:
                         break
                     out.write(chunk)
+                    digest.update(chunk)
+                    if len(head) < 64:
+                        head += chunk[:64 - len(head)]
                     done += len(chunk)
                     if total > 0:
                         pct = int(done * 100 / total)
@@ -58,13 +106,28 @@ def download_file(url: str, dest_path: str) -> bool:
                             mb_tot = total / (1024 * 1024)
                             print(f"  Прогрес: {pct:3d}% ({mb_done:.1f} / {mb_tot:.1f} MB)", flush=True)
                             last_pct = pct
+        problem = download_problem(name, done, total, digest.hexdigest(), head)
+        if problem:
+            print(f"  [Файл не взято] {problem}.")
+            os.remove(tmp_path)
+            return False
         os.replace(tmp_path, dest_path)
+        print(f"  [OK] {name}: {done} байтів, SHA-256 {digest.hexdigest()}")
         return True
     except Exception as exc:
         print(f"  [Помилка завантаження] {exc}")
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
         return False
+
+
+def download_model(name: str, dest_path: str) -> bool:
+    """The model `name` (a main one or a stand-in) from the first of its addresses that gives the whole file."""
+    for m in MODELS:
+        urls = m["urls"] if m["filename"] == name else m["fallback_urls"] if m["fallback_filename"] == name else None
+        if urls:
+            return any(download_file(u, dest_path) for u in urls)
+    return False
 
 
 def _wanted(lite_mode: bool) -> list:

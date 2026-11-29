@@ -559,50 +559,83 @@ class CleanVinylEngine:
             self.gpu_error = "CUDAExecutionProvider не зміг завантажитись (ймовірно, відсутні CUDA/cuDNN DLL або невідповідність драйвера NVIDIA)."
         return sess, active
 
+    # The automatic download of lama_fp32.onnx (below) is tried once in the life of the server process, however
+    # often the engine is asked for again after a failure (server.get_engine).
+    _fp32_download_tried = False
+
+    @staticmethod
+    def _model_file_ok(path: str) -> bool:
+        """
+        The model file is there and is not a cut-off download (the same smallest sizes the installer goes by,
+        cvpaths.MODEL_MIN_MB). Until 4.20.0 any file with the right name was taken: a download cut off after a few
+        bytes, or an error page saved under the model's name, reached ONNX Runtime and failed there, in the middle
+        of the first cleaning, with a message nobody could act on.
+        """
+        try:
+            import cvpaths
+            least = cvpaths.MODEL_MIN_MB.get(os.path.basename(path), 0) * 1024 * 1024
+        except Exception:
+            least = 0
+        try:
+            return os.path.getsize(path) >= max(least, 1)
+        except OSError:
+            return False
+
+    def _broken_model_note(self, names) -> str:
+        """Which of the named model files lie in the folder but are too small to be whole (for the error text)."""
+        cut = []
+        for name in names:
+            path = os.path.join(self.models_dir, name)
+            if os.path.exists(path) and not self._model_file_ok(path):
+                cut.append(f"{name} ({os.path.getsize(path) / (1024 * 1024):.1f} МБ)")
+        if not cut:
+            return ""
+        return (" Файл обірваний або пошкоджений: " + ", ".join(cut) +
+                ". Запустіть install_windows.bat - він завантажить його наново.")
+
     def _resolve_model_paths(self):
         bria2 = os.path.join(self.models_dir, "bria-rmbg-2.0.onnx")
         rmbg14 = os.path.join(self.models_dir, "rmbg14.onnx")
         lama_fp32 = os.path.join(self.models_dir, "lama_fp32.onnx")
         lama_legacy = os.path.join(self.models_dir, "lama.onnx")
 
-        if os.path.exists(bria2):
+        if self._model_file_ok(bria2):
             self.matting_kind = "rmbg2"
             mat_path = bria2
-        elif os.path.exists(rmbg14):
+        elif self._model_file_ok(rmbg14):
             self.matting_kind = "rmbg14"
             mat_path = rmbg14
         else:
             raise FileNotFoundError(
                 f"Не знайдено модель маскування у {self.models_dir}. Запустіть download_models.py."
+                + self._broken_model_note(("bria-rmbg-2.0.onnx", "rmbg14.onnx"))
             )
 
         # Prefer pure FP32 LaMa (no DequantizeLinear nodes, 100% compatible with CUDA 13 / RTX 5060 Ti)
         lama_p = None
-        if os.path.exists(lama_fp32) and os.path.getsize(lama_fp32) >= 180 * 1024 * 1024:
+        if self._model_file_ok(lama_fp32):
             lama_p = lama_fp32
         else:
             # Check if legacy lama.onnx is actually FP32 (> 180 MB) or quantized (< 120 MB)
-            is_legacy_quantized = os.path.exists(lama_legacy) and os.path.getsize(lama_legacy) < 150 * 1024 * 1024
-            if not os.path.exists(lama_legacy) or is_legacy_quantized:
+            legacy_ok = self._model_file_ok(lama_legacy)
+            is_legacy_quantized = legacy_ok and os.path.getsize(lama_legacy) < 150 * 1024 * 1024
+            if (not legacy_ok or is_legacy_quantized) and not CleanVinylEngine._fp32_download_tried:
+                CleanVinylEngine._fp32_download_tried = True
                 try:
                     import download_models
                     print("[Engine] Завантажуємо неквантизовану FP32 модель LaMa для GPU (198 MB)...", flush=True)
-                    for u in [
-                        "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx",
-                        "https://huggingface.co/edgetools/lama/resolve/main/lama_fp32.onnx",
-                    ]:
-                        if download_models.download_file(u, lama_fp32):
-                            lama_p = lama_fp32
-                            break
+                    if download_models.download_model("lama_fp32.onnx", lama_fp32):
+                        lama_p = lama_fp32
                 except Exception as exc:
                     print(f"[Engine] Автозавантаження lama_fp32.onnx не вдалося: {exc}", flush=True)
 
             if lama_p is None:
-                if os.path.exists(lama_legacy):
+                if legacy_ok:
                     lama_p = lama_legacy
                 else:
                     raise FileNotFoundError(
                         f"Не знайдено модель заливки lama_fp32.onnx у {self.models_dir}. Запустіть download_models.py."
+                        + self._broken_model_note(("lama_fp32.onnx", "lama.onnx"))
                     )
 
         self.mat_path = mat_path
@@ -1407,7 +1440,7 @@ class CleanVinylEngine:
         """
         h, w = img_rgb_u8.shape[:2]
         scale = 1024.0 / max(h, w)
-        sw, sh = int(round(w * scale)), int(round(h * scale))
+        sw, sh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))  # (a thin strip: never 0 px)
         small = cv2.resize(img_rgb_u8, (sw, sh), interpolation=cv2.INTER_AREA)
         lab = cv2.cvtColor(small, cv2.COLOR_RGB2LAB).astype(np.float32)
         L, A, B = lab[:, :, 0], lab[:, :, 1] - 128.0, lab[:, :, 2] - 128.0
@@ -1987,7 +2020,7 @@ class CleanVinylEngine:
         h, w = img_rgb_u8.shape[:2]
         max_dim = 1400.0 if fast_mode else 2400.0
         scale = min(max_dim / max(h, w), 1.0)
-        sw, sh = int(round(w * scale)), int(round(h * scale))
+        sw, sh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
         Ls = cv2.cvtColor(cv2.resize(img_rgb_u8, (sw, sh), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY).astype(np.float32)
 
         # Allow seam cleanup closer to legs/dress & beside stands without leaving short stubs
@@ -2351,7 +2384,7 @@ class CleanVinylEngine:
 
         h, w = img_rgb_u8.shape[:2]
         scale = min((1400.0 if fast_mode else 2048.0) / max(h, w), 1.0)
-        sw, sh = int(round(w * scale)), int(round(h * scale))
+        sw, sh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
         small = cv2.resize(img_rgb_u8, (sw, sh), interpolation=cv2.INTER_AREA)
         lab = cv2.cvtColor(small, cv2.COLOR_RGB2LAB).astype(np.float32)
         L, A, B = lab[:, :, 0], lab[:, :, 1], lab[:, :, 2]
@@ -2446,7 +2479,7 @@ class CleanVinylEngine:
         # Fine blackhat/tophat dust & stray hair pass: full-res in Quality mode, <= 1800px in Fast mode
         if fast_mode and max(h, w) > 1800:
             f_scale = 1800.0 / max(h, w)
-            fw, fh = int(round(w * f_scale)), int(round(h * f_scale))
+            fw, fh = max(1, int(round(w * f_scale))), max(1, int(round(h * f_scale)))
             L_work = cv2.cvtColor(cv2.resize(img_rgb_u8, (fw, fh), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY)
             fg_work = cv2.resize(fg_mask_u8, (fw, fh), interpolation=cv2.INTER_AREA)
             bh_k = 13
@@ -6363,8 +6396,11 @@ class CleanVinylEngine:
                 # preview then starts from this real repair instead of a rough one). Always stored as a "fast" record:
                 # the quick preview draws in the fast geometry whatever the speed mode of the session is.
                 seed_size = tuple(int(v) for v in proxy_seed["size"])
+                # (The key must name everything k_heal names. "srcNear" was added to k_heal in 4.16.0 and not here:
+                #  the quick preview then never recognised this record, repaired its small copy again after every
+                #  exact run in the background and showed its own rough repair instead of the real one.)
                 proxy_seed["heal"] = {
-                    "key": (k_detect, True, grain_keep, tone_edge, big_fill),
+                    "key": (k_detect, True, grain_keep, tone_edge, big_fill, src_near),
                     "rgb": cv2.resize(cleaned_f32, seed_size, interpolation=cv2.INTER_AREA),
                     "alpha": cv2.resize(final_alpha, seed_size, interpolation=cv2.INTER_AREA),
                     "tiles_run": tiles_run,
@@ -6713,7 +6749,7 @@ class CleanVinylEngine:
             except (TypeError, ValueError):
                 pass
         scale = min(1.0, float(long_side) / max(h, w, 1))
-        dw, dh = int(round(w * scale)), int(round(h * scale))
+        dw, dh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
         if dw < pw * cls.DISPLAY_MIN_GAIN or dh < ph * cls.DISPLAY_MIN_GAIN:
             return None
         return dw, dh
