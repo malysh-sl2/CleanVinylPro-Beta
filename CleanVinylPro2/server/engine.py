@@ -4786,6 +4786,109 @@ class CleanVinylEngine:
         halo = np.clip(cv2.GaussianBlur((sm > 0.3).astype(np.float32), (0, 0), sigma) * 2.0, 0.0, 1.0)
         return np.maximum(sm, halo)
 
+    # «Нейтральність фону». How strong a tint is: the spread of the three channels against the brightness (plus a
+    # floor, so that a cast on black vinyl - a few levels of blue on a value of thirty - counts as weak, as it looks).
+    NEUTRAL_SAT_FLOOR = 0.25
+    NEUTRAL_SAT_FULL = 0.16     # a tint up to this strength is a cast: taken out (by the share the slider gives)
+    NEUTRAL_SAT_KEEP = 0.30     # from here up it is colour that is meant: a gel, coloured light, a coloured thing
+    # The weak rim of a pool of coloured light is weak too, but it is that light, not a cast: a weak tint of the same
+    # hue as meant colour nearby stays. "Nearby" reaches about two NEUTRAL_RIM_REACH (shares of the long side)
+    # beyond the edge of the colour; "the same hue" starts at NEUTRAL_RIM_COS[0] (cosine between the two tints)
+    # and is complete at NEUTRAL_RIM_COS[1].
+    NEUTRAL_RIM_REACH = 0.10
+    NEUTRAL_RIM_NEAR = 0.02
+    NEUTRAL_RIM_COS = (0.5, 0.9)
+    NEUTRAL_ALPHA_STEP = 1.5 / 255.0   # a change of this size or more is fully in the layer
+
+    @staticmethod
+    def _wide_blur(arr: np.ndarray, sigma: float) -> np.ndarray:
+        """
+        A Gaussian blur for a wide sigma, computed on a copy reduced so far that the sigma is about four pixels there
+        (the result of a wide blur has no detail that the reduction could lose; a direct blur with a kernel of
+        several hundred pixels took seconds).
+        """
+        f = int(sigma // 4.0)
+        if f < 2:
+            return cv2.GaussianBlur(arr, (0, 0), max(0.5, sigma))
+        h, w = arr.shape[:2]
+        sw, sh = max(1, w // f), max(1, h // f)
+        low = cv2.resize(arr, (sw, sh), interpolation=cv2.INTER_AREA)
+        low = cv2.GaussianBlur(low, (0, 0), max(0.5, sigma * sw / float(w)))
+        return cv2.resize(low, (w, h), interpolation=cv2.INTER_LINEAR)
+
+    def _neutralize_backdrop(self, small_rgb: np.ndarray, fg_s: np.ndarray, strength: float, fg_gate: bool = True):
+        """
+        «Нейтральність фону» ("bgNeutral"): the colour cast of a white, grey or black backdrop is taken out.
+        small_rgb: the frame at the working size (float32 RGB 0..1); fg_s: the person map of the same size (0..1);
+        strength: slider / 100.
+        A pixel of the backdrop moves towards the grey of its own brightness (R = G = B, luma unchanged) by
+        `strength`: pink next to a red dress, yellow from a wooden floor, the blue of a shadow lit by the window,
+        the overall tint of the vinyl. Everything that is not the person is backdrop here - the floor under a
+        stand, white smoke: they carry the same cast, and a patch left warm in a neutral backdrop would show.
+        What is left alone:
+          - the person (the map; the caller ends the correction at the outline);
+          - colour that is meant. A cast is weak; a coloured thing is strong. Up to NEUTRAL_SAT_FULL the tint goes,
+            from NEUTRAL_SAT_KEEP up it stays, in between it fades;
+          - the rim of such colour: a weak tint of the same hue near it (see NEUTRAL_RIM_REACH) - the fading edge
+            of a gel's pool of light, the thin outskirts of coloured smoke.
+        Next to the person the reduced copy mixes backdrop and clothes in one pixel; a correction read there would
+        paint the opposite of the dress on the backdrop beside it. So the correction is read only where the copy
+        shows backdrop alone and is continued from there up to the outline.
+        The correction is computed at this working size and added to the full frame: what is removed is the cast,
+        not the fine colour grain of the picture.
+        Returns (RGB correction, layer alpha, share of the backdrop that carries meant colour) - the first two at
+        the working size.
+        fg_gate=False: no fade towards the person here - the caller ends the correction at the outline (_tone_gate).
+        """
+        k = float(np.clip(strength, 0.0, 1.0))
+        rgb = np.clip(small_rgb, 0.0, 1.0).astype(np.float32)
+        sh, sw = rgb.shape[:2]
+        long_side = float(max(sh, sw))
+        luma = rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587 + rgb[..., 2] * 0.114
+        chroma = rgb - luma[..., None]
+
+        top = rgb.max(axis=2)
+        sat = (top - rgb.min(axis=2)) / (top + self.NEUTRAL_SAT_FLOOR)
+        # (judged on a slightly smoothed copy: single noisy pixels do not switch the correction on and off)
+        sat = cv2.GaussianBlur(sat, (0, 0), max(1.0, 0.003 * long_side))
+        u = np.clip((sat - self.NEUTRAL_SAT_FULL) / (self.NEUTRAL_SAT_KEEP - self.NEUTRAL_SAT_FULL), 0.0, 1.0)
+        meant = u * u * (3.0 - 2.0 * u)                    # 0 = a cast, 1 = colour that is meant
+
+        # backdrop alone (a small margin off the person: the pixels there are a mix)
+        pure = cv2.erode((fg_s < 0.02).astype(np.float32), np.ones((3, 3), np.uint8))
+        n_pure = float(pure.sum())
+        if k <= 0.0 or n_pure <= 0:
+            return np.zeros((sh, sw, 3), np.float32), np.zeros((sh, sw), np.float32), 0.0
+        core = meant * pure
+        meant_share = float(core.sum() / n_pure)
+        keep = meant
+        if meant_share > 1e-4:
+            # the rim of meant colour: how much of it is around, and how alike the hue is
+            wide = max(2.0, self.NEUTRAL_RIM_REACH * long_side)
+            near = self._wide_blur(core, wide)
+            hue = self._wide_blur(chroma * core[..., None], wide)
+            dot = (chroma * hue).sum(axis=2)
+            cos = dot / (np.sqrt((chroma * chroma).sum(axis=2) * (hue * hue).sum(axis=2)) + 1e-9)
+            c0, c1 = self.NEUTRAL_RIM_COS
+            a = np.clip((cos - c0) / (c1 - c0), 0.0, 1.0)
+            rim = np.clip(near / self.NEUTRAL_RIM_NEAR, 0.0, 1.0) * (a * a * (3.0 - 2.0 * a))
+            keep = np.maximum(meant, rim)
+
+        corr = chroma * (-k * (1.0 - keep))[..., None]
+        for sigma in (0.012 * long_side, 0.04 * long_side):
+            # continued into what is not pure backdrop: the average of the correction around, backdrop only
+            sigma = max(1.0, sigma)
+            den = self._wide_blur(pure, sigma)
+            num = self._wide_blur(corr * pure[..., None], sigma)
+            reach = (den > 0.02).astype(np.float32) * (1.0 - pure)
+            corr = corr * pure[..., None] + (num / np.maximum(den, 1e-4)[..., None]) * reach[..., None]
+            pure = np.maximum(pure, reach)
+        corr *= pure[..., None]
+        if fg_gate:
+            corr *= np.clip(1.0 - fg_s * 4.0, 0.0, 1.0)[..., None]
+        alpha = np.clip(np.abs(corr).max(axis=2) / self.NEUTRAL_ALPHA_STEP, 0.0, 1.0)
+        return corr.astype(np.float32), alpha.astype(np.float32), round(meant_share, 4)
+
     def _smooth_backdrop_stains(self, small_rgb: np.ndarray, fg_s: np.ndarray, st_s: np.ndarray, sm_s: np.ndarray,
                                 strength: float, fg_gate: bool = True):
         """
@@ -5774,6 +5877,8 @@ class CleanVinylEngine:
             spots_str = float(params.get("spots", 75))
             scuffs_str = float(params.get("scuffs", 65))
             blur_str = float(params.get("blur", 0))
+            # "bgNeutral" («Нейтральність фону», 4.21.0): how much of a colour cast is taken out of the backdrop
+            neutral_str = float(np.clip(float(params.get("bgNeutral", 0)), 0.0, 100.0))
             mix_str = self._mix_strength(params)
             cyc_str = float(params.get("cycCurve", 0))
             # "cycDepth": the cove of the corner tool is that much wider (see CORNER_DEPTH_WIDE); nothing without the tool
@@ -5900,7 +6005,8 @@ class CleanVinylEngine:
             # smooth slope, the stain stage sees no edge there and evens the backdrop across it.
             k_cyc = (k_heal, cyc_str, cyc_depth)
             k_scuffs = (k_cyc, scuffs_eff, tone_edge)
-            k_blur = (k_scuffs, blur_str, (boost if blur_str > 0 else 0.0), (feather_str if blur_str > 0 else 0.0))
+            k_neutral = (k_scuffs, neutral_str) if neutral_str > 0 else k_scuffs
+            k_blur = (k_neutral, blur_str, (boost if blur_str > 0 else 0.0), (feather_str if blur_str > 0 else 0.0))
             # (the strength of the mixer brush is not part of its key: the smooth copy is the same for every value)
             k_mix = (k_blur, clean_passes, feather_str)
 
@@ -6270,7 +6376,7 @@ class CleanVinylEngine:
             # 7. Fast High-Pass Grain Transfer + Float32 Lab Scuffs + Blur + Dress Smooth
             # ------------------------------------------------------------------
             if (tone_edge and tight_1024 is not None and custom_fg_mask is None
-                    and ((cyc_str > 0 and corner_line is not None) or scuffs_eff > 0)):
+                    and ((cyc_str > 0 and corner_line is not None) or scuffs_eff > 0 or neutral_str > 0)):
                 rec = sc.get("tgate") if sc is not None else None
                 if rec is not None and rec[0] == k_tgate:
                     (tone_gate,) = rec[1]
@@ -6461,6 +6567,41 @@ class CleanVinylEngine:
                 np.clip(cleaned_f32, 0.0, 1.0, out=cleaned_f32)
                 np.maximum(final_alpha, scuff_alpha, out=final_alpha)
                 del scuff_alpha
+
+            # «Нейтральність фону»: the colour cast of the backdrop (a reflex of a red dress, of a wooden floor, a
+            # warmer lamp) is taken out, the brightness stays. Found on the reduced copy, added to the frame - as
+            # the stains above; the low-res correction is what the stage cache keeps.
+            neutral_rec = _sc_get("neutral", k_neutral) if neutral_str > 0 else None
+            if neutral_rec is None and neutral_str > 0:
+                _prog(84, "Прибирання кольорового відтінку фону...")
+                sc_max = 900.0 if fast_mode else 1400.0
+                scale_sc = min(0.5, sc_max / max(h, w))
+                sh, sw = max(8, int(round(h * scale_sc))), max(8, int(round(w * scale_sc)))
+                small_f32 = cv2.resize(cleaned_f32, (sw, sh), interpolation=cv2.INTER_AREA).astype(np.float32)
+                fg_half = cv2.resize(eff_fg_for_spots, (sw, sh), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+                neutral_rec = self._neutralize_backdrop(small_f32, fg_half, neutral_str / 100.0,
+                                                        fg_gate=(tone_gate is None))
+                del small_f32, fg_half
+                _sc_put("neutral", k_neutral, neutral_rec)
+            neutral_info = None   # the share of the backdrop that carries meant colour (None = the tool is off)
+            if neutral_rec is not None:
+                neutral_info = float(neutral_rec[2])
+                self._checkpoint()
+                diff_s, neutral_s = neutral_rec[0], neutral_rec[1]
+                diff_full = cv2.resize(diff_s, (w, h), interpolation=cv2.INTER_LINEAR)
+                neutral_alpha = cv2.resize(neutral_s, (w, h), interpolation=cv2.INTER_LINEAR)
+                if tone_gate is not None:
+                    # (the correction is carried up to the outline of the person and ends there)
+                    for ys_g in range(0, h, 1024):
+                        g_rows = tone_gate[ys_g:ys_g + 1024].astype(np.float32) * (1.0 / 255.0)
+                        diff_full[ys_g:ys_g + 1024] *= g_rows[..., None]
+                        neutral_alpha[ys_g:ys_g + 1024] *= g_rows
+                    del g_rows
+                cleaned_f32 += diff_full
+                del diff_full
+                np.clip(cleaned_f32, 0.0, 1.0, out=cleaned_f32)
+                np.maximum(final_alpha, neutral_alpha, out=final_alpha)
+                del neutral_alpha
 
             # Normalized Shadow-Safe Masked Background Blur (smooths vinyl wrinkles with zero dark-backdrop wash or halo!)
             blur_rec = _sc_get("blur", k_blur) if blur_str > 0 else None
@@ -6670,6 +6811,10 @@ class CleanVinylEngine:
             }
             if smoke_info is not None:
                 stats["smoke"] = dict(smoke_info)
+            if neutral_info is not None:
+                # «Нейтральність фону»: the slider, and how much of the backdrop carries colour that was left alone
+                # because it is meant (a gel, coloured light)
+                stats["neutral"] = {"asked": neutral_str, "coloured": neutral_info}
             if cyc_str > 0:
                 # where the wall-floor corner was found (share of the frame height), None = this frame has none
                 stats["corner_row"] = None if corner_line is None else round(float((corner_line["row"] + 0.5) / max(h, 1)), 4)
@@ -7830,7 +7975,7 @@ class CleanVinylEngine:
         layer then covers the backdrop, not only the repaired zones - see _session_proxies.
         """
         return (float(p.get("scuffs", 65)) > 0 or float(p.get("blur", 0)) > 0 or float(p.get("cycCurve", 0)) > 0
-                or CleanVinylEngine._mix_strength(p) > 0)
+                or float(p.get("bgNeutral", 0)) > 0 or CleanVinylEngine._mix_strength(p) > 0)
 
     @staticmethod
     def _clean_signature(p: dict) -> tuple:
@@ -7856,6 +8001,7 @@ class CleanVinylEngine:
             "fast" if str(p.get("speedMode", "quality")).lower() == "fast" else "quality",
             bool(p.get("fracFine", True)), bool(p.get("fracMed", True)), bool(p.get("fracLarge", True)),
             2 if int(p.get("cleanPasses", 1)) >= 2 else 1,
+            float(np.clip(fl("bgNeutral", 0), 0.0, 100.0)),
         )
 
     def _adopt_session_params(self, sess: dict, params: dict) -> bool:
