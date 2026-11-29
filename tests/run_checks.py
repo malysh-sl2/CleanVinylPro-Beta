@@ -7917,6 +7917,8 @@ def check_guard():
     keep_env = os.environ.get("CLEANVINYL_BACKUP_DIR")
     os.environ["CLEANVINYL_BACKUP_DIR"] = os.path.join(tmp, "backup")
     keep_exit, keep_engine_cls = srv._exit_process, srv.CleanVinylEngine
+    # (the server also keeps a copy of the presets next to itself: in this check that copy goes to the temporary folder)
+    keep_legacy, srv.LEGACY_PRESETS_PATH = srv.LEGACY_PRESETS_PATH, os.path.join(tmp, "presets.json")
     exits = []
     srv._exit_process = lambda code=0: exits.append(code)
     real_out, real_err = sys.stdout, sys.stderr
@@ -8121,6 +8123,7 @@ def check_guard():
         sys.stdout.close()
         sys.stdout, sys.stderr = real_out, real_err
         srv._exit_process, srv.CleanVinylEngine = keep_exit, keep_engine_cls
+        srv.LEGACY_PRESETS_PATH = keep_legacy
         srv.ENGINE, srv.ENGINE_ERROR = None, None
         if keep_env is None:
             os.environ.pop("CLEANVINYL_BACKUP_DIR", None)
@@ -8251,9 +8254,39 @@ def check_download():
         cvpaths.MODEL_MIN_MB.clear()
         cvpaths.MODEL_MIN_MB.update(keep_min)
         shutil.rmtree(tmp, ignore_errors=True)
+    # A server without a window fetches nothing by itself: with onnxruntime missing, "--quiet" ends the start with
+    # words; in a window the package is fetched as before. (Seen only where onnxruntime is not installed.)
+    probe = (
+        "import sys, subprocess\n"
+        f"sys.path.insert(0, {os.path.join(H.APP_DIR, 'server')!r})\n"
+        "calls = []\n"
+        "def fake(*a, **k):\n"
+        "    calls.append(a)\n"
+        "    raise RuntimeError('no pip in this check')\n"
+        "subprocess.check_call = fake\n"
+        "sys.argv = ['server.py'] + sys.argv[1:]\n"
+        "try:\n"
+        "    import engine\n"
+        "    print('IMPORTED')\n"
+        "except ModuleNotFoundError as exc:\n"
+        "    print('MISSING|' + str(len(calls)) + '|' + str(exc))\n"
+    )
+    seen = {}
+    for mode in ("--quiet", "--window"):
+        r = subprocess.run([sys.executable, "-c", probe, mode], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           text=True, encoding="utf-8", errors="replace")
+        seen[mode] = (r.stdout.strip().splitlines() or [""])[-1]
+    if "IMPORTED" not in seen.values():
+        quiet, window = seen["--quiet"].split("|", 2), seen["--window"].split("|", 2)
+        if quiet[0] != "MISSING" or quiet[1] != "0" or "install_windows.bat" not in quiet[-1]:
+            bad.append(f"a server without a window must not fetch onnxruntime by itself and must say what to do: {seen['--quiet'][:120]}")
+        if window[0] != "MISSING" or window[1] == "0":
+            bad.append(f"in a window the missing onnxruntime is fetched as before: {seen['--window'][:120]}")
+
     report("download", not bad, "a model from the internet is taken only whole and unaltered: a cut-off download, a wrong size, a text "
                                 "page, another checksum and a missing address are refused and leave no file; the addresses name one "
-                                "state of each repository; the engine takes no cut-off file for a model and tries its own download once"
+                                "state of each repository; the engine takes no cut-off file for a model and tries its own download once; "
+                                "a server without a window does not fetch a missing library by itself"
            if not bad else "wrong:\n  " + "\n  ".join(bad))
 
 

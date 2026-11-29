@@ -73,6 +73,15 @@ def _import_or_install_ort():
         import shutil
         import subprocess
 
+        if "--quiet" in sys.argv[1:]:
+            # The server was started without a window (the button of the Photoshop panel). Fetching a quarter of a
+            # gigabyte where nobody can see it is not what such a start may do (found on 2026-11-29: a trial start
+            # did exactly that). The start fails with words; in a window the package is fetched as before.
+            raise ModuleNotFoundError(
+                "Бібліотеку onnxruntime не знайдено. Сервер без вікна нічого не завантажує сам: запустіть "
+                "install_windows.bat - або двічі клацніть start_gpu_server.bat, у вікні він доставить її сам."
+            ) from None
+
         print("[Engine] Пакунок onnxruntime відсутній — запускаємо автоматичне встановлення...", flush=True)
         smi = shutil.which("nvidia-smi")
         if not smi:

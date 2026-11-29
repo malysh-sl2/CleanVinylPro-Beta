@@ -1,6 +1,7 @@
 # Base packages of the local server.
 # onnxruntime is NOT listed on purpose: install_windows.bat picks the right GPU build for the installed
-# NVIDIA driver (onnxruntime-gpu[cuda,cudnn] for CUDA 12 or 13) and engine.py installs it on first start if missing.
+# NVIDIA driver (onnxruntime-gpu[cuda,cudnn] for CUDA 12 or 13). If it is missing all the same, engine.py installs
+# it when the server is started in a window; a server started without a window says what to do and stops.
 fastapi>=0.115.0
 uvicorn>=0.32.0
 numpy>=1.26.0

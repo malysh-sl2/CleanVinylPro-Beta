@@ -117,6 +117,8 @@ DEFECTS = [
      "            return os.path.getsize(path) >= max(least, 1)\n", "            return os.path.getsize(path) >= 1\n"),
     ("models: the engine tries its own download at every attempt to start", "download", ENGINE,
      "                CleanVinylEngine._fp32_download_tried = True\n", "                pass\n"),
+    ("models: a server without a window fetches a missing library by itself, unseen", "download", ENGINE,
+     "        if \"--quiet\" in sys.argv[1:]:\n", "        if False:\n"),
     # ---- The light preview and the real repair (the key that lost "srcNear" in 4.16.0)
     ("preview: the real repair is handed over under a key the light preview never asks with, as from 4.16.0 to 4.20.0", "quick", ENGINE,
      "                    \"key\": (k_detect, True, grain_keep, tone_edge, big_fill, src_near),\n",

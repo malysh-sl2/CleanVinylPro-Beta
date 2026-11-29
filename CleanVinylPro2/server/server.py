@@ -86,10 +86,13 @@ def _open_log():
 
 
 if sys.stdout is None or QUIET:
+    # (Nothing here may stop the start: a server without a window has nowhere to say why it did not come up. The
+    #  date is formatted apart from the Ukrainian words - strftime of Windows is unsafe with non-ASCII text.)
     try:
-        sys.stdout = _open_log()
-        print(time.strftime("\n==== %Y-%m-%d %H:%M:%S  запуск сервера без вікна ===="), flush=True)
-    except OSError:
+        _log = _open_log()
+        _log.write("\n==== " + time.strftime("%Y-%m-%d %H:%M:%S") + "  запуск сервера без вікна ====\n")
+        sys.stdout = _log
+    except Exception:
         if sys.stdout is None:
             sys.stdout = open(os.devnull, "w", encoding="utf-8")
 elif hasattr(sys.stdout, "reconfigure"):
