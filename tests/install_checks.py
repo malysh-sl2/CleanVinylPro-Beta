@@ -98,7 +98,7 @@ def sparse(path, mb):
 
 def program_copy(dst):
     shutil.copytree(APP_DIR, dst, ignore=shutil.ignore_patterns("__pycache__", ".venv", ".venv_old", "models", "*.log",
-                                                                "launch_server_minimized.vbs"))
+                                                                "launch_server_minimized.vbs", "launch_server_quiet.vbs"))
     return dst
 
 

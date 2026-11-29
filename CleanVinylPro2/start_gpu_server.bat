@@ -2,41 +2,27 @@
 chcp 65001 >nul
 setlocal EnableExtensions
 
-:: Якщо запущено вручну подвійним кліком (без --no-elevate / --direct) — запитуємо права Адміністратора
-if /i "%~1"=="--no-elevate" goto :run_server
-if /i "%~1"=="--direct" goto :run_server
+:: Як запускається сервер:
+::   подвійний клік по цьому файлу - сервер працює у цьому вікні, усе видно;
+::   --quiet - без вікна: так його запускає кнопка в панелі Photoshop
+::             (файл server\launch_server_quiet.vbs). Усе, що сервер написав би
+::             у вікно, записується у файл server\server.log, а зупиняється він
+::             кнопкою в панелі.
+::   --no-elevate, --direct - так сервер запускали версії до 4.20.0; тепер це те саме,
+::             що подвійний клік.
+:: Права Адміністратора серверу не потрібні - з версії 4.21.0 він їх не просить.
+set "CVP_QUIET=0"
+if /i "%~1"=="--quiet" set "CVP_QUIET=1"
 
-net session >nul 2>&1
-if errorlevel 1 (
-    echo Запитуємо права Адміністратора для запуску GPU-сервера...
-    powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -ArgumentList '--no-elevate' -Verb RunAs" >nul 2>&1
-    if errorlevel 1 (
-        echo [УВАГА] Не вдалося отримати права Адміністратора. Пробуємо звичайний запуск...
-        goto :run_server
-    )
-    exit /b 0
-)
-
-:run_server
 pushd "%~dp0"
 
-if not exist "server\.venv\Scripts\python.exe" (
-    echo [ПОМИЛКА] Середовище ще не встановлено!
-    echo Спочатку запустіть install_windows.bat від імені Адміністратора.
-    pause
-    popd
-    exit /b 1
-)
+set "CVP_MSG=Середовище ще не встановлено. Спочатку запустіть install_windows.bat."
+if not exist "server\.venv\Scripts\python.exe" goto :start_failed
 
 :: Python могли перенести або перевстановити: тоді середовище є, але не запускається
+set "CVP_MSG=Середовище Python не запускається - схоже, Python перенесли або видалили. Запустіть install_windows.bat: він полагодить це без повторного завантаження."
 "server\.venv\Scripts\python.exe" -c "import sys" >nul 2>nul
-if errorlevel 1 (
-    echo [ПОМИЛКА] Середовище Python не запускається - схоже, Python перенесли або видалили.
-    echo Запустіть install_windows.bat від імені Адміністратора: він полагодить це без повторного завантаження.
-    pause
-    popd
-    exit /b 1
-)
+if errorlevel 1 goto :start_failed
 
 :: 1. Справжня HTTP-перевірка чи вже працює саме сервер Clean Vinyl Pro v4.20.0 на порту 18746
 "server\.venv\Scripts\python.exe" -c "import json, sys, urllib.request; r=urllib.request.urlopen('http://127.0.0.1:18746/health', timeout=2); d=json.loads(r.read().decode('utf-8')); sys.exit(0 if d.get('ok') and d.get('app')=='cleanvinylpro2' and d.get('version')=='4.20.0' else 1)" >nul 2>&1
@@ -46,6 +32,7 @@ if not errorlevel 1 (
     popd
     if /i "%~1"=="--no-elevate" exit 0
     if /i "%~1"=="--direct" exit 0
+    if "%CVP_QUIET%"=="1" exit 0
     exit /b 0
 )
 
@@ -62,6 +49,7 @@ if not errorlevel 1 (
             popd
             if /i "%~1"=="--no-elevate" exit 0
             if /i "%~1"=="--direct" exit 0
+            if "%CVP_QUIET%"=="1" exit 0
             exit /b 0
         )
     )
@@ -83,6 +71,17 @@ if "%FOUND_OLD%"=="1" (
     timeout /t 1 /nobreak >nul
 )
 
+:: 4. Порт досі зайнятий? Тоді там сервер, запущений із правами Адміністратора (так його запускали
+::    версії до 4.20.0): без таких самих прав його звідси не зупинити
+set "CVP_BUSY=0"
+for /f "tokens=5" %%p in ('netstat -ano 2^>nul ^| findstr /R /C:"127\.0\.0\.1:18746 .*LISTENING" /C:"0\.0\.0\.0:18746 .*LISTENING"') do (
+    if not "%%p"=="0" set "CVP_BUSY=1"
+)
+set "CVP_MSG=Порт 18746 зайнятий сервером, який запущено з правами Адміністратора. Закрийте його вікно або запустіть restart_gpu_server.bat від імені адміністратора - один раз, далі права не знадобляться."
+if "%CVP_BUSY%"=="1" goto :start_failed
+
+if "%CVP_QUIET%"=="1" goto :run_quiet
+
 echo Запуск AI GPU сервера Clean Vinyl Pro v4.20.0...
 echo (Ви можете згорнути це вікно, але не закривайте його під час роботи у Photoshop)
 echo.
@@ -93,3 +92,24 @@ if errorlevel 1 (
 )
 pause
 popd
+exit /b 0
+
+:: Запуск без вікна: сервер сам пише свій журнал у server\server.log (параметр --quiet)
+:run_quiet
+"server\.venv\Scripts\python.exe" "server\server.py" --quiet
+popd
+exit 0
+
+:: Запуск не вдався. У вікні причину видно одразу; без вікна вона записується в журнал,
+:: а панель у Photoshop сама скаже, що сервер не відповів.
+:start_failed
+if "%CVP_QUIET%"=="1" goto :start_failed_quiet
+echo [ПОМИЛКА] %CVP_MSG%
+pause
+popd
+exit /b 1
+
+:start_failed_quiet
+>>"server\server.log" echo [ПОМИЛКА ЗАПУСКУ] %CVP_MSG%
+popd
+exit 1

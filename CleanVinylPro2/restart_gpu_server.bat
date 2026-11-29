@@ -2,20 +2,16 @@
 chcp 65001 >nul
 setlocal EnableExtensions
 
-if /i not "%~1"=="--no-elevate" (
-    net session >nul 2>&1
-    if errorlevel 1 (
-        echo Запитуємо права Адміністратора для перезапуску GPU-сервера...
-        powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -ArgumentList '--no-elevate' -Verb RunAs" >nul 2>&1
-        if not errorlevel 1 exit /b 0
-    )
-)
+:: Зупиняє сервер, якщо він працює, і запускає його знову - у цьому вікні.
+:: Те саме робить кнопка «Перезапустити» в панелі Photoshop (там сервер працює без вікна).
+:: Права Адміністратора не потрібні. Виняток - сервер, запущений версією до 4.20.0:
+:: він працює з такими правами, і зупинити його можна лише з ними (про це буде сказано).
 
 pushd "%~dp0"
 
 if not exist "server\.venv\Scripts\python.exe" (
     echo [ПОМИЛКА] Середовище ще не встановлено!
-    echo Спочатку запустіть install_windows.bat від імені Адміністратора.
+    echo Спочатку запустіть install_windows.bat.
     pause
     popd
     exit /b 1
@@ -25,7 +21,7 @@ if not exist "server\.venv\Scripts\python.exe" (
 "server\.venv\Scripts\python.exe" -c "import sys" >nul 2>nul
 if errorlevel 1 (
     echo [ПОМИЛКА] Середовище Python не запускається - схоже, Python перенесли або видалили.
-    echo Запустіть install_windows.bat від імені Адміністратора: він полагодить це без повторного завантаження.
+    echo Запустіть install_windows.bat: він полагодить це без повторного завантаження.
     pause
     popd
     exit /b 1
@@ -40,6 +36,13 @@ for /f "tokens=5" %%p in ('netstat -ano 2^>nul ^| findstr /R /C:"127\.0\.0\.1:18
 )
 timeout /t 1 /nobreak >nul
 
+:: Порт досі зайнятий - там сервер із правами Адміністратора, звідси його не зупинити
+set "CVP_BUSY=0"
+for /f "tokens=5" %%p in ('netstat -ano 2^>nul ^| findstr /R /C:"127\.0\.0\.1:18746 .*LISTENING" /C:"0\.0\.0\.0:18746 .*LISTENING"') do (
+    if not "%%p"=="0" set "CVP_BUSY=1"
+)
+if "%CVP_BUSY%"=="1" goto :still_busy
+
 echo Запускаємо оновлений AI GPU сервер Clean Vinyl Pro v4.20.0...
 echo (Ви можете згорнути це вікно, але не закривайте його під час роботи у Photoshop)
 echo.
@@ -50,3 +53,15 @@ if errorlevel 1 (
 )
 pause
 popd
+exit /b 0
+
+:still_busy
+echo.
+echo [УВАГА] Попередній сервер не зупинився: його запущено з правами Адміністратора
+echo         - так сервер запускали версії до 4.20.0.
+echo Що зробити - один раз, далі права не знадобляться:
+echo   закрийте вікно того сервера, якщо воно є на панелі завдань, або
+echo   клацніть цей файл правою кнопкою і виберіть «Запуск від імені адміністратора».
+pause
+popd
+exit /b 1

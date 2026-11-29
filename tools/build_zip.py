@@ -26,8 +26,10 @@ FOLDER = "CleanVinylPro2"
 ZIP_PATH = os.path.join(ROOT, FOLDER + ".zip")
 # (backup: the owner's settings backups, written by the server on his PC - they are his, never part of the program)
 SKIP_DIRS = {".venv", ".venv_old", "venv", "models", "__pycache__", "node_modules", "backup"}
-# presets.json and the like are written by the server; launch_server_minimized.vbs and _task_tmp.xml by setup_launcher.py
-SKIP_FILES = {"presets.json", "user_presets.json", "user_settings.json", "launch_server_minimized.vbs", "_task_tmp.xml"}
+# presets.json and the like are written by the server; the launch_server_*.vbs files by setup_launcher.py (the quiet
+# one since 4.21.0, the minimized one and _task_tmp.xml by the versions before it)
+SKIP_FILES = {"presets.json", "user_presets.json", "user_settings.json", "launch_server_quiet.vbs",
+              "launch_server_minimized.vbs", "_task_tmp.xml"}
 SKIP_ENDINGS = (".pyc", ".pyo", ".log", ".tmp", ".part")
 # ...of the files lying directly in the folder (not server/requirements.txt). folders.ini is edited in Notepad and
 # read by install_windows.bat, so it is a Windows text file too.

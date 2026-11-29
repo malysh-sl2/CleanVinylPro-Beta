@@ -1,17 +1,6 @@
-import ctypes
 import os
 import subprocess
 import sys
-from xml.sax.saxutils import escape as _xml_esc
-
-
-def _is_admin() -> bool:
-    if sys.platform != "win32":
-        return False
-    try:
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
-    except Exception:
-        return False
 
 
 def _save_install_path(root_dir: str):
@@ -28,104 +17,62 @@ def _save_install_path(root_dir: str):
         pass
 
 
-def _register_elevated_task(root_dir: str, start_bat: str) -> bool:
+def _remove_elevated_task() -> str:
     """
-    Creates an on-demand Windows Scheduled Task ('CleanVinylPro2Server') with Highest Privileges (Admin)
-    and zero triggers, so Photoshop's launch button can start the server elevated with ZERO UAC popups.
+    Until 4.20.0 the button of the Photoshop panel started the server through a scheduled task
+    ('CleanVinylPro2Server', "run with highest privileges"), so the server worked with Administrator rights. It
+    needs none - not for the video card, not for its port, not for the models - and a program that reads pictures
+    and answers requests should not have them. The task is removed here; the button starts the server directly.
+    Returns "absent", "removed" or "kept" (it exists and could not be removed: this run has no Administrator rights).
     """
-    if sys.platform != "win32" or not _is_admin():
-        return False
+    if sys.platform != "win32":
+        return "absent"
     try:
-        user_id = os.environ.get("USERDOMAIN", "")
-        user_name = os.environ.get("USERNAME", "")
-        principal_id = f"{user_id}\\{user_name}" if user_id and user_name else user_name
-
-        # Build minimal Task Scheduler XML with no triggers (runs ONLY on explicit schtasks /Run)
-        xml_content = f"""<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Principals>
-    <Principal id="Author">
-      <UserId>{_xml_esc(principal_id)}</UserId>
-      <LogonType>InteractiveToken</LogonType>
-      <RunLevel>HighestAvailable</RunLevel>
-    </Principal>
-  </Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <AllowHardTerminate>true</AllowHardTerminate>
-    <StartWhenAvailable>false</StartWhenAvailable>
-    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-    <AllowStartOnDemand>true</AllowStartOnDemand>
-    <Enabled>true</Enabled>
-    <Hidden>false</Hidden>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <Priority>5</Priority>
-  </Settings>
-  <Actions Context="Author">
-    <Exec>
-      <Command>cmd.exe</Command>
-      <Arguments>/c start "Clean Vinyl Pro GPU Server" /min cmd.exe /c ""{_xml_esc(start_bat)}" --no-elevate"</Arguments>
-      <WorkingDirectory>{_xml_esc(root_dir)}</WorkingDirectory>
-    </Exec>
-  </Actions>
-</Task>
-"""
-        xml_tmp = os.path.join(root_dir, "server", "_task_tmp.xml")
-        with open(xml_tmp, "w", encoding="utf-16") as f:
-            f.write(xml_content)
-        try:
-            res = subprocess.run(
-                ["schtasks", "/Create", "/TN", "CleanVinylPro2Server", "/XML", xml_tmp, "/F"],
-                capture_output=True,
-                text=True,
-            )
-            return res.returncode == 0
-        finally:
-            try:
-                os.remove(xml_tmp)
-            except Exception:
-                pass
+        found = subprocess.run(["schtasks", "/Query", "/TN", "CleanVinylPro2Server"], capture_output=True, text=True)
+        if found.returncode != 0:
+            return "absent"
+        gone = subprocess.run(["schtasks", "/Delete", "/TN", "CleanVinylPro2Server", "/F"], capture_output=True, text=True)
+        return "removed" if gone.returncode == 0 else "kept"
     except Exception:
-        return False
+        return "kept"
+
+
+def quiet_vbs(root_dir: str, start_bat: str) -> str:
+    """
+    The little script Windows runs for cleanvinyl2:// - the address the button of the panel opens. It starts
+    start_gpu_server.bat --quiet with NO window (window style 0): no black window on the screen or on the taskbar.
+    What the server would print goes to server/server.log; it is stopped from the panel («Зупинити сервер»).
+    """
+    def esc_vbs(s: str) -> str:
+        return s.replace('"', '""')
+
+    return (
+        'Set WshShell = CreateObject("WScript.Shell")\r\n'
+        f'WshShell.CurrentDirectory = "{esc_vbs(root_dir)}"\r\n'
+        f'WshShell.Run "cmd.exe /c """"{esc_vbs(start_bat)}"" --quiet""", 0, False\r\n'
+    )
 
 
 def main():
     server_dir = os.path.dirname(os.path.abspath(__file__))
     root_dir = os.path.dirname(server_dir)
     start_bat = os.path.join(root_dir, "start_gpu_server.bat")
-    vbs_path = os.path.join(server_dir, "launch_server_minimized.vbs")
+    vbs_path = os.path.join(server_dir, "launch_server_quiet.vbs")
 
     _save_install_path(root_dir)
-    task_ok = _register_elevated_task(root_dir, start_bat)
+    task = _remove_elevated_task()
 
-    def esc_vbs(s: str) -> str:
-        return s.replace('"', '""')
+    with open(vbs_path, "w", encoding="utf-16", newline="") as f:
+        f.write(quiet_vbs(root_dir, start_bat))
 
-    # First tries elevated Scheduled Task (zero UAC popup + Admin rights);
-    # falls back cleanly to minimized direct launch if task wasn't registered.
-    vbs_content = (
-        'Set WshShell = CreateObject("WScript.Shell")\r\n'
-        f'WshShell.CurrentDirectory = "{esc_vbs(root_dir)}"\r\n'
-        'rc = 1\r\n'
-        'On Error Resume Next\r\n'
-        'rc = WshShell.Run("schtasks /Run /TN ""CleanVinylPro2Server""", 0, True)\r\n'
-        'On Error GoTo 0\r\n'
-        'If rc <> 0 Then\r\n'
-        f'    WshShell.Run "cmd.exe /c """"{esc_vbs(start_bat)}"" --direct""", 7, False\r\n'
-        'End If\r\n'
-    )
-
-    with open(vbs_path, "w", encoding="utf-16") as f:
-        f.write(vbs_content)
-
-    old_vbs = os.path.join(server_dir, "launch_server_hidden.vbs")
-    if os.path.exists(old_vbs):
-        try:
-            os.remove(old_vbs)
-        except Exception:
-            pass
+    # the scripts of earlier versions (a minimized window; before that, a hidden one of the first program)
+    for old_name in ("launch_server_minimized.vbs", "launch_server_hidden.vbs"):
+        old_vbs = os.path.join(server_dir, old_name)
+        if os.path.exists(old_vbs):
+            try:
+                os.remove(old_vbs)
+            except Exception:
+                pass
 
     if sys.platform == "win32":
         import winreg
@@ -148,13 +95,14 @@ def main():
             winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\cleanvinyl2\shell\open\command") as k:
             winreg.SetValueEx(k, "", 0, winreg.REG_SZ, cmd)
-        print("[OK] Зареєстровано запуск GPU-сервера прямо з Photoshop (cleanvinyl2://)")
-        if task_ok:
-            print("[OK] Зареєстровано запуск із правами Адміністратора без вікна UAC (CleanVinylPro2Server)")
-        else:
-            print("[INFO] Щоб запуск із Photoshop також мав права Адміністратора без UAC, запустіть setup_ps_launch.bat від адміністратора.")
+        print("[OK] Зареєстровано запуск GPU-сервера прямо з Photoshop (cleanvinyl2://) - без вікна")
+        if task == "removed":
+            print("[OK] Видалено старе завдання CleanVinylPro2Server: сервер більше не працює з правами Адміністратора")
+        elif task == "kept":
+            print("[INFO] Старе завдання CleanVinylPro2Server лишилося (його видаляє лише запуск від імені "
+                  "Адміністратора). Воно більше не використовується і нічому не заважає.")
     else:
-        print("Non-Windows platform detected; created minimized VBS:", vbs_path)
+        print("Non-Windows platform detected; created the quiet-start VBS:", vbs_path)
 
 
 if __name__ == "__main__":

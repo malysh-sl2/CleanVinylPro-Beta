@@ -5,7 +5,7 @@ setlocal EnableExtensions
 if /i not "%~1"=="--no-elevate" (
     net session >nul 2>&1
     if errorlevel 1 (
-        echo Запитуємо права Адміністратора для налаштування запуску з Photoshop...
+        echo Запитуємо права Адміністратора: вони потрібні, щоб прибрати завдання старих версій...
         powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -ArgumentList '--no-elevate' -Verb RunAs" >nul 2>&1
         if not errorlevel 1 exit /b 0
     )
@@ -20,7 +20,7 @@ if not exist "server\.venv\Scripts\python.exe" (
     exit /b 1
 )
 
-echo Налаштування запуску GPU-сервера з Photoshop (з правами Адміністратора без зайвих запитів UAC)...
+echo Налаштування запуску сервера кнопкою з панелі Photoshop - без вікна і без прав Адміністратора...
 "server\.venv\Scripts\python.exe" "server\setup_launcher.py"
 echo.
 echo Перевірка GPU у вашому середовищі:
