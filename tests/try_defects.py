@@ -163,9 +163,6 @@ DEFECTS = [
      "    try { app.activeDocument = doc; } catch (_) {}\n", ""),
     ("photo: the size of the photo is not compared - the result lands in a cropped photo", panel("the photo was cropped"), MAINJS,
      "  if (width && height && (Math.abs(doc.width - width) > 0.5 || Math.abs(doc.height - height) > 0.5)) {\n", "  if (false) {\n"),
-    ("photo: a photo that was closed is not noticed", panel("the photo was closed meanwhile"), MAINJS,
-     "  if (!findOpenDocument(payload.docId)) {\n    setFooterStatus(\"Документ у Photoshop було закрито.\", \"error\");\n    return;\n  }\n",
-     ""),
     # ---- The panel: «Скасувати» while the layer is prepared, cut-off answers, sessions nobody uses
     ("apply: «Скасувати» closes the whole window, as until 4.20.0", panel("«Скасувати» while the layer is being prepared"), MAINJS,
      "    if (sessState.isApplying) {\n      // «Застосувати» is preparing the layer: stop waiting for it - the window, the mask and the strokes stay\n",

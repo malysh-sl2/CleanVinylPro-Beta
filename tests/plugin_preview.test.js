@@ -135,6 +135,7 @@ function makeEnv(serverOpts = {}) {
     applyCut: false,       // true = the answer to Apply is cut off on its way (fewer bytes than its header promises)
     noShutdown: false,     // true = a server of 4.20.0 or older: it does not know /shutdown
     shutdownMs: 60,        // ms between the answer to /shutdown and the moment nothing answers any more
+    closeDelay: 0,         // ms the server takes to answer /session/close
     shutdowns: 0           // how many times the server was told to stop
   }, serverOpts);
   const fgRuns = new Set();          // recomputes the window waits for that have not answered yet
@@ -361,6 +362,7 @@ function makeEnv(serverOpts = {}) {
         }
         case "/session/close":
           stopBackground();   // closing the window stops a background run
+          if (server.closeDelay) await sleep(server.closeDelay);
           return reply({ ok: true });
         case "/session/stop-background": {
           // the user took hold of a slider: a background run that is on its way stops
@@ -4344,7 +4346,24 @@ async function main() {
     await sleep(500);
     expect(env.ps.layersMade.length === 0, "a window that was closed makes no layer: " + JSON.stringify(env.ps.layersMade));
     expect(env.state("isBusy") === false, "the panel is free again");
+    // ...and the layer that came back too late is not kept for later either: the next window is opened and closed
+    await env.open();
+    env.click("dlgBtnCancel");
+    await env.waitFor(() => env.state("isBusy") === false, 3000);
+    await sleep(300);
+    expect(env.ps.layersMade.length === 0, "the late layer must not appear when the next window is closed: " + JSON.stringify(env.ps.layersMade));
   });
+
+  await scenario("the window is closed while the layer is being prepared: the layer that comes back while the window is still closing is not made",
+    { applyDelay: 250, closeDelay: 500 }, async (env, expect) => {
+      await env.open();
+      env.click("dlgBtnApply");
+      await sleep(100);
+      env.click("dlgBtnCloseX");                               // closing takes half a second; the layer is ready in the middle of it
+      await env.waitFor(() => env.of("/session/apply").some((r) => r.done) && env.state("isBusy") === false, 4000);
+      await sleep(300);
+      expect(env.ps.layersMade.length === 0, "a window that is being closed makes no layer: " + JSON.stringify(env.ps.layersMade));
+    });
 
   await scenario("an answer of «Застосувати» that was cut off on its way makes no layer", { applyCut: true }, async (env, expect) => {
     await env.open();
