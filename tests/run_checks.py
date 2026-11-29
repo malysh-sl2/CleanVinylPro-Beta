@@ -7998,10 +7998,10 @@ def check_guard():
                     n += 1
                     if r.status_code != 400 or word not in str(r.json().get("error", "")):
                         bad.append(f"{path}, {what}: {r.status_code} {r.text[:90]}")
-                r = client.post(path, content=struct.pack("<I", 10 ** 6) + b"{}")
+                r = client.post(path, content=struct.pack("<I", 10 ** 6) + json.dumps(meta).encode("utf-8"))
                 n += 1
-                if r.status_code != 400:
-                    bad.append(f"{path}: a header longer than the data must be answered 400, got {r.status_code}")
+                if r.status_code != 400 or "довший" not in str(r.json().get("error", "")):
+                    bad.append(f"{path}: a header longer than the data must be answered 400 and named: {r.status_code} {r.text[:90]}")
             for path in ("/preview-mask", "/extend-canvas"):
                 r = client.post(path, content=packet(dict(meta, width=-1), img))
                 n += 1
