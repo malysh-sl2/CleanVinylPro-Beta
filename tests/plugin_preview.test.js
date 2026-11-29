@@ -419,6 +419,9 @@ function makeEnv(serverOpts = {}) {
           const sent = server.applyCut ? out.buffer.slice(0, 4 + meta.length + 5) : out.buffer;
           return { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => sent };
         }
+        case "/hang":   // a server that took the connection and never answers
+          await waitOrAbort(10 ** 7, init.signal);
+          return reply({ ok: true });
         case "/shutdown": {
           if (!server.online) throw new TypeError("Failed to fetch");
           if (server.noShutdown) return reply({ detail: "Not Found" }, 404);
@@ -4421,6 +4424,14 @@ async function main() {
   await scenario("the help box shows what Photoshop put on its request, as the server saw it", { healthExtra: { client: { origin: null, fetch_site: null, agent: "UXP/8.1" } } }, async (env, expect) => {
     const text = env.el("helpClientDiag").textContent;
     expect(text.includes("origin «—»") && text.includes("agent «UXP/8.1»"), "the line for the developer: " + text);
+  });
+
+  await scenario("a request to a server that hangs gives up after its limit and says so", {}, async (env, expect) => {
+    const asked = env.state("fetchLimited(SERVER_URL + '/hang', { method: 'GET' }, 150).then(() => 'answered', (e) => 'gave up: ' + e.message)");
+    const got = await Promise.race([asked, sleep(2500).then(() => "still waiting")]);
+    expect(got === "gave up: Сервер не відповідає.", "after the limit the wait ends with a sentence for the user: " + got);
+    const quick = await env.state("fetchLimited(SERVER_URL + '/health', { method: 'GET' }, 5000).then((r) => r.ok)");
+    expect(quick === true, "a server that answers in time is not disturbed");
   });
 
   // ---------------------------------------------------------------- 4.21.0: «Нейтральність фону»

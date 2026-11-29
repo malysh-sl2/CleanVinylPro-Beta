@@ -8129,12 +8129,11 @@ def check_download():
     import cvpaths
     bad = []
     tmp = tempfile.mkdtemp(prefix="cv_dl_")
-    name = "lama_fp32.onnx"
     good = bytes([8, 7]) + os.urandom(300000)          # (a model is binary from its first bytes)
+    twin = bytes([8, 7]) + os.urandom(300000)          # the same size, other bytes
     keep_known, keep_min = dict(download_models.KNOWN_FILES), dict(cvpaths.MODEL_MIN_MB)
-    served = {"/whole": (good, None), "/cut": (good[:1500], len(good)), "/short": (good[:200000], None),
-              "/page": (b"<html><body>Sign in to the Wi-Fi</body></html>" * 9000, None),
-              "/other": (bytes([8, 7]) + os.urandom(300000), None)}
+    served = {"/whole": (good, None), "/cut": (good[:280000], len(good)), "/short": (good[:290000], None),
+              "/page": (b"<html><body>Sign in to the Wi-Fi</body></html>" * 9000, None), "/twin": (twin, None)}
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
@@ -8154,15 +8153,29 @@ def check_download():
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
-        cvpaths.MODEL_MIN_MB[name] = 0.25
-        download_models.KNOWN_FILES[name] = {"size": len(good), "sha256": hashlib.sha256(good).hexdigest()}
-        dest = os.path.join(tmp, name)
-        why = {"/cut": "a download that was cut off", "/short": "a file of the wrong size", "/page": "a text page instead of the model",
-               "/other": "a file with another checksum", "/gone": "an address that answers 404"}
-        for path, what in why.items():
-            ok = _quiet(download_models.download_file, base + path, dest)
+        digest = hashlib.sha256(good).hexdigest()
+        # Each case breaks ONE rule and passes all the others, so every rule is seen to work by itself:
+        # (what is tried, the address, the name it is saved under, the smallest size in MB, what the table says of it)
+        cases = [("a download that was cut off", "/cut", "nameless.onnx", 0, None),
+                 ("a text page instead of the model", "/page", "nameless.onnx", 0, None),
+                 ("a file smaller than a whole model", "/short", "small.onnx", 0.28, None),
+                 ("a file of another size than its publisher lists", "/short", "sized.onnx", 0, {"size": len(good), "sha256": ""}),
+                 ("a file with another checksum than its publisher lists", "/twin", "summed.onnx", 0, {"size": len(good), "sha256": digest}),
+                 ("an address that answers 404", "/gone", "nameless.onnx", 0, None)]
+        for what, path, fname, min_mb, known in cases:
+            cvpaths.MODEL_MIN_MB[fname] = min_mb
+            download_models.KNOWN_FILES.pop(fname, None)
+            if known:
+                download_models.KNOWN_FILES[fname] = known
+            ok = _quiet(download_models.download_file, base + path, os.path.join(tmp, fname))
             if ok or os.listdir(tmp):
                 bad.append(f"{what} was taken for the model (files left: {os.listdir(tmp)})")
+                shutil.rmtree(tmp)
+                os.makedirs(tmp)
+        name = "lama_fp32.onnx"
+        cvpaths.MODEL_MIN_MB[name] = 0.25
+        download_models.KNOWN_FILES[name] = {"size": len(good), "sha256": digest}
+        dest = os.path.join(tmp, name)
         if not _quiet(download_models.download_file, base + "/whole", dest) or open(dest, "rb").read() != good or os.listdir(tmp) != [name]:
             bad.append("the whole, unaltered file was not taken")
         # the table is about downloads: the addresses name one state of a repository, the files have their checksums
