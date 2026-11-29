@@ -450,6 +450,13 @@ html, body {
   display: block;
 }
 
+/* Рядок для розробника в довідці: з якими заголовками Photoshop звертається до сервера */
+.help-diag {
+  margin-top: 6px;
+  color: #7f8fa6;
+  font-size: 9px;
+}
+
 /* Бекап налаштувань: текст, шлях до файла, список бекапів для відновлення */
 .backup-line {
   margin-bottom: 4px;

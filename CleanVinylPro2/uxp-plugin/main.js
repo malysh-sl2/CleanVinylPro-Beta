@@ -268,6 +268,8 @@ let sessState = {
   bgUnsupported: false,    // the running server is an older build that has no background recompute
   lastStats: null,
   maskShare: null,         // share of the frame where defects were found (bright green), as the server last reported it
+  applyCtrl: null,         // «Застосувати» is waiting for the server: what stops that wait (an AbortController)
+  applyCancelled: false,   // ...and «Скасувати» was pressed meanwhile: the layer that comes back is not wanted
   presetNote: null,        // a preset was just clicked: say what it changed when the refresh comes back
   smokeNote: false,        // a smoke control was just used: say what the server saw of smoke when the refresh comes back
   note: "",                // short message in the corner of the photo (which preset was picked and why)
@@ -292,7 +294,7 @@ let exactJobs = new Set();
 // Custom Drag-Only Sliders
 const ALL_SLIDER_IDS = [
   "dlgSlBlend",
-  "gSlSpots", "gSlHair", "gSlScuffs", "gSlBlur", "gSlMix", "gSlCyc", "gSlDepth", "gSlFeather",
+  "gSlSpots", "gSlHair", "gSlScuffs", "gSlNeutral", "gSlBlur", "gSlMix", "gSlCyc", "gSlDepth", "gSlFeather",
   "gSlSeam", "gSlEdge", "gSlSmoke", "gSlGrain",
   "gSlDress", "gSlTurbo"
 ];
@@ -301,6 +303,7 @@ const SLIDER_VAL_MAP = {
   gSlSpots: "gValSpots",
   gSlHair: "gValHair",
   gSlScuffs: "gValScuffs",
+  gSlNeutral: "gValNeutral",
   gSlBlur: "gValBlur",
   gSlMix: "gValMix",
   gSlCyc: "gValCyc",
@@ -319,6 +322,7 @@ const sliderState = {
   gSlSpots: 75,
   gSlHair: 0,
   gSlScuffs: 65,
+  gSlNeutral: 0,
   gSlBlur: 0,
   gSlMix: 50,
   gSlCyc: 0,
@@ -339,6 +343,35 @@ const el = (id) => document.getElementById(id);
 
 function delayMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// A request that gives up after `ms`. fetch itself never does: a server that took the connection and then hung
+// (a video driver that stopped answering) held the panel until Photoshop was restarted. `ctrl` - an AbortController
+// of the caller, when the request can also be stopped by a button. The limits are generous: a slow run on the
+// processor must never be cut off, only a server that is gone for good.
+const HEALTH_LIMIT_MS = 8000;             // "are you there?"
+const HEAVY_REQUEST_LIMIT_MS = 20 * 60000;  // a whole frame: reading, both AI models, the answer
+function fetchLimited(url, opts, ms, ctrl) {
+  if (typeof AbortController === "undefined") return fetch(url, opts);
+  const own = ctrl || new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try { own.abort(); } catch (_) {}
+  }, ms);
+  return fetch(url, Object.assign({}, opts || {}, { signal: own.signal })).then(
+    (resp) => { clearTimeout(timer); return resp; },
+    (err) => {
+      clearTimeout(timer);
+      if (timedOut) {
+        const mins = Math.round(ms / 60000);
+        throw new Error(mins >= 1
+          ? `Сервер не відповів за ${mins} хв. Натисніть «🔄 Перезапустити» в панелі й спробуйте ще раз.`
+          : "Сервер не відповідає.");
+      }
+      throw err;
+    }
+  );
 }
 
 function getSliderMax(id) {
@@ -421,8 +454,8 @@ function showServerErrorCard(reasonText) {
         `${reasonText}<br/>` +
         `<b>Що зробити:</b><br/>` +
         `1. Відкрийте папку: <span class="err-path">${escapeHtml(pathStr)}</span><br/>` +
-        `2. Клацніть правою кнопкою по <b>start_gpu_server.bat</b> → <b>«Запуск від імені адміністратора»</b>.<br/>` +
-        `<span class="err-note">(Якщо запускаєте вперше — спершу запустіть <b>install_windows.bat</b>, а потім <b>setup_ps_launch.bat</b> від імені адміністратора.)</span>`;
+        `2. Двічі клацніть <b>start_gpu_server.bat</b>: сервер запуститься у вікні, і в ньому буде видно, що не так.<br/>` +
+        `<span class="err-note">(Те саме записано у файлі <b>server\\server.log</b>. Якщо програму на цьому ПК ще не встановлено — спершу запустіть <b>install_windows.bat</b>.)</span>`;
     }
   }
   card.classList.add("visible");
@@ -572,6 +605,8 @@ function readCurrentConfig() {
     // Single hairs that stick out of the hairdo; 0 = the tool is off (and it is 0 in every built-in preset)
     strayHair: getSliderVal("gSlHair"),
     scuffs: getSliderVal("gSlScuffs"),
+    // «Нейтральність фону» (4.21.0): how much of the colour cast is taken out of the backdrop; 0 = the tool is off
+    bgNeutral: getSliderVal("gSlNeutral"),
     blur: getSliderVal("gSlBlur"),
     mixOn: mixEnabled,
     mix: getSliderVal("gSlMix"),
@@ -619,6 +654,9 @@ function normalizedPresetConfig(cfg) {
     spots: clampSliderVal("gSlSpots", c.spots ?? 75),
     strayHair: clampSliderVal("gSlHair", c.strayHair ?? 0),
     scuffs: clampSliderVal("gSlScuffs", c.scuffs ?? 65),
+    // (the neutral backdrop is not a matter of the preset: it belongs to the studio and to the taste of its owner,
+    //  not to the kind of frame - every set carries what the user has put, like the mixer brush and the stands)
+    bgNeutral: getSliderVal("gSlNeutral"),
     blur: clampSliderVal("gSlBlur", c.blur ?? 0),
     // (the mixer brush is not a matter of the preset: every set carries what the user has put)
     mixOn: mixEnabled,
@@ -706,6 +744,7 @@ function presetConfigToSave() {
   delete cfg.mixOn;  // (the mixer brush is the user's own switch, not a part of any preset - see mixEnabled)
   delete cfg.mix;
   delete cfg.removeStands;  // (...and so are the stands - see standsEnabled)
+  delete cfg.bgNeutral;     // (...and the neutral backdrop - see normalizedPresetConfig)
   return cfg;
 }
 
@@ -866,7 +905,7 @@ function updateSliderVisuals() {
       badge.textContent = mixEnabled ? v + "%" : "Вимк.";
     } else if (id === "gSlDress") {
       badge.textContent = dressSmoothEnabled ? v + "%" : "Вимк.";
-    } else if (id === "gSlHair") {
+    } else if (id === "gSlHair" || id === "gSlNeutral") {
       badge.textContent = v > 0 ? v + "%" : "Вимк.";
     } else if (id === "gSlDepth") {
       // (depth is a property of the corner tool: without the tool it does nothing, and the row says so)
@@ -943,6 +982,7 @@ function buildSettingsSnapshot() {
     detailPreview,
     mixOn: mixEnabled,
     mixStrength: getSliderVal("gSlMix"),
+    neutral: getSliderVal("gSlNeutral"),
     standsOn: standsEnabled,
     brushSize: sessState.brushSize,
     brushSoft: sessState.brushSoft,
@@ -984,6 +1024,8 @@ function applySettingsSnapshot(s) {
   if (typeof s.brushSoft === "boolean") setBrushSoft(s.brushSoft, false);
   if (typeof s.mixOn === "boolean") mixEnabled = s.mixOn;
   if (typeof s.mixStrength === "number" && Number.isFinite(s.mixStrength)) setSliderVal("gSlMix", s.mixStrength);
+  // (settings saved before 4.21.0 carry no such value: the tool stays off)
+  if (typeof s.neutral === "number" && Number.isFinite(s.neutral)) setSliderVal("gSlNeutral", s.neutral);
   // The stands. Settings saved up to 4.17.0 hold the tick among the values of the controls - the way it stood when
   // they were last saved, which is the way the user left it.
   if (typeof s.standsOn === "boolean") standsEnabled = s.standsOn;
@@ -1334,11 +1376,12 @@ async function probeHealthSilent() {
 
   for (const base of CANDIDATE_URLS) {
     try {
-      const resp = await fetch(`${base}/health`, { method: "GET" });
+      const resp = await fetchLimited(`${base}/health`, { method: "GET" }, HEALTH_LIMIT_MS);
       if (resp.ok) {
         const info = await resp.json();
         if (info.app !== "cleanvinylpro2") continue;  // some other program answers on this port
         SERVER_URL = base;
+        showClientDiag(info.client);
         if (info.install_dir && info.install_dir !== lastKnownInstallDir) {
           lastKnownInstallDir = info.install_dir;
           writeLocalJson("server_meta.json", { install_dir: lastKnownInstallDir });
@@ -1355,8 +1398,9 @@ async function probeHealthSilent() {
           txt.textContent = (isCpu ? "CPU" : (shortGpu || "GPU")) + sleepTag;
           if (info.version && info.version !== PLUGIN_VERSION) {
             showBanner(
-              `Працює сервер версії ${info.version}, а панель — версії ${PLUGIN_VERSION}. Запустіть ` +
-              "restart_gpu_server.bat у папці програми: без цього нові функції панелі не працюватимуть.",
+              `Працює сервер версії ${info.version}, а панель — версії ${PLUGIN_VERSION}. Натисніть ` +
+              "«🔄 Перезапустити» нижче (або запустіть restart_gpu_server.bat у папці програми): без цього " +
+              "нові функції панелі не працюватимуть.",
               "info"
             );
           } else if (isCpu && info.gpu_error) {
@@ -1375,6 +1419,17 @@ async function probeHealthSilent() {
     } catch (_) {}
   }
   return { ok: false };
+}
+
+// For the developer, in the help box: the headers Photoshop put on the request, as the server saw them (/health,
+// "client"). What UXP sends is not in Adobe's documentation; the server needs to know it to tell the plugin from a
+// web page (server.py, LocalCallersOnly). One screenshot of the help box answers it.
+function showClientDiag(client) {
+  const node = el("helpClientDiag");
+  if (!node || !client || typeof client !== "object") return;
+  const show = (v) => (v === null || v === undefined || v === "" ? "—" : String(v));
+  node.textContent = `Для розробника — як Photoshop звертається до сервера: origin «${show(client.origin)}», ` +
+    `site «${show(client.fetch_site)}», agent «${show(client.agent)}».`;
 }
 
 // The status when a probe found no working server: «Вимк.» with the ▶ button, or the card about the models.
@@ -1476,7 +1531,8 @@ async function launchServerViaProtocol() {
           hinted = true;
           showBanner(
             "Сервер ще завантажує AI-моделі — перший запуск після ввімкнення ПК може тривати до хвилини. " +
-            "Якщо вікно сервера так і не з’явилося, запустіть start_gpu_server.bat вручну.",
+            "Вікна в сервера немає. Якщо він так і не запуститься, двічі клацніть start_gpu_server.bat у папці " +
+            "програми: у його вікні буде видно, що не так.",
             "info"
           );
         }
@@ -1598,6 +1654,45 @@ function pressOrTakeBack(btnId, action) {
   };
 }
 
+// ------------------------------------------------------------------
+// The result goes into the document it was computed for
+// ------------------------------------------------------------------
+// Photoshop is not locked while the server computes («У виділенні», «Формат 5:7»), and between the big window and
+// the layer a document opened from outside can come to the front. Until 4.20.0 the result was written into
+// whatever photo was in front by then - a layer of one client over the photo of another, the canvas of the wrong
+// photo enlarged. Now the document is looked up by the number it had when its pixels were read. It must still be
+// open and of the same size. When another photo is in front, it is brought to the front first (app.activeDocument
+// can be set since Photoshop 23.0 - Adobe's reference of the Photoshop object); if Photoshop does not do that,
+// nothing is written and the user is told.
+function findOpenDocument(docId) {
+  const docs = app.documents;
+  const n = docs && docs.length ? docs.length : 0;
+  for (let i = 0; i < n; i++) {
+    if (docs[i] && docs[i].id === docId) return docs[i];
+  }
+  return null;
+}
+
+// Inside executeAsModal. Returns the document - in front, of the size the result was made for - or throws the
+// sentence the user is shown.
+async function documentForResult(docId, width, height) {
+  const doc = findOpenDocument(docId);
+  if (!doc) throw new Error("Фото, для якого рахувався результат, уже закрито — записати його нікуди.");
+  if (width && height && (doc.width !== width || doc.height !== height)) {
+    throw new Error("Поки сервер рахував, розмір фото змінили (обрізали або змінили полотно): результат до нього " +
+      "вже не підходить. Запустіть очищення ще раз.");
+  }
+  if (!app.activeDocument || app.activeDocument.id !== docId) {
+    try { app.activeDocument = doc; } catch (_) {}
+    await delayMs(30);
+    if (!app.activeDocument || app.activeDocument.id !== docId) {
+      throw new Error("Поки сервер рахував, у Photoshop відкрили інше фото, і повернутися до потрібного не вдалося. " +
+        `Перейдіть до «${doc.name || doc.title || "свого фото"}» і натисніть кнопку ще раз — у чуже фото нічого не записано.`);
+    }
+  }
+  return doc;
+}
+
 // Starting the server took a while: the action goes on only if the same document is still the active one.
 function sameDocumentStillActive(doc) {
   if (app.documents && app.documents.length > 0 && app.activeDocument && app.activeDocument.id === doc.id) return true;
@@ -1617,6 +1712,109 @@ async function unloadVramManual() {
       setFooterStatus("✓ Пам'ять GPU (VRAM) та ОЗУ звільнено.", "success");
     }
   } catch (_) {}
+}
+
+// ------------------------------------------------------------------
+// «Зупинити сервер» and «Перезапустити» (4.21.0)
+// ------------------------------------------------------------------
+// Since 4.21.0 the server started from the panel has no window: nothing on the screen, nothing on the taskbar
+// (the owner, 2026-11-29: «Тихий запуск без чорних вікон і кнопка «Перезапустити / Зупинити сервер» прямо з меню
+// плагіна»). So there is no window to close any more, and the panel is where the server is stopped: it is asked to
+// end itself (/shutdown). A server of 4.20.0 or older does not know that command and still has its window.
+const SERVER_STOP_WAIT_MS = 6000;
+const SERVER_OLD_NOTE = "Цей сервер запущено старішою версією програми: команди зупинки він не розуміє. " +
+  "Закрийте його вікно на панелі завдань Windows, а потім натисніть ▶.";
+const serverControl = { busy: false, armedBtn: null, armedAt: 0 };
+
+// A press while a photo is being processed must be repeated: stopping the server ends that run.
+function busyPressConfirmed(btnId, what) {
+  if (!isBusy) return true;
+  const now = Date.now();
+  if (serverControl.armedBtn === btnId && now - serverControl.armedAt < 6000) {
+    serverControl.armedBtn = null;
+    return true;
+  }
+  serverControl.armedBtn = btnId;
+  serverControl.armedAt = now;
+  setFooterStatus(`Зараз іде обробка фото. Щоб усе одно ${what}, натисніть кнопку ще раз — обробка перерветься.`, "info");
+  return false;
+}
+
+// true when the server took the command (it answers first and ends a moment later)
+async function askServerToStop() {
+  try {
+    const r = await fetchLimited(`${SERVER_URL}/shutdown`, { method: "POST" }, 4000);
+    return !!(r && r.ok);
+  } catch (_) {
+    return false;
+  }
+}
+
+// true as soon as nothing answers on the port any more
+async function waitServerGone(ms) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    let alive = false;
+    try {
+      const r = await fetchLimited(`${SERVER_URL}/health`, { method: "GET" }, 1500);
+      alive = !!(r && r.ok);
+    } catch (_) {
+      alive = false;
+    }
+    if (!alive) return true;
+    await delayMs(300);
+  }
+  return false;
+}
+
+async function stopServerManual() {
+  if (serverControl.busy || !busyPressConfirmed("btnServerStop", "зупинити сервер")) return;
+  serverControl.busy = true;
+  try {
+    if (!(await askServerToStop())) {
+      const res = await probeHealthSilent();
+      if (!res.ok && !res.modelError) {
+        showServerOff();
+        setFooterStatus("Сервер уже вимкнено.", "info");
+      } else {
+        setFooterStatus(SERVER_OLD_NOTE, "error");
+      }
+      return;
+    }
+    setFooterStatus("Зупиняю сервер…", "info");
+    if (await waitServerGone(SERVER_STOP_WAIT_MS)) {
+      showServerOff();
+      hideBanner();
+      setFooterStatus("✓ Сервер зупинено. Він запуститься знову, коли натиснете «Очистити фон» або ▶.", "success");
+    } else {
+      setFooterStatus("Сервер не зупинився за кілька секунд. Натисніть «⏹ Зупинити сервер» ще раз.", "error");
+    }
+  } finally {
+    serverControl.busy = false;
+  }
+}
+
+async function restartServerManual() {
+  if (serverControl.busy || !busyPressConfirmed("btnServerRestart", "перезапустити сервер")) return;
+  serverControl.busy = true;
+  try {
+    setFooterStatus("Перезапускаю сервер…", "info");
+    if (await askServerToStop()) {
+      await waitServerGone(SERVER_STOP_WAIT_MS);
+    } else {
+      // nothing took the command: either no server runs (then it is simply started), or an old one does
+      const res = await probeHealthSilent();
+      if (res.ok || res.modelError) {
+        setFooterStatus(SERVER_OLD_NOTE, "error");
+        return;
+      }
+    }
+    showServerOff();
+    await delayMs(400);  // (Windows gives the port back a moment after the process is gone)
+    if (await launchServerViaProtocol()) setFooterStatus("✓ Сервер перезапущено.", "success");
+  } finally {
+    serverControl.busy = false;
+  }
 }
 
 // ------------------------------------------------------------------
@@ -1884,12 +2082,17 @@ function encodeProcessPacket(metaObj, pixelTypedArray, selectionTypedArray) {
 }
 
 function decodeApplyResponse(arrayBuf, bitDepth) {
+  // An answer that was cut off on its way must not become a layer: slice() below would quietly give fewer pixels.
+  const CUT_OFF = "Відповідь сервера обірвалася: зображення прийшло не повністю. Спробуйте ще раз.";
+  if (!arrayBuf || arrayBuf.byteLength < 4) throw new Error(CUT_OFF);
   const view = new DataView(arrayBuf);
   const metaLen = view.getUint32(0, true);
+  if (4 + metaLen > arrayBuf.byteLength) throw new Error(CUT_OFF);
   const meta = JSON.parse(utf8Decode(new Uint8Array(arrayBuf, 4, metaLen)));
   const pixOffset = 4 + metaLen;
   const bps = bitDepth === 16 ? 2 : 1;
   const rgbaLen = meta.width * meta.height * 4 * bps;
+  if (arrayBuf.byteLength < pixOffset + rgbaLen) throw new Error(CUT_OFF);
   const pixelBuffer = arrayBuf.slice(pixOffset, pixOffset + rgbaLen);
   let layerMaskBytes = null;
   if (meta.hasLayerMask && arrayBuf.byteLength >= pixOffset + rgbaLen + meta.width * meta.height) {
@@ -2540,7 +2743,7 @@ function previewSettingsSignature() {
   return JSON.stringify([
     c.spots, c.scuffs, c.blur, c.cycCurve, c.cycCurve > 0 ? c.cycDepth : 0, c.feather, !!c.seamOn, c.seam, c.edge, !!c.smokeOn, c.smoke, c.grain,
     !!c.shadow, !!c.removeStands, c.master, !!c.fracFine, !!c.fracMed, !!c.fracLarge, c.cleanPasses, c.speedMode,
-    c.strayHair, !!c.mixOn, c.mixOn ? c.mix : 0
+    c.strayHair, !!c.mixOn, c.mixOn ? c.mix : 0, c.bgNeutral
   ]);
 }
 
@@ -3113,6 +3316,19 @@ async function closeServerSession() {
   }
 }
 
+// A session nobody is going to use (see the scan in openInteractiveWorkspace). The server closes it only if it is
+// still the one it holds: a window opened since then has a session of its own.
+function closeOrphanSession(sid) {
+  if (!sid) return;
+  try {
+    fetch(`${SERVER_URL}/session/close`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sid })
+    }).catch(() => {});
+  } catch (_) {}
+}
+
 // ------------------------------------------------------------------
 // Open Retouch4me-Style Interactive Workspace ("Очистити фон")
 // ------------------------------------------------------------------
@@ -3135,8 +3351,7 @@ async function openInteractiveWorkspace() {
   if (!ready || isBusy || !sameDocumentStillActive(doc)) return;
 
   isBusy = true;
-  setBtnDisabled(el("btnRun"), true);
-  setBtnDisabled(el("btnSelection"), true);
+  setMainButtonsDisabled(true);
   opStartMs = Date.now();
   updateProgressUI(4, "Читання фото з Photoshop...", "panel");
 
@@ -3176,8 +3391,7 @@ async function openInteractiveWorkspace() {
   } catch (err) {
     hideProgressUI("panel");
     isBusy = false;
-    setBtnDisabled(el("btnRun"), false);
-    setBtnDisabled(el("btnSelection"), false);
+    setMainButtonsDisabled(false);
     setFooterStatus("Помилка читання: " + (err && err.message ? err.message : String(err)), "error");
     return;
   }
@@ -3255,19 +3469,30 @@ async function openInteractiveWorkspace() {
   (async () => {
     startProgressPolling(captured.jobId, "modal");
     try {
-      const resp = await fetch(`${SERVER_URL}/session/start`, {
+      const resp = await fetchLimited(`${SERVER_URL}/session/start`, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: captured.packet.buffer
-      });
-      if (sessState.scanAborted || !sessState.open) return;
+      }, HEAVY_REQUEST_LIMIT_MS);
+      if (sessState.scanAborted || !sessState.open) {
+        // The window was closed while the server was scanning. The session the server has just made belongs to
+        // nobody: closed here - otherwise the whole frame stays in its memory until the next window.
+        try {
+          const late = resp.ok ? await resp.json() : null;
+          if (late && late.session_id) closeOrphanSession(late.session_id);
+        } catch (_) {}
+        return;
+      }
       if (!resp.ok) {
         let errMsg = `Помилка сервера (${resp.status})`;
         try { const j = await resp.json(); if (j.error) errMsg = j.error; } catch (_) {}
         throw new Error(errMsg);
       }
       const res = await resp.json();
-      if (sessState.scanAborted || !sessState.open) return;
+      if (sessState.scanAborted || !sessState.open) {
+        closeOrphanSession(res.session_id);
+        return;
+      }
 
       sessState.id = res.session_id;
       // The working size of the window: the photo, the brush and the strokes are placed by it. The pictures
@@ -3385,8 +3610,7 @@ async function openInteractiveWorkspace() {
   }
 
   isBusy = false;
-  setBtnDisabled(el("btnRun"), false);
-  setBtnDisabled(el("btnSelection"), false);
+  setMainButtonsDisabled(false);
 }
 
 async function applyInteractiveResultToPhotoshop() {
@@ -3404,7 +3628,6 @@ async function applyInteractiveResultToPhotoshop() {
   // run instead of stopping it and computing the same frame from the start.
   const followBackground = exactJobs.size > 0 && sessState.exactSig === previewSettingsSignature();
 
-  const doc = app.activeDocument;
   const makeMask = el("dlgChkMakeMask") ? !!el("dlgChkMakeMask").checked : false;
   makeMaskDefault = makeMask;
   scheduleSaveSettings();
@@ -3412,9 +3635,14 @@ async function applyInteractiveResultToPhotoshop() {
   const jobId = makeJobId();
   updateProgressUI(35, "Підготовка фінального шару...", "modal");
   startProgressPolling(jobId, "modal");
+  // «Скасувати» on the progress card stops this wait and nothing else: the window, the mask and the strokes stay
+  // (until 4.20.0 it closed the whole window - and the layer was made all the same when the server was quick).
+  const applySid = sessState.id;
+  sessState.applyCancelled = false;
+  sessState.applyCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
 
   try {
-    const resp = await fetch(`${SERVER_URL}/session/apply`, {
+    const resp = await fetchLimited(`${SERVER_URL}/session/apply`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -3427,7 +3655,7 @@ async function applyInteractiveResultToPhotoshop() {
         followBackground,
         jobId
       })
-    });
+    }, HEAVY_REQUEST_LIMIT_MS, sessState.applyCtrl);
     if (!resp.ok) {
       let msg = `Помилка (${resp.status})`;
       try { const j = await resp.json(); if (j.error) msg = j.error; } catch (_) {}
@@ -3435,9 +3663,12 @@ async function applyInteractiveResultToPhotoshop() {
     }
 
     const buf = await resp.arrayBuffer();
+    // The layer came back, but nobody waits for it any more: «Скасувати» was pressed, or the window was closed
+    // (or closed and opened again for another photo) while the server was working.
+    if (sessState.applyCancelled || !sessState.open || sessState.id !== applySid) return;
     const { meta, pixelBuffer, layerMaskBytes } = decodeApplyResponse(buf, sessState.bitDepth);
     pendingApplyPayload = {
-      docId: doc.id,
+      docId: sessState.docId,   // the photo this window was opened for (see documentForResult)
       bitDepth: sessState.bitDepth,
       colorProfile: sessState.colorProfile,
       blend: sessState.blend,
@@ -3448,22 +3679,26 @@ async function applyInteractiveResultToPhotoshop() {
     };
     el("retouchModal").close("applied");
   } catch (err) {
-    const errMsg = "Помилка підготовки шару: " + (err && err.message ? err.message : String(err));
-    setFooterStatus(errMsg, "error");
-    if (el("dlgHoverHint")) el("dlgHoverHint").textContent = errMsg;
-    setBtnDisabled(el("dlgBtnApply"), false);
+    if (sessState.applyCancelled) {
+      if (el("dlgHoverHint")) el("dlgHoverHint").textContent = "Застосування скасовано — вікно і ваша маска лишилися як були.";
+    } else {
+      const errMsg = "Помилка підготовки шару: " + (err && err.message ? err.message : String(err));
+      setFooterStatus(errMsg, "error");
+      if (el("dlgHoverHint")) el("dlgHoverHint").textContent = errMsg;
+    }
   } finally {
     stopProgressPolling();
     hideProgressUI("modal");
     sessState.isApplying = false;
+    sessState.applyCtrl = null;
+    if (!pendingApplyPayload) setBtnDisabled(el("dlgBtnApply"), false);
     if (sessState.open && sessState.id) scheduleExactPreview();  // (Apply failed: the window goes on)
     else updatePreviewBadge();
   }
 }
 
 async function commitApplyPayloadToPhotoshop(payload) {
-  const doc = app.activeDocument;
-  if (!doc) {
+  if (!findOpenDocument(payload.docId)) {
     setFooterStatus("Документ у Photoshop було закрито.", "error");
     return;
   }
@@ -3474,6 +3709,8 @@ async function commitApplyPayloadToPhotoshop(payload) {
   try {
     let maskNote = "";
     await core.executeAsModal(async (executionContext) => {
+      // the photo the window was opened for - found by its number, brought to the front if another one is there
+      const doc = await documentForResult(payload.docId, meta.width, meta.height);
       const suspensionID = await executionContext.hostControl.suspendHistory({
         documentID: doc.id,
         name: "Чистий Вініл Pro"
@@ -3649,8 +3886,7 @@ async function runQuickSelectionClean() {
   if (!ready || isBusy || !sameDocumentStillActive(doc)) return;
 
   isBusy = true;
-  setBtnDisabled(el("btnRun"), true);
-  setBtnDisabled(el("btnSelection"), true);
+  setMainButtonsDisabled(true);
   opStartMs = Date.now();
   const jobId = makeJobId();
   updateProgressUI(8, "Читання виділеної ділянки...", "panel");
@@ -3716,15 +3952,15 @@ async function runQuickSelectionClean() {
         selFull
       );
       px.imageData.dispose();
-      captured = { packet, bitDepth, colorProfile, left: boundLeft, top: boundTop };
+      captured = { packet, bitDepth, colorProfile, left: boundLeft, top: boundTop, docW: doc.width, docH: doc.height };
     }, { commandName: "Читання виділення" });
 
     startProgressPolling(jobId, "panel");
-    const resp = await fetch(`${SERVER_URL}/process`, {
+    const resp = await fetchLimited(`${SERVER_URL}/process`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: captured.packet.buffer
-    });
+    }, HEAVY_REQUEST_LIMIT_MS);
     stopProgressPolling();
     if (!resp.ok) {
       let errMsg = `Помилка (${resp.status})`;
@@ -3737,6 +3973,8 @@ async function runQuickSelectionClean() {
     const outTyped = captured.bitDepth === 16 ? new Uint16Array(pixelBuffer) : new Uint8Array(pixelBuffer);
 
     await core.executeAsModal(async (executionContext) => {
+      // the server took a while: the photo may be closed, cropped or behind another one by now
+      await documentForResult(doc.id, captured.docW, captured.docH);
       const suspensionID = await executionContext.hostControl.suspendHistory({ documentID: doc.id, name: "Чистий Вініл (Виділення)" });
       try {
         await action.batchPlay([{ _obj: "set", _target: [{ _ref: "channel", _property: "selection" }], to: { _enum: "ordinal", _value: "none" } }], {});
@@ -3775,8 +4013,7 @@ async function runQuickSelectionClean() {
     stopProgressPolling();
     hideProgressUI("panel");
     isBusy = false;
-    setBtnDisabled(el("btnRun"), false);
-    setBtnDisabled(el("btnSelection"), false);
+    setMainButtonsDisabled(false);
   }
 }
 
@@ -3842,11 +4079,11 @@ async function runExtendCanvasToFormat() {
     }
 
     startProgressPolling(jobId, "panel");
-    const resp = await fetch(`${SERVER_URL}/extend-canvas`, {
+    const resp = await fetchLimited(`${SERVER_URL}/extend-canvas`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: captured.packet.buffer
-    });
+    }, HEAVY_REQUEST_LIMIT_MS);
     stopProgressPolling();
     captured.packet = null;
     if (!resp.ok) {
@@ -3876,6 +4113,9 @@ async function runExtendCanvasToFormat() {
     updateProgressUI(92, "Розширення полотна у Photoshop...", "panel");
 
     await core.executeAsModal(async (executionContext) => {
+      // the server took a while: the photo may be closed, cropped or behind another one by now - and the canvas
+      // that is enlarged below is the canvas of whatever is in front
+      await documentForResult(doc.id, captured.width, captured.height);
       const suspensionID = await executionContext.hostControl.suspendHistory({ documentID: doc.id, name: "Формат 5:7 (Чистий Вініл)" });
       try {
         await action.batchPlay([{ _obj: "set", _target: [{ _ref: "channel", _property: "selection" }], to: { _enum: "ordinal", _value: "none" } }], {});
@@ -4183,6 +4423,8 @@ function initEvents() {
   el("btnFormat57").addEventListener("click", pressOrTakeBack("btnFormat57", runExtendCanvasToFormat));
   el("btnCompare").addEventListener("click", toggleBeforeAfterInPhotoshop);
   el("btnQuickUnload").addEventListener("click", unloadVramManual);
+  if (el("btnServerStop")) el("btnServerStop").addEventListener("click", stopServerManual);
+  if (el("btnServerRestart")) el("btnServerRestart").addEventListener("click", restartServerManual);
   el("btnPanelHelp").addEventListener("click", () => {
     el("panelHelpBox").classList.toggle("visible");
   });
@@ -4666,6 +4908,14 @@ function initEvents() {
   el("dlgBtnCancel").addEventListener("click", () => el("retouchModal").close("cancel"));
   el("dlgBtnCloseX").addEventListener("click", () => el("retouchModal").close("cancel"));
   el("dlgBtnCancelScan").addEventListener("click", () => {
+    if (sessState.isApplying) {
+      // «Застосувати» is preparing the layer: stop waiting for it - the window, the mask and the strokes stay
+      sessState.applyCancelled = true;
+      try { if (sessState.applyCtrl) sessState.applyCtrl.abort(); } catch (_) {}
+      stopProgressPolling();
+      hideProgressUI("modal");
+      return;
+    }
     if (sessState.recomputing && !sessState.previewBusy && !sessState.isApplying && sessState.id) {
       // a full recompute is running: stop waiting for it, the window stays open
       try { if (recomputeAbortCtrl) recomputeAbortCtrl.abort(); } catch (_) {}

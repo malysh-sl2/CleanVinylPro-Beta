@@ -128,7 +128,14 @@ function makeEnv(serverOpts = {}) {
     // another one is asked for and answers {superseded: true}. false = a server before 4.12.0: it finishes the
     // older one first and only then starts the newer one.
     newestWins: true,
-    fgSeen: { superseded: 0 }
+    fgSeen: { superseded: 0 },
+    // 4.21.0
+    realFrames: false,     // true = /process and /extend-canvas answer with a real picture (the layer gets written)
+    processDelay: 60,      // ms such an answer takes
+    applyCut: false,       // true = the answer to Apply is cut off on its way (fewer bytes than its header promises)
+    noShutdown: false,     // true = a server of 4.20.0 or older: it does not know /shutdown
+    shutdownMs: 60,        // ms between the answer to /shutdown and the moment nothing answers any more
+    shutdowns: 0           // how many times the server was told to stop
   }, serverOpts);
   const fgRuns = new Set();          // recomputes the window waits for that have not answered yet
   let fgQueue = Promise.resolve();   // (a server before 4.12.0: one after another)
@@ -408,7 +415,30 @@ function makeEnv(serverOpts = {}) {
           const out = new Uint8Array(4 + meta.length + W * H * 4);
           new DataView(out.buffer).setUint32(0, meta.length, true);
           out.set(meta, 4);
-          return { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => out.buffer };
+          rec.answered = true;
+          const sent = server.applyCut ? out.buffer.slice(0, 4 + meta.length + 5) : out.buffer;
+          return { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => sent };
+        }
+        case "/shutdown": {
+          if (!server.online) throw new TypeError("Failed to fetch");
+          if (server.noShutdown) return reply({ detail: "Not Found" }, 404);
+          server.shutdowns++;
+          setTimeout(() => { server.online = false; }, server.shutdownMs);
+          return reply({ ok: true, stopping: true });
+        }
+        case "/process":
+        case "/extend-canvas": {
+          if (!server.realFrames) return reply({ ok: true });
+          await waitOrAbort(server.processDelay, init.signal);
+          // «Формат 5:7»: the canvas grows by one pixel on the left and on the right
+          const grow = u.pathname === "/extend-canvas" ? 1 : 0;
+          const head = { ok: true, width: W + 2 * grow, height: H, channels: 4, bitDepth: 8, stats: {} };
+          if (grow) Object.assign(head, { left: grow, top: 0, subjectAtEdge: false });
+          const meta = Buffer.from(JSON.stringify(head), "utf8");
+          const out = new Uint8Array(4 + meta.length + head.width * head.height * 4);
+          new DataView(out.buffer).setUint32(0, meta.length, true);
+          out.set(meta, 4);
+          return { ok: true, status: 200, headers: { get: () => "application/octet-stream" }, json: async () => ({}), arrayBuffer: async () => out.buffer };
         }
         default:
           return reply({ ok: true });
@@ -421,9 +451,19 @@ function makeEnv(serverOpts = {}) {
 
   const layer = { id: 99, opacity: 100, visible: true, move: async () => {} };
   // what Photoshop is told by name: the layers that are made, the steps of the History panel, the commands
-  const ps = { layersMade: [], history: [], commands: [], modal: null };
-  const makeLayer = async (opts) => { ps.layersMade.push(opts && opts.name); return layer; };
-  const psDoc = { id: 7, width: W, height: H, mode: "RGBColorMode", layers: [], createPixelLayer: makeLayer, createLayer: makeLayer };
+  // (4.21.0) ...and which photo each of them touched: layersIn / putsIn / canvasOf hold document ids, batchOn the id
+  // of the photo that was in front when a command without an address was played
+  const ps = { layersMade: [], history: [], commands: [], modal: null, layersIn: [], putsIn: [], canvasOf: [], batchOn: [] };
+  const makeDoc = (id, name) => {
+    const d = { id, name, width: W, height: H, mode: "RGBColorMode", layers: [], selection: { bounds: { left: 0, top: 0, right: W, bottom: H } } };
+    const makeLayer = async (opts) => { ps.layersMade.push(opts && opts.name); ps.layersIn.push(id); return layer; };
+    d.createPixelLayer = makeLayer;
+    d.createLayer = makeLayer;
+    d.resizeCanvas = async (nw, nh) => { d.width = nw; d.height = nh; ps.canvasOf.push(id); };
+    return d;
+  };
+  const psDoc = makeDoc(7, "0Q5A0001.jpg");
+  const psDoc2 = makeDoc(8, "0Q5A0002.jpg");   // a second photo: open only when a scenario says so (env.secondPhoto)
   const hostControl = { suspendHistory: async (opts) => { ps.history.push(opts && opts.name); return 1; }, resumeHistory: async () => {} };
   const stubs = {
     photoshop: {
@@ -431,12 +471,19 @@ function makeEnv(serverOpts = {}) {
       core: { executeAsModal: async (fn, opts) => { ps.commands.push(opts && opts.commandName); return fn({ hostControl }); } },
       imaging: {
         getPixels: async () => ({ imageData: { width: W, height: H, components: 3, colorProfile: "sRGB", getData: async () => new Uint8Array(W * H * 3), dispose() {} } }),
+        getSelection: async () => ({ imageData: { width: W, height: H, getData: async () => new Uint8Array(W * H).fill(255), dispose() {} } }),
         createImageDataFromBuffer: async () => ({ dispose() {} }),
-        putPixels: async () => {},
+        putPixels: async (o) => { ps.putsIn.push(o && o.documentID); },
         putLayerMask: async () => {}
       },
-      action: { batchPlay: async () => [] },
-      constants: { ElementPlacement: { PLACEBEFORE: "placeBefore" } }
+      action: {
+        batchPlay: async (cmds) => {
+          const front = stubs.photoshop.app.activeDocument;
+          ps.batchOn.push([front ? front.id : null, cmds && cmds[0] ? cmds[0]._obj : null]);
+          return [];
+        }
+      },
+      constants: { ElementPlacement: { PLACEBEFORE: "placeBefore" }, AnchorPosition: { MIDDLECENTER: "middleCenter" } }
     },
     uxp: {
       storage: {
@@ -504,7 +551,22 @@ function makeEnv(serverOpts = {}) {
   };
   const isBackground = (r) => !!(r.body && r.body.background === true);
   const env = {
-    w, doc, server, requests, errors, el, ps, psDoc,
+    w, doc, server, requests, errors, el, ps, psDoc, psDoc2,
+    // (4.21.0) a second photo is opened in Photoshop and comes to the front - what happens when the user clicks
+    // another tab, or a file is opened from outside, while the server is computing
+    secondPhoto() {
+      const app = stubs.photoshop.app;
+      if (!app.documents.includes(psDoc2)) app.documents.push(psDoc2);
+      app.activeDocument = psDoc2;
+    },
+    // ...and a Photoshop that does not bring a photo to the front when asked
+    frontIsStuck() {
+      const app = stubs.photoshop.app;
+      let front = app.activeDocument;
+      Object.defineProperty(app, "activeDocument", { configurable: true, get: () => front, set: () => {} });
+      return (d) => { front = d; };   // (the test itself can still change what is in front)
+    },
+    photoshop: () => stubs.photoshop.app,
     state: (expr) => run(expr, "test-expression"),
     of: (p) => requests.filter((r) => r.path === p),
     // what a control asked for (a light refresh, or a full recompute with the progress card)...
@@ -4173,6 +4235,223 @@ async function main() {
       await env.waitFor(() => env.of("/session/start").length === 2 && !!env.state("sessState.id"), 3000);
       await sleep(60);
       expect(env.view() === "mask" && env.modeBadge().includes("МАСКА"), "the mask that was asked for during the scan is shown, got " + env.view());
+    });
+
+  // ---------------------------------------------------------------- 4.21.0: the result goes into its own photo
+  await scenario("the layer of the window goes into the photo the window was opened for, also when another photo is in front by then", {}, async (env, expect) => {
+    await env.open();
+    env.secondPhoto();                                        // a file opened from outside came to the front
+    env.click("dlgBtnApply");
+    await env.waitFor(() => env.ps.layersIn.length > 0, 3000);
+    await sleep(200);
+    expect(JSON.stringify(env.ps.layersIn) === "[7]" && JSON.stringify(env.ps.putsIn) === "[7]", `the layer and its pixels belong to photo 7, got layers ${JSON.stringify(env.ps.layersIn)}, pixels ${JSON.stringify(env.ps.putsIn)}`);
+    expect(env.photoshop().activeDocument.id === 7, "the photo of the window is brought to the front first");
+    expect(env.ps.batchOn.every(([front]) => front === 7), "no command was played while the other photo was in front: " + JSON.stringify(env.ps.batchOn));
+    expect(env.footer().includes("Шар створено"), "the panel reports the layer: " + env.footer());
+  });
+
+  await scenario("the layer of the window: Photoshop does not bring the photo to the front - nothing is written into the other one", {}, async (env, expect) => {
+    await env.open();
+    env.secondPhoto();
+    env.frontIsStuck();
+    env.click("dlgBtnApply");
+    await env.waitFor(() => env.of("/session/apply").some((r) => r.done) && env.state("isBusy") === false, 3000);
+    await sleep(300);
+    expect(env.ps.layersIn.length === 0 && env.ps.putsIn.length === 0 && env.ps.batchOn.length === 0, `nothing may be written: layers ${JSON.stringify(env.ps.layersIn)}, pixels ${JSON.stringify(env.ps.putsIn)}, commands ${JSON.stringify(env.ps.batchOn)}`);
+    expect(env.footer().includes("інше фото") && env.footer().includes("0Q5A0001.jpg"), "the panel says which photo to go back to: " + env.footer());
+  });
+
+  await scenario("the layer of the window: the photo was closed meanwhile - nothing is written", {}, async (env, expect) => {
+    await env.open();
+    const app = env.photoshop();
+    app.documents.splice(0, app.documents.length, env.psDoc2);   // photo 7 is closed, photo 8 is what is left
+    app.activeDocument = env.psDoc2;
+    env.click("dlgBtnApply");
+    await env.waitFor(() => env.of("/session/apply").some((r) => r.done) && env.state("isBusy") === false, 3000);
+    await sleep(300);
+    expect(env.ps.layersIn.length === 0 && env.ps.putsIn.length === 0, "nothing may be written into the photo that is left");
+    expect(env.footer().includes("закрито"), "the panel says the photo was closed: " + env.footer());
+  });
+
+  await scenario("«У виділенні»: another photo came to the front while the server computed - the layer still lands in its own photo", { realFrames: true, processDelay: 300 }, async (env, expect) => {
+    env.click("btnSelection");
+    await env.waitFor(() => env.of("/process").length === 1, 3000);
+    expect(env.el("btnFormat57").classList.contains("is-disabled") && env.el("btnRun").classList.contains("is-disabled"), "all three buttons of the panel are greyed while one of them works");
+    env.secondPhoto();
+    await env.waitFor(() => env.state("isBusy") === false, 3000);
+    expect(JSON.stringify(env.ps.layersIn) === "[7]" && JSON.stringify(env.ps.putsIn) === "[7]", `layer and pixels in photo 7, got ${JSON.stringify(env.ps.layersIn)} / ${JSON.stringify(env.ps.putsIn)}`);
+    expect(env.ps.batchOn.length > 0 && env.ps.batchOn.every(([front]) => front === 7), "the selection of the OTHER photo must not be dropped: " + JSON.stringify(env.ps.batchOn));
+    expect(env.footer().includes("очищено"), "done: " + env.footer());
+    expect(!env.el("btnFormat57").classList.contains("is-disabled"), "the buttons are back");
+  });
+
+  await scenario("«У виділенні»: the photo was cropped while the server computed - the result is not written", { realFrames: true, processDelay: 300 }, async (env, expect) => {
+    env.click("btnSelection");
+    await env.waitFor(() => env.of("/process").length === 1, 3000);
+    env.psDoc.width = 3;                                       // cropped meanwhile
+    await env.waitFor(() => env.state("isBusy") === false, 3000);
+    expect(env.ps.layersIn.length === 0 && env.ps.putsIn.length === 0 && env.ps.batchOn.length === 0, "nothing may be written into a photo of another size");
+    expect(env.footer().includes("розмір фото змінили"), "the panel says why: " + env.footer());
+  });
+
+  await scenario("«Формат 5:7»: the canvas of another photo is never enlarged", { realFrames: true, processDelay: 300 }, async (env, expect) => {
+    env.click("btnFormat57");
+    await env.waitFor(() => env.of("/extend-canvas").length === 1, 3000);
+    env.secondPhoto();
+    await env.waitFor(() => env.state("isBusy") === false, 3000);
+    expect(JSON.stringify(env.ps.canvasOf) === "[7]" && env.psDoc.width === 6 && env.psDoc2.width === 4, `the canvas of photo 7 grows, photo 8 keeps its size: ${JSON.stringify(env.ps.canvasOf)}, ${env.psDoc.width} / ${env.psDoc2.width}`);
+    expect(JSON.stringify(env.ps.layersIn) === "[7]" && env.ps.batchOn.every(([front]) => front === 7), "the layer and every command belong to photo 7: " + JSON.stringify(env.ps.batchOn));
+    expect(env.footer().includes("Формат 5:7 готовий"), "done: " + env.footer());
+  });
+
+  await scenario("«Формат 5:7»: Photoshop does not bring the photo to the front - no canvas is touched", { realFrames: true, processDelay: 300 }, async (env, expect) => {
+    env.click("btnFormat57");
+    await env.waitFor(() => env.of("/extend-canvas").length === 1, 3000);
+    env.secondPhoto();
+    env.frontIsStuck();
+    await env.waitFor(() => env.state("isBusy") === false, 3000);
+    expect(env.ps.canvasOf.length === 0 && env.ps.batchOn.length === 0 && env.ps.layersIn.length === 0 && env.psDoc2.width === 4, "nothing may be changed: " + JSON.stringify([env.ps.canvasOf, env.ps.batchOn, env.ps.layersIn]));
+    expect(env.footer().includes("інше фото"), "the panel says why: " + env.footer());
+  });
+
+  // ---------------------------------------------------------------- 4.21.0: «Скасувати» while the layer is prepared
+  await scenario("«Скасувати» while the layer is being prepared stops that wait only: the window and the mask stay, no layer is made", { applyDelay: 700 }, async (env, expect) => {
+    await env.open();
+    env.click("dlgBtnApply");
+    await sleep(150);
+    expect(env.progressCardVisible(), "(the progress card with «Скасувати» is up)");
+    env.click("dlgBtnCancelScan");
+    await sleep(1100);                                         // long enough for the server to have finished the layer
+    expect(env.state("sessState.open") === true && env.state("sessState.id") === "sess-1", "the window stays open");
+    expect(env.ps.layersMade.length === 0, "no layer may be made after «Скасувати»: " + JSON.stringify(env.ps.layersMade));
+    expect(!env.progressCardVisible() && !env.el("dlgBtnApply").classList.contains("is-disabled"), "the card is gone and «Застосувати» can be pressed again");
+    expect(env.hint().includes("скасовано"), "the window says so: " + env.hint());
+    expect(env.of("/session/close").length === 0, "the session is not closed");
+    env.click("dlgBtnApply");                                  // ...and the next press makes the layer as usual
+    await env.waitFor(() => env.ps.layersMade.length === 1, 4000);
+    expect(env.ps.layersMade.length === 1 && JSON.stringify(env.ps.layersIn) === "[7]", "the second press makes one layer");
+  });
+
+  await scenario("the window is closed while the layer is being prepared: the layer that comes back is not made", { applyDelay: 500 }, async (env, expect) => {
+    await env.open();
+    env.click("dlgBtnApply");
+    await sleep(120);
+    env.click("dlgBtnCancel");
+    await env.waitFor(() => env.of("/session/apply").some((r) => r.done), 3000);
+    await sleep(500);
+    expect(env.ps.layersMade.length === 0, "a window that was closed makes no layer: " + JSON.stringify(env.ps.layersMade));
+    expect(env.state("isBusy") === false, "the panel is free again");
+  });
+
+  await scenario("an answer of «Застосувати» that was cut off on its way makes no layer", { applyCut: true }, async (env, expect) => {
+    await env.open();
+    env.click("dlgBtnApply");
+    await env.waitFor(() => env.of("/session/apply").some((r) => r.done), 3000);
+    await sleep(300);
+    expect(env.ps.layersMade.length === 0 && env.ps.putsIn.length === 0, "half a picture must not become a layer");
+    expect(env.hint().includes("обірвалася"), "the window says what happened: " + env.hint());
+    expect(env.state("sessState.open") === true && !env.el("dlgBtnApply").classList.contains("is-disabled"), "the window stays and Apply can be pressed again");
+  });
+
+  await scenario("a scan that ends after its window was closed leaves no session on the server", { startDelay: 500 }, async (env, expect) => {
+    env.click("btnRun");
+    await env.waitFor(() => env.state("sessState.open") === true, 2000);
+    await sleep(100);
+    env.click("dlgBtnCancelScan");                             // the window is closed while the server is still scanning
+    await env.waitFor(() => env.of("/session/start").some((r) => r.done), 3000);
+    await sleep(300);
+    const closes = env.of("/session/close");
+    expect(closes.length === 1 && closes[0].body && closes[0].body.session_id === "sess-1", "the session the server made for nobody is closed: " + JSON.stringify(closes.map((r) => r.body)));
+    expect(env.state("isBusy") === false && env.state("sessState.id") === null, "the panel is free, no session is kept");
+  });
+
+  // ---------------------------------------------------------------- 4.21.0: the server has no window - the panel stops it
+  await scenario("«Зупинити сервер»: the server is told to end, the panel shows «Вимк.» with ▶, and the next press starts it again", { bootMs: 300 }, async (env, expect) => {
+    expect(env.state("serverOnline") === true, "(the server runs)");
+    env.click("btnServerStop");
+    await env.waitFor(() => env.state("serverOnline") === false && env.footer().includes("зупинено"), 4000);
+    expect(env.server.shutdowns === 1 && env.of("/shutdown").length === 1, "one /shutdown: " + env.server.shutdowns);
+    expect(env.el("gpuStatusText").textContent === "Вимк." && env.shown("btnPlayServer"), "«Вимк.» with ▶: " + env.el("gpuStatusText").textContent);
+    expect(env.footer().includes("зупинено") && env.server.launches === 0, "the panel says so and starts nothing by itself: " + env.footer());
+    env.click("btnServerStop");                                // pressed again: nothing to stop
+    await sleep(400);
+    expect(env.server.shutdowns === 1 && env.footer().includes("уже вимкнено"), "a second press finds nothing to stop: " + env.footer());
+    env.click("btnPlayServer");
+    await env.waitFor(() => env.state("serverOnline") === true, 4000);
+    expect(env.server.launches === 1 && env.state("serverOnline") === true, "▶ starts it again");
+  });
+
+  await scenario("«Перезапустити»: the server is stopped and started again by one press", { bootMs: 300 }, async (env, expect) => {
+    env.click("btnServerRestart");
+    await env.waitFor(() => env.server.launches === 1, 5000);
+    await env.waitFor(() => env.state("serverOnline") === true && env.footer().includes("перезапущено"), 5000);
+    expect(env.server.shutdowns === 1 && env.server.launches === 1, `one stop, one start: ${env.server.shutdowns} / ${env.server.launches}`);
+    expect(env.footer().includes("перезапущено") && !env.el("serverErrorCard").classList.contains("visible"), "the panel says so, no error card: " + env.footer());
+    const order = env.requests.filter((r) => r.path === "/shutdown" || r.path === "/health").map((r) => r.path);
+    expect(order.indexOf("/shutdown") >= 0, "(/shutdown was asked)");
+  });
+
+  await scenario("«Перезапустити» with no server running simply starts it", { online: false, bootMs: 300 }, async (env, expect) => {
+    env.click("btnServerRestart");
+    await env.waitFor(() => env.state("serverOnline") === true, 5000);
+    expect(env.server.launches === 1 && env.server.shutdowns === 0, `started once, nothing to stop: ${env.server.launches} / ${env.server.shutdowns}`);
+  });
+
+  await scenario("a server of an older version does not know the stop command: the panel says to close its window and starts nothing", { noShutdown: true, bootMs: 300 }, async (env, expect) => {
+    env.click("btnServerStop");
+    await sleep(600);
+    expect(env.footer().includes("старішою версією") && env.footer().includes("вікно"), "what to do with an old server: " + env.footer());
+    expect(env.state("serverOnline") === true && env.server.launches === 0, "nothing is started over a server that still runs");
+    env.click("btnServerRestart");
+    await sleep(800);
+    expect(env.footer().includes("старішою версією") && env.server.launches === 0, "the same for «Перезапустити»: " + env.footer());
+  });
+
+  await scenario("«Зупинити сервер» while a photo is being processed must be pressed twice", { realFrames: true, processDelay: 900 }, async (env, expect) => {
+    env.click("btnSelection");
+    await env.waitFor(() => env.of("/process").length === 1, 3000);
+    env.click("btnServerStop");
+    await sleep(200);
+    expect(env.server.shutdowns === 0 && env.footer().includes("ще раз"), "the first press only warns: " + env.footer());
+    env.click("btnServerStop");
+    await env.waitFor(() => env.server.shutdowns === 1, 2000);
+    expect(env.server.shutdowns === 1, "the second press stops the server");
+  });
+
+  await scenario("the help box shows what Photoshop put on its request, as the server saw it", { healthExtra: { client: { origin: null, fetch_site: null, agent: "UXP/8.1" } } }, async (env, expect) => {
+    const text = env.el("helpClientDiag").textContent;
+    expect(text.includes("origin «—»") && text.includes("agent «UXP/8.1»"), "the line for the developer: " + text);
+  });
+
+  // ---------------------------------------------------------------- 4.21.0: «Нейтральність фону»
+  await scenario("«Нейтральність фону»: off until it is asked for; the value travels with every request and is the user's own - no preset changes it", {}, async (env, expect) => {
+    await env.open();
+    expect(env.of("/session/start")[0].body.params.bgNeutral === 0 && env.el("gValNeutral").textContent === "Вимк.", "the tool is off as the panel starts: " + env.el("gValNeutral").textContent);
+    await env.drag("gSlNeutral", 60);
+    await env.waitFor(() => env.recomputes().length === 1, 3000);
+    expect(env.recomputes()[0].body.params.bgNeutral === 60 && env.recomputes()[0].body.quick === true, "one light refresh with the new value: " + JSON.stringify(env.recomputes().map((r) => r.body.params.bgNeutral)));
+    expect(env.el("gValNeutral").textContent === "60%", "the row shows the value: " + env.el("gValNeutral").textContent);
+    await env.settle(900);
+    const before = env.recomputes().length;
+    env.clickPreset("Ближній план");
+    await env.waitFor(() => env.recomputes().length === before + 1, 3000);
+    expect(env.recomputes()[before].body.params.bgNeutral === 60, "a preset leaves the value as the user put it: " + env.recomputes()[before].body.params.bgNeutral);
+    expect(env.state("presetConfigToSave().bgNeutral") === undefined, "...and a preset that is saved does not hold it");
+    expect(env.state("buildSettingsSnapshot().neutral") === 60, "the settings do");
+    env.click("dlgBtnApply");
+    await env.waitFor(() => env.of("/session/apply").length === 1, 3000);
+    expect(env.of("/session/apply")[0].body.params.bgNeutral === 60, "Apply carries it as well");
+  });
+
+  await scenario("«Нейтральність фону»: kept with the settings - the next start of Photoshop has it, and so has every set of the automatic preset",
+    { disk: { "user_settings.json": { schemaVersion: 5, neutral: 40, autoPreset: true } }, scene: { kind: "wide", framing: "wide", dark: false } }, async (env, expect) => {
+      expect(env.state("getSliderVal('gSlNeutral')") === 40, "the value saved before is on the slider: " + env.state("getSliderVal('gSlNeutral')"));
+      await env.open();
+      const start = env.of("/session/start")[0];
+      expect(start.body.params.bgNeutral === 40, "the first scan is asked with it");
+      const sets = start.body.scenePresets || {};
+      expect(Object.keys(sets).length > 0 && Object.values(sets).every((p) => p.bgNeutral === 40), "every set offered to the server carries it: " + JSON.stringify(Object.values(sets).map((p) => p.bgNeutral)));
+      expect(start.used.bgNeutral === 40 && env.state("getSliderVal('gSlNeutral')") === 40, "...and the preset the server picked leaves the slider where it was");
     });
 
   const failed = results.filter((r) => r.problems.length);
