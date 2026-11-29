@@ -599,6 +599,8 @@ def check_quick():
     if missing or not read_by_process:
         bad.append(f"settings read by process() but unknown to Apply: {sorted(missing)}")
 
+    _quick_takes_real_repair(bad)
+
     report("quick", not bad,
            f"{n_steps} slider steps ({n_quick} light refreshes) + {n_apply} applies: same layer as full recomputes after every step; "
            f"a light refresh never computes the real frame, Apply computes it once; light preview differs from the exact one by "
@@ -4330,7 +4332,12 @@ def check_http():
                     binary_same(f"/process {mode} selection", *both("/process", content=packet(dict(meta, hasSelection=True, selectionBitDepth=bd), img, sel)))
                     binary_same(f"/process {mode} custom masks", *both("/process", content=packet(
                         dict(meta, hasCustomProtect=True, hasCustomHeal=True, healMaskWidth=w // 2, healMaskHeight=h // 2), img, prot, heal)))
-                    binary_same(f"/process {mode} selection missing", *both("/process", content=packet(dict(meta, hasSelection=True), img)))
+                    # (a selection that did not arrive: v3.2.1 cleaned the whole frame instead; since 4.21.0 nothing
+                    #  is done and the plugin is told - see check_guard)
+                    ro, rn = both("/process", content=packet(dict(meta, hasSelection=True), img))
+                    n += 1
+                    if ro.status_code != 200 or rn.status_code != 400 or rn.json().get("ok") is not False:
+                        bad.append(f"{w}x{h} /process {mode} selection missing: {ro.status_code} / {rn.status_code}")
                 # (the green "action" preview now shows the thorough search in both speed modes - see check_speed)
                 binary_same("/preview-mask protection", *both("/preview-mask", content=packet(dict(meta, maskType="protection"), img)))
                 rn = cn.post("/preview-mask", content=packet(dict(meta, maskType="action"), img))
@@ -7706,6 +7713,518 @@ def check_hair():
            if not bad else "wrong:\n  " + "\n  ".join(bad))
 
 
+def _quick_takes_real_repair(bad: list) -> None:
+    """
+    (4.21.0) The light preview starts from the REAL repair: process() hands it over reduced ("proxy_seed"), under the
+    key the light preview asks with. From 4.16.0 to 4.20.0 the two keys differed (one named "srcNear", the other
+    did not): the preview never recognised the record, ran the AI fill over its small copy again after the first
+    scan and after every exact run, and showed its own rough repair. A change of a tone slider needs no fill at all.
+    """
+    w, h = 2600, 1800
+    img, sil = H.make_studio_image(w, h, seed=77)
+    eng = H.make_engine(E, sil)
+    p = dict(H.STD, speedMode="fast", autoFractions=True)
+    sid = _quiet(eng.start_session, img, 8, dict(p), None)["session_id"]
+    if eng._active_session.get("proxy") is None:
+        bad.append("the real repair for the light preview: no reduced copy was prepared")
+        return
+    fills = {"n": 0}
+    real = eng._run_fast_inpaint
+
+    def counted(*a, **k):
+        fills["n"] += 1
+        return real(*a, **k)
+
+    eng._run_fast_inpaint = counted
+    try:
+        p1 = dict(p, scuffs=40)                     # a tone slider right after the window opened
+        _quiet(eng.recompute_session, sid, dict(p1), True, None, True)
+        if fills["n"]:
+            bad.append("the light preview ran the AI fill for a change of a tone slider right after the first scan "
+                       "(the real repair of the scan was not recognised)")
+        _quiet(eng.recompute_session, sid, dict(p1), True, None, False, True)   # the exact picture, by itself
+        fills["n"] = 0
+        _quiet(eng.recompute_session, sid, dict(p1, scuffs=80), True, None, True)
+        if fills["n"]:
+            bad.append("the light preview ran the AI fill for a change of a tone slider after an exact run "
+                       "(the real repair of that run was not recognised)")
+    finally:
+        eng._run_fast_inpaint = real
+
+
+def check_neutral():
+    """«Нейтральність фону» (bgNeutral, 4.21.0): the colour cast leaves the backdrop, nothing else changes."""
+    bad, notes = [], []
+    w, h = 1500, 1000
+    img, sil = H.make_studio_image(w, h, n_dust=30, n_hair=2, seed=91)
+    person = cv2.resize(sil, (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+    k9 = np.ones((9, 9), np.uint8)
+    inside = cv2.erode(person.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0
+    near = (cv2.dilate(person.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0) & ~(cv2.dilate(person.astype(np.uint8), k9) > 0)
+    far = ~(cv2.dilate(person.astype(np.uint8), np.ones((61, 61), np.uint8)) > 0)
+
+    # the scene: a red dress, a warm vinyl, and the pink reflex of the dress on the floor beside it
+    scene = img.astype(np.float32)
+    scene[person] = (185.0, 28.0, 30.0)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    reflex = np.exp(-(((xx - 0.62 * w) / (0.10 * w)) ** 2 + ((yy - 0.86 * h) / (0.07 * h)) ** 2))
+    reflex[person] = 0.0
+    scene[..., 0] *= 1.0 + 0.12 * reflex
+    scene[..., 1] *= 1.0 - 0.05 * reflex
+    scene[..., 2] *= 1.0 - 0.05 * reflex
+    scene = np.clip(scene, 0, 255).astype(np.uint8)
+
+    fg_raw = np.clip(sil * 255.0, 0, 255).astype(np.uint8)   # the person map a window keeps for its recomputes
+
+    def run(frame, value=None, cache=None, session=False):
+        p = dict(H.STD)
+        if value is not None:
+            p["bgNeutral"] = value
+        eng = H.make_engine(E, sil)
+        if session or cache is not None:
+            out, stats = _quiet(eng.process, frame, 8, p, cached_fg_raw_1024=fg_raw, stage_cache=cache)
+        else:
+            out, stats = _quiet(eng.process, frame, 8, p)
+        a = out[:, :, 3:4].astype(np.float32) / 255.0
+        comp = np.clip(frame.astype(np.float32) * (1 - a) + out[:, :, :3].astype(np.float32) * a, 0, 255)
+        return out, comp, stats
+
+    def tint(pic, where):
+        """How coloured the picture is there: the spread of the three channels of its smoothed copy, in levels."""
+        low = cv2.GaussianBlur(pic.astype(np.float32), (0, 0), 3.0)
+        return float((low.max(axis=2) - low.min(axis=2))[where].mean())
+
+    def luma(pic):
+        return pic[..., 0] * 0.299 + pic[..., 1] * 0.587 + pic[..., 2] * 0.114
+
+    out_none, comp_none, st_none = run(scene)
+    out_0, comp_0, st_0 = run(scene, 0)
+    if not np.array_equal(out_none, out_0) or "neutral" in st_0:
+        bad.append("at 0 the tool must change nothing and say nothing")
+    out_50, comp_50, st_50 = run(scene, 50)
+    out_100, comp_100, st_100 = run(scene, 100)
+
+    t0, t50, t100 = tint(comp_0, far), tint(comp_50, far), tint(comp_100, far)
+    if not (t0 > 6.0 and t100 < 0.15 * t0 and 0.35 * t0 < t50 < 0.65 * t0):
+        bad.append(f"the cast of the backdrop: {t0:.1f} levels, at 50% {t50:.1f}, at 100% {t100:.1f} (expected about half and under 15%)")
+    spot = reflex > 0.5
+    r0, r100 = tint(comp_0, spot), tint(comp_100, spot)
+    if not (r0 > 15.0 and r100 < 0.15 * r0):
+        bad.append(f"the pink reflex beside the dress: {r0:.1f} levels, at 100% {r100:.1f}")
+    dl = float(np.abs(luma(comp_100) - luma(comp_0))[far].mean())
+    if dl > 0.6:
+        bad.append(f"the brightness of the backdrop moved by {dl:.2f} levels (the tool takes colour out, not light)")
+    moved = float(np.abs(comp_100 - comp_0).max(axis=2)[inside].max())
+    if moved > 0.0:
+        bad.append(f"the person changed by up to {moved:.0f} levels")
+    # right beside the red dress the backdrop must not get the opposite of red: it may only lose colour
+    n0, n100 = tint(comp_0, near), tint(comp_100, near)
+    low100 = cv2.GaussianBlur(comp_100, (0, 0), 3.0)
+    green = float(np.clip(low100[..., 1] - low100[..., 0], 0, None)[near].max())
+    if n100 > n0 + 0.5 or green > 2.5:
+        bad.append(f"beside the dress: colour {n0:.1f} -> {n100:.1f} levels, green over red by up to {green:.1f} (a halo of the opposite colour)")
+    if st_100.get("neutral", {}).get("asked") != 100.0 or st_100["neutral"].get("coloured", 1.0) > 0.01:
+        bad.append(f"the answer must name the slider and find no meant colour on this backdrop: {st_100.get('neutral')}")
+    notes.append(f"cast {t0:.1f} -> {t50:.1f} (50%) -> {t100:.1f} levels (100%), the reflex {r0:.1f} -> {r100:.1f}, brightness moved {dl:.2f}")
+
+    # the stage cache: only this stage is computed again when only this slider moves, and the frame is the same
+    cache = {}
+    run(scene, 30, cache)
+    out_c, _comp_c, st_c = run(scene, 100, cache)
+    out_f, _comp_f, _st_f = run(scene, 100, session=True)        # the same window, nothing taken ready
+    reused = set(st_c.get("reused_stages") or ())
+    if not np.array_equal(out_c, out_f):
+        bad.append("with the stages taken from the cache the frame differs from a fresh run")
+    if not {"heal", "scuffs"} <= reused or "neutral" in reused:
+        bad.append(f"moving only this slider must recompute only this stage; taken ready: {sorted(reused)}")
+    out_c2, _c2, st_c2 = run(scene, 100, cache)
+    if "neutral" not in set(st_c2.get("reused_stages") or ()) or not np.array_equal(out_c2, out_f):
+        bad.append("the same value again must take the stage ready")
+    sig = ENG._clean_signature
+    if sig(dict(H.STD, bgNeutral=0)) == sig(dict(H.STD, bgNeutral=50)) or sig(dict(H.STD)) != sig(dict(H.STD, bgNeutral=0)):
+        bad.append("the signature of the clean must follow the slider (and 0 must equal 'not sent')")
+    if not ENG._tone_stages_on(dict(H.STD, scuffs=0, bgNeutral=40)) or ENG._tone_stages_on(dict(H.STD, scuffs=0, bgNeutral=0)):
+        bad.append("with the tool on the layer covers the backdrop (_tone_stages_on)")
+
+    # coloured light: a pool of a blue gel on the floor, fading out - the pool and its rim stay, the rest goes neutral
+    gel = scene.astype(np.float32)
+    pool = np.exp(-(((xx - 0.22 * w) / (0.16 * w)) ** 2 + ((yy - 0.84 * h) / (0.10 * h)) ** 2))
+    pool[person] = 0.0
+    blue = np.float32([40.0, 70.0, 230.0])
+    gel = gel * (1.0 - pool[..., None]) + blue * pool[..., None]
+    gel = np.clip(gel, 0, 255).astype(np.uint8)
+    _g0, comp_g0, _s = run(gel, 0)
+    _g1, comp_g100, st_g = run(gel, 100)
+    core = pool > 0.6
+    rim = (pool > 0.06) & (pool < 0.20)
+    away = far & (pool < 0.002) & (reflex < 0.02)
+    d_core = float(np.abs(comp_g100 - comp_g0).max(axis=2)[core].mean())
+    rim0, rim100 = tint(comp_g0, rim), tint(comp_g100, rim)
+    a0, a100 = tint(comp_g0, away), tint(comp_g100, away)
+    if d_core > 1.0:
+        bad.append(f"the pool of coloured light changed by {d_core:.1f} levels")
+    if rim100 < 0.7 * rim0:
+        bad.append(f"the fading rim of the coloured light lost its colour: {rim0:.1f} -> {rim100:.1f} levels")
+    if a100 > 0.3 * a0:
+        bad.append(f"away from the coloured light the backdrop must still go neutral: {a0:.1f} -> {a100:.1f} levels")
+    if st_g.get("neutral", {}).get("coloured", 0.0) < 0.02:
+        bad.append(f"the answer must say that the backdrop carries meant colour: {st_g.get('neutral')}")
+    notes.append(f"a gel: the pool moved {d_core:.1f} levels, its rim keeps {100 * rim100 / max(rim0, 1e-6):.0f}% of its colour, "
+                 f"the rest of the backdrop {a0:.1f} -> {a100:.1f}")
+
+    # a dark backdrop, 16 bit: a blue haze over black vinyl goes as well
+    dark, sil_d = H.make_studio_image(w, h, n_dust=10, n_hair=0, seed=92, lowkey=True)
+    dark = dark.astype(np.float32)
+    dark[..., 2] *= 1.25
+    dark16 = (np.clip(dark, 0, 255) * 128.0).astype(np.uint16)
+    eng = H.make_engine(E, sil_d)
+    o0, _ = _quiet(eng.process, dark16, 16, dict(H.STD, bgNeutral=0), None, None, None, None)
+    o1, _ = _quiet(H.make_engine(E, sil_d).process, dark16, 16, dict(H.STD, bgNeutral=100), None, None, None, None)
+
+    def comp16(o):
+        a = o[:, :, 3:4].astype(np.float32) / 32768.0
+        return (dark16.astype(np.float32) * (1 - a) + o[:, :, :3].astype(np.float32) * a) / 128.0
+
+    person_d = cv2.resize(sil_d, (w, h)) > 0.5
+    far_d = ~(cv2.dilate(person_d.astype(np.uint8), np.ones((61, 61), np.uint8)) > 0)
+    b0, b1 = tint(comp16(o0), far_d), tint(comp16(o1), far_d)
+    if not (b0 > 4.0 and b1 < 0.2 * b0):
+        bad.append(f"a blue haze on a dark backdrop (16 bit): {b0:.1f} -> {b1:.1f} levels")
+    notes.append(f"dark 16-bit backdrop {b0:.1f} -> {b1:.1f}")
+
+    report("neutral", not bad, "«Нейтральність фону»: " + "; ".join(notes) + "; the person untouched, no opposite colour beside a "
+           "red dress, 0 = nothing, only this stage is recomputed when only this slider moves"
+           if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+
+def check_guard():
+    """
+    (4.21.0) Who may talk to the server, and what it does with a request that cannot be a frame. Found by the review
+    of 2026-11-29: until 4.20.0 the server answered every web page open in a browser on the same PC.
+    """
+    import tempfile
+    import threading
+    srv = H.load_server()
+    bad = []
+    n = 0
+    try:
+        from fastapi.testclient import TestClient
+    except Exception:
+        report("guard", True, "SKIPPED - the packages fastapi / httpx are not installed")
+        return
+    img, sil = H.make_studio_image(640, 480, n_dust=12, n_hair=1, seed=5)
+    tmp = tempfile.mkdtemp(prefix="cv_guard_")
+    keep_env = os.environ.get("CLEANVINYL_BACKUP_DIR")
+    os.environ["CLEANVINYL_BACKUP_DIR"] = os.path.join(tmp, "backup")
+    keep_exit, keep_engine_cls = srv._exit_process, srv.CleanVinylEngine
+    exits = []
+    srv._exit_process = lambda code=0: exits.append(code)
+    real_out, real_err = sys.stdout, sys.stderr
+    sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+    def packet(meta, *arrays):
+        mb = json.dumps(meta).encode("utf-8")
+        return struct.pack("<I", len(mb)) + mb + b"".join(np.ascontiguousarray(a).tobytes() for a in arrays)
+
+    try:
+        srv.ENGINE, srv.ENGINE_ERROR = H.make_engine(E, sil), None
+        calls = {"n": 0}
+        real_process = srv.ENGINE.process
+
+        def counted(*a, **k):
+            calls["n"] += 1
+            return real_process(*a, **k)
+
+        srv.ENGINE.process = counted
+        presets = [{"id": "mine", "name": "Мій", "cfg": {"spots": 70}}]
+        with TestClient(srv.app, base_url=SRV_URL) as client:
+            client.post("/presets", json=presets)
+            settings_before = client.get("/presets").json()
+
+            # ---- 1. a web page is refused before anything else looks at the request
+            pages = [("a page of another site", {"Origin": "https://ads.example"}),
+                     ("a page that says so itself", {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors"}),
+                     ("a page of a neighbour port", {"Sec-Fetch-Site": "same-site", "Origin": "http://localhost:3000"}),
+                     ("a page that reached the server under a name of its own", {"Host": "rebind.example:18746"}),
+                     ("the same, writing", {"Host": "rebind.example:18746", "Origin": "http://rebind.example:18746", "Sec-Fetch-Site": "same-origin"})]
+            asks = [("GET", "/health", None), ("GET", "/presets", None), ("POST", "/presets", [{"id": "x", "cfg": {}}]),
+                    ("POST", "/settings", {"idleUnloadSec": 5}), ("POST", "/backup/save", {"presets": presets, "settings": {}}),
+                    ("POST", "/backup/open-folder", None), ("POST", "/unload", None), ("POST", "/session/close", {}),
+                    ("POST", "/shutdown", None), ("OPTIONS", "/presets", None)]
+            for who, hdrs in pages:
+                for method, path, body in asks:
+                    extra = dict(hdrs, **({"Access-Control-Request-Method": "POST"} if method == "OPTIONS" else {}))
+                    r = client.request(method, path, headers=extra, **({"json": body} if body is not None else {}))
+                    n += 1
+                    if r.status_code != 403 or "access-control-allow-origin" in {k.lower() for k in r.headers} or r.json().get("ok") is not False:
+                        bad.append(f"{who}: {method} {path} answered {r.status_code} (expected 403, no permission headers)")
+            time.sleep(0.45)
+            if exits:
+                bad.append("a web page stopped the server")
+            if client.get("/presets").json() != settings_before:
+                bad.append("a web page changed the presets")
+            if os.path.isdir(os.environ["CLEANVINYL_BACKUP_DIR"]) and os.listdir(os.environ["CLEANVINYL_BACKUP_DIR"]):
+                bad.append("a web page wrote into the backup folder")
+
+            # ---- 2. the plugin is let in whatever it is found to send: no such header, or one that no web page has
+            for who, hdrs in (("no headers of a browser", {}), ("an origin that is not a web address", {"Origin": "plugin://com.cleanvinylpro2.photoshop"}),
+                              ("the origin 'null'", {"Origin": "null"}), ("the address typed into a browser by hand", {"Sec-Fetch-Site": "none"}),
+                              ("the name localhost", {"Host": "localhost:18746"}), ("no port in Host", {"Host": "127.0.0.1"})):
+                r = client.get("/health", headers=hdrs)
+                r2 = client.post("/session/close", headers=hdrs, json={})
+                n += 2
+                if r.status_code != 200 or r2.status_code != 200:
+                    bad.append(f"the plugin must be let in ({who}): {r.status_code} / {r2.status_code}")
+            r = client.get("/health", headers={"Origin": "plugin://x", "User-Agent": "UXP/8.1 test"})
+            seen = r.json().get("client") or {}
+            n += 1
+            if seen.get("origin") != "plugin://x" or seen.get("agent") != "UXP/8.1 test" or seen.get("fetch_site") is not None:
+                bad.append(f"/health must show the headers the request came with: {seen}")
+            if client.get("/docs").status_code != 404 or client.get("/openapi.json").status_code != 404:
+                bad.append("the server must have no pages of its own")
+
+            # ---- 3. a request that cannot be a frame is answered 400, and nothing is computed
+            meta = {"width": 640, "height": 480, "channels": img.shape[2], "bitDepth": 8, "params": dict(H.STD)}
+            wrong = [("a selection that did not arrive", dict(meta, hasSelection=True), img, "виділення"),
+                     ("a negative width", dict(meta, width=-1), img, "розмір"),
+                     ("no width", {k: v for k, v in meta.items() if k != "width"}, img, "розмірів"),
+                     ("one channel", dict(meta, channels=1), img, "каналів"),
+                     ("12 bit", dict(meta, bitDepth=12), img, "біт"),
+                     ("a strip 4 px wide", dict(meta, width=4), img, "вузька"),
+                     ("an absurd size", dict(meta, width=70000), img, "розмір")]
+            for path in ("/process", "/session/start"):
+                for what, m, pixels, word in wrong:
+                    r = client.post(path, content=packet(m, pixels))
+                    n += 1
+                    if r.status_code != 400 or word not in str(r.json().get("error", "")):
+                        bad.append(f"{path}, {what}: {r.status_code} {r.text[:90]}")
+                r = client.post(path, content=struct.pack("<I", 10 ** 6) + b"{}")
+                n += 1
+                if r.status_code != 400:
+                    bad.append(f"{path}: a header longer than the data must be answered 400, got {r.status_code}")
+            for path in ("/preview-mask", "/extend-canvas"):
+                r = client.post(path, content=packet(dict(meta, width=-1), img))
+                n += 1
+                if r.status_code != 400:
+                    bad.append(f"{path}: a negative width must be answered 400, got {r.status_code}")
+            if calls["n"] or srv.ENGINE._active_session is not None:
+                bad.append("a request that was refused reached the engine")
+            thin = np.full((8, 300, 3), 180, np.uint8)
+            r = client.post("/process", content=packet(dict(meta, width=300, height=8), thin))
+            n += 1
+            if r.status_code != 200:
+                bad.append(f"a strip 8 px high is still a frame: {r.status_code} {r.text[:90]}")
+
+            # ---- 4. the backup folder takes no more files than its limit; Explorer is opened once per press
+            keep_max = srv.BACKUP_FILES_MAX
+            srv.BACKUP_FILES_MAX = 3
+            try:
+                codes = [client.post("/backup/save", json={"presets": presets, "settings": {}}).status_code for _ in range(5)]
+            finally:
+                srv.BACKUP_FILES_MAX = keep_max
+            n += 5
+            if codes != [200, 200, 200, 507, 507] or len(os.listdir(os.environ["CLEANVINYL_BACKUP_DIR"])) != 3:
+                bad.append(f"the backup folder must stop at its limit and say so: {codes}")
+
+            # ---- 5. «Зупинити сервер»: the answer first, the end a moment later
+            r = client.post("/shutdown")
+            n += 1
+            if r.status_code != 200 or r.json().get("stopping") is not True or exits:
+                bad.append(f"/shutdown must answer before the server ends: {r.status_code} {r.text[:60]}, ended {exits}")
+            time.sleep(0.6)
+            if exits != [0]:
+                bad.append(f"/shutdown must end the server once, with code 0: {exits}")
+
+        # ---- 6. a failed start of the engine is tried again later, not on every request
+        made = {"n": 0, "fail": True}
+
+        class FakeEngine:
+            def __init__(self, *a, **k):
+                made["n"] += 1
+                if made["fail"]:
+                    raise FileNotFoundError("диск із моделями ще не підключено")
+                self.idle_unload_sec = 0.0
+
+        srv.CleanVinylEngine = FakeEngine
+        srv.ENGINE, srv.ENGINE_ERROR, srv.ENGINE_ERROR_AT = None, None, 0.0
+        first = srv.get_engine()
+        again = [srv.get_engine() for _ in range(3)]
+        n += 1
+        if first is not None or any(x is not None for x in again) or made["n"] != 1 or "ще не підключено" not in str(srv.ENGINE_ERROR):
+            bad.append(f"a failed engine: asked {made['n']} times within the waiting time (expected once), error {srv.ENGINE_ERROR!r}")
+        made["fail"] = False
+        srv.ENGINE_ERROR_AT = time.monotonic() - srv.ENGINE_RETRY_SEC - 1.0
+        eng = srv.get_engine()
+        if eng is None or made["n"] != 2 or srv.ENGINE_ERROR is not None:
+            bad.append(f"after the waiting time the engine must be asked for again and the error forgotten: {made['n']}, {srv.ENGINE_ERROR!r}")
+
+        # ---- 7. two writers of one settings file at the same moment; a file Windows holds for an instant
+        target = os.path.join(tmp, "data", "user_settings.json")
+        errors = []
+
+        def writer(i):
+            try:
+                for j in range(25):
+                    srv._atomic_write_json(target, {"writer": i, "n": j, "pad": "x" * 2000})
+            except Exception as exc:
+                errors.append(repr(exc))
+
+        threads = [threading.Thread(target=writer, args=(i,)) for i in range(6)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        with open(target, encoding="utf-8") as fh:
+            whole = json.load(fh)
+        left = [f for f in os.listdir(os.path.dirname(target)) if f != "user_settings.json"]
+        n += 1
+        if errors or left or whole.get("n") != 24:
+            bad.append(f"six writers at once: errors {errors[:2]}, files left {left}, the file holds {str(whole)[:40]}")
+        real_replace, fails = os.replace, {"n": 2}
+
+        def busy_replace(src, dst):
+            if fails["n"] > 0:
+                fails["n"] -= 1
+                raise PermissionError("the file is in use")
+            return real_replace(src, dst)
+
+        os.replace = busy_replace
+        try:
+            srv._atomic_write_json(target, {"after": "busy"})
+        except Exception as exc:
+            bad.append(f"a file held for an instant must be tried again: {exc!r}")
+        finally:
+            os.replace = real_replace
+        with open(target, encoding="utf-8") as fh:
+            if json.load(fh) != {"after": "busy"}:
+                bad.append("the file was not written after the short hold")
+    finally:
+        sys.stdout.close()
+        sys.stdout, sys.stderr = real_out, real_err
+        srv._exit_process, srv.CleanVinylEngine = keep_exit, keep_engine_cls
+        srv.ENGINE, srv.ENGINE_ERROR = None, None
+        if keep_env is None:
+            os.environ.pop("CLEANVINYL_BACKUP_DIR", None)
+        else:
+            os.environ["CLEANVINYL_BACKUP_DIR"] = keep_env
+        shutil.rmtree(tmp, ignore_errors=True)
+    report("guard", not bad, f"the server answers the plugin only: {n} requests - five kinds of web page refused on ten addresses "
+                             "(403, nothing read, nothing changed, the server not stopped), the plugin let in whatever it sends; a "
+                             "request that cannot be a frame answered 400 before the engine; the backup folder has a limit; "
+                             "«Зупинити сервер» answers and ends; a failed engine is tried again later; six writers of one settings file"
+           if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+
+def check_download():
+    """
+    (4.21.0) A model that comes from the internet is taken only when it is whole and is the model: the size the
+    server promised, the size and the SHA-256 its publisher lists. And a file with the right name that is not a
+    whole model is never handed to ONNX Runtime.
+    """
+    import hashlib
+    import http.server
+    import tempfile
+    import threading
+    import download_models
+    import cvpaths
+    bad = []
+    tmp = tempfile.mkdtemp(prefix="cv_dl_")
+    name = "lama_fp32.onnx"
+    good = bytes([8, 7]) + os.urandom(300000)          # (a model is binary from its first bytes)
+    keep_known, keep_min = dict(download_models.KNOWN_FILES), dict(cvpaths.MODEL_MIN_MB)
+    served = {"/whole": (good, None), "/cut": (good[:1500], len(good)), "/short": (good[:200000], None),
+              "/page": (b"<html><body>Sign in to the Wi-Fi</body></html>" * 9000, None),
+              "/other": (bytes([8, 7]) + os.urandom(300000), None)}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body, promised = served.get(self.path, (b"", None))
+            self.send_response(200 if self.path in served else 404)
+            self.send_header("Content-Length", str(promised if promised is not None else len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except Exception:
+                pass
+
+        def log_message(self, *a):
+            pass
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        cvpaths.MODEL_MIN_MB[name] = 0.25
+        download_models.KNOWN_FILES[name] = {"size": len(good), "sha256": hashlib.sha256(good).hexdigest()}
+        dest = os.path.join(tmp, name)
+        why = {"/cut": "a download that was cut off", "/short": "a file of the wrong size", "/page": "a text page instead of the model",
+               "/other": "a file with another checksum", "/gone": "an address that answers 404"}
+        for path, what in why.items():
+            ok = _quiet(download_models.download_file, base + path, dest)
+            if ok or os.listdir(tmp):
+                bad.append(f"{what} was taken for the model (files left: {os.listdir(tmp)})")
+        if not _quiet(download_models.download_file, base + "/whole", dest) or open(dest, "rb").read() != good or os.listdir(tmp) != [name]:
+            bad.append("the whole, unaltered file was not taken")
+        # the table is about downloads: the addresses name one state of a repository, the files have their checksums
+        for m in download_models.MODELS:
+            for url in m["urls"] + m["fallback_urls"]:
+                if "huggingface.co" in url and not re.search(r"/resolve/[0-9a-f]{40}/", url):
+                    bad.append(f"an address that can change under the program: {url}")
+        listed = {m["filename"] for m in download_models.MODELS} | {m["fallback_filename"] for m in download_models.MODELS}
+        if listed != set(keep_known) or any(not v.get("size") for v in keep_known.values()) \
+                or sum(1 for v in keep_known.values() if re.fullmatch(r"[0-9a-f]{64}", v.get("sha256") or "")) < 3:
+            bad.append(f"every model needs its size, and its checksum where the publisher lists one: {keep_known}")
+
+        # the engine: a file that is not a whole model is not a model
+        cvpaths.MODEL_MIN_MB.update(keep_min)
+        models = os.path.join(tmp, "models")
+        os.makedirs(models)
+        for fname, size in (("bria-rmbg-2.0.onnx", 56), ("lama_fp32.onnx", 11), ("lama.onnx", 11)):
+            with open(os.path.join(models, fname), "wb") as fh:
+                fh.write(b"x" * size)
+        tried = []
+        keep_dl, keep_flag = download_models.download_model, ENG._fp32_download_tried
+        download_models.download_model = lambda n_, d_: tried.append(n_) or False
+        ENG._fp32_download_tried = False
+        try:
+            eng = ENG.__new__(ENG)
+            eng.models_dir = models
+            for attempt in range(2):
+                try:
+                    _quiet(eng._resolve_model_paths)
+                    bad.append("a 56-byte file was taken for the matting model")
+                except FileNotFoundError as exc:
+                    if "обірваний" not in str(exc) or "install_windows.bat" not in str(exc):
+                        bad.append(f"the error must say that the file is cut off and what to do: {exc}")
+            IC.sparse(os.path.join(models, "bria-rmbg-2.0.onnx"), keep_min["bria-rmbg-2.0.onnx"] + 1)
+            for attempt in range(2):
+                try:
+                    _quiet(eng._resolve_model_paths)
+                    bad.append("11-byte files were taken for the fill model")
+                except FileNotFoundError as exc:
+                    if "lama_fp32.onnx" not in str(exc) or "обірваний" not in str(exc):
+                        bad.append(f"the error must name the cut-off fill model: {exc}")
+            if tried != ["lama_fp32.onnx"]:
+                bad.append(f"the download of the fill model is tried once in the life of the server, not at every attempt: {tried}")
+            IC.sparse(os.path.join(models, "lama_fp32.onnx"), keep_min["lama_fp32.onnx"] + 1)
+            _quiet(eng._resolve_model_paths)
+            if eng.matting_kind != "rmbg2" or not eng.lama_path.endswith("lama_fp32.onnx") or eng._is_quant_lama:
+                bad.append("two whole models must be taken as they are")
+        finally:
+            download_models.download_model, ENG._fp32_download_tried = keep_dl, keep_flag
+    finally:
+        httpd.shutdown()
+        download_models.KNOWN_FILES.clear()
+        download_models.KNOWN_FILES.update(keep_known)
+        cvpaths.MODEL_MIN_MB.clear()
+        cvpaths.MODEL_MIN_MB.update(keep_min)
+        shutil.rmtree(tmp, ignore_errors=True)
+    report("download", not bad, "a model from the internet is taken only whole and unaltered: a cut-off download, a wrong size, a text "
+                                "page, another checksum and a missing address are refused and leave no file; the addresses name one "
+                                "state of each repository; the engine takes no cut-off file for a model and tries its own download once"
+           if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+
 def check_plugin():
     root = H.REPO_ROOT
     r = subprocess.run([sys.executable, os.path.join(root, "tools", "build_ccx.py"), "--check"], capture_output=True, text=True)
@@ -7740,7 +8259,8 @@ GROUPS = [("convert", check_convert), ("process", check_process), ("stage", chec
           ("shadow", check_shadow), ("undo", check_undo),
           ("exact", check_exact), ("restart", check_restart), ("mix", check_mix), ("sharp", check_sharp),
           ("edge", check_edge), ("line", check_line), ("hair", check_hair),
-          ("server", check_server), ("http", check_http),
+          ("neutral", check_neutral),
+          ("server", check_server), ("http", check_http), ("guard", check_guard), ("download", check_download),
           ("folders", lambda: IC.check_folders(report)), ("install", lambda: IC.check_install(report)),
           ("bat", lambda: IC.check_bat(report)), ("plugin", check_plugin)]
 
