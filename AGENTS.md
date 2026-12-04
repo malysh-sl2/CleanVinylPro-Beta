@@ -547,6 +547,24 @@ written here and in the repository.
   Read from this, not said by him: five days without an answer and no complaint - he sends the
   same words again and adds what came to his mind meanwhile.
 
+- **2026-12-04, after reply #34** (about 08:00 UTC, two hours later; no files, no frame). Three
+  things in one message. «помогло плагін запускається дякую за пораду» - his OTHER plugin (Retouch
+  Studio) now starts its server from Photoshop, by the text reply #34 gave him for that chat
+  (`docs/LAUNCH_SERVER_FROM_PHOTOSHOP.md`). Then a fault of ours: «якщо є стойки і людина і торт на
+  зимлі приберає і стойки і торт» - with «Стійки» ticked, a cake that stands on the floor goes
+  together with the stands. And the wish: «щоб торт чи якись інший обєкт можна вернути однією
+  кнопкою без пензля» - the cake "or any other object" back with ONE button, without the brush. How,
+  he left to the agent («щоб ми придумали», as that turn recorded his words).
+  He said nothing about 4.21.0: whether it is installed, whether its server starts without a window.
+  4.22.0 answers the wish (reply #35): the tick «Предмети» next to «Стійки», and the tool «Предмет»
+  of the left bar - one click on the thing (section 2, «4.22.0»). No option card was shown: the
+  wish was plain, and both ways were built because each fails where the other works.
+  Read from this, not said by him: he shoots people with a cake on the floor and his stands in the
+  frame, and «Стійки» is ticked for all of it (section 3 knew that); bringing a thing back with the
+  eraser of the window is what he does NOT want - slow, and never exact at the outline. A second
+  chat can be helped from here by a text for him to paste: it worked.
+  No frame with a cake came; reply #35 asks for one in case neither way keeps it.
+
 ## 2. What is in the repository
 
 | Path | What it is | Rule |
@@ -2067,22 +2085,147 @@ second plugin next to the installed one and lose his presets.
     note in the window that the frame carries meant colour; a way to stop a server that hangs;
     `folders.ini` without his folders; the previews with a colour profile; a limit by memory.
 
+- **4.22.0** — the things of the scene stay when the stands go: a tick and a tool of one click;
+  after his message of 2026-12-04 (section 1). The engine, the server, the big window.
+  - **Why «Стійки» took his cake.** `_clean_fg_mask` keeps every blob of the matte from 0.2 % of
+    the frame up; the largest is the main figure (`core`), and with the tick only the core is
+    protected. Whatever else the matting network draws apart (`separate_fg`: matte over 0.45,
+    outside the core) goes into the removal map, beside what the gear rules mark - on purpose
+    since the tick exists: a lamp or a stand the network draws must go. It draws a cake, a toy, a
+    chair, a second person standing apart just the same. A cake it does NOT draw is not touched by
+    the tick at all (checked), and one that touches the person in the picture belongs to the core.
+    Nothing in a frame says which drawn thing is meant to be in the picture.
+  - **Two ways to say it, neither a brush** (he asked for «однією кнопкою без пензля»):
+    `keepThings` (bool) and `thingFlips` ([[x, y], ...] in shares of the frame, at most
+    `THINGS_FLIPS_MAX` 64) - both read only with `removeStands`. Without both, every stage key and
+    every pixel is that of 4.21.0 (run beside the engine of the tag: equal to the last bit, with
+    the tick and without).
+    *A piece* is a connected part of the removal map of the 1024 copy. `_taken_things` labels it:
+    `THING_DRAWN` - what the network drew, with the rim of 5 px it is taken with; `THING_GEAR` -
+    the rest; `THING_FREE` - a flag, below. `_thing_pieces` numbers the drawn parts first, then
+    the gear that hangs together: a cake that stands against a stand is a piece of its own.
+    *The tick* keeps a "thing of the scene" - a connected lump of the removal map that, all three:
+    touches no border of the frame (studio gear comes in over a border as a rule); has at most
+    `THINGS_GEAR_MAX` 3 % of itself beyond the rim of what the network drew (a softbox whose pole
+    the gear rules found goes whole; so does a cake that leans on a stand - the stand would stay
+    with it); and has no thin dark part (thinner than `THINGS_POLE_K` 17 px, `GEAR_TAKE_DEPTH` of
+    the light missing, inside what the network drew) longer than `THINGS_POLE_LEN` 8 % of the
+    long side - a lamp on a stand that the network drew whole is gear.
+    *A point* changes the side of the piece under it (`_thing_at`): the piece itself; else the
+    nearest within `THINGS_REACH` 1.2 % of the long side; else the smallest convex outline that
+    holds the point, among outlines of at most `THINGS_HULL_MAX` 6 % of the frame (a click between
+    the legs of a stool counts; the empty wall inside the angle of a boom stand, a curtain, the
+    parquet do not). A point that hits nothing changes nothing and is told (`missed`). A piece the
+    tick keeps is taken away by a point, a piece that goes is kept by one - gear too, so the same
+    click keeps a stand he wants in the picture.
+    *A thing that stays* is treated as with the tick off (`_things_kept`, `_stands_with_things`):
+    what the network drew of it is a figure again for every later stage (within `THINGS_BAND` 12
+    px around the piece, never inside a piece that goes), gear is protected like gear, the tight
+    matte and the tone gate hold it (`_tight_person_1024(..., also=)`), the green mask of the
+    panel does not show it. `stats["things"]`, and `"things"` in the answers of the session:
+    `{found, free, kept, missed, keep, flips}`.
+    In `process`: `things_on` (the tick with a point or with `keepThings`), `stands_key` (what the
+    stages see instead of the bare tick), `stand_take_s`, `things_near_s`; the cache record of the
+    maps has an eighth item, the label map. A clicked thing costs the search again, not the matte
+    and not the maps (`reused_stages` holds "fg" and "maps" and not "detect": checked).
+  - **The rim between a thing and gear** (the last change of the engine, made after the checks
+    of the first design had passed). The rim a drawn thing is taken with reached over a pole the
+    thing leans on: kept by a click, the cake kept a bit of black pole beside its plate, and a
+    thin pole was cut in two pieces there. Now `_taken_things` is told what the gear rules marked
+    (`gear_marks`, and whatever the rules for whole things add after the rim), and of the rim
+    between the two a pixel belongs to the nearer one (two distance transforms). Only gear "in its
+    own right" counts: a connected part of the marks of which more than half lies beyond the rim
+    of the thing. Without that test the dark outline of a drawn stool, or a dark line right under
+    a cake, was torn off the thing - a mark of the gear rules that hugs a drawn thing is the thing's.
+    The tick judges by the whole rim, as before: this changes how a lump is cut into pieces, not
+    which lumps are free. (The first cure - "the rim is the gear's wherever a mark is near" - was
+    replaced the same hour for that reason.) On the drawn frame a click on the leaning cake leaves
+    0 px of the bare pole with it (73 before; of 4,009), and the pole stays one piece.
+  - **The server:** `POST /session/thing` `{session_id, x, y, params}` -> `engine.thing_click`:
+    `{ok, hit, reason: "" | "none" | "stands_off" | "unknown" | "full", kept, kind: "drawn" |
+    "gear", flips}`. It computes nothing: it reads the label map of the last scan and says what
+    lies under the point and which points the window has to send from now on (a click on a piece
+    that was clicked before takes those points out again). It judges by the values the window
+    sends with the click, not by those of the last recompute: a tick put a moment ago counts.
+  - **The window.** The pill «Предмети» right of «Стійки» (`dlgWrapThings` / `dlgChkThings`,
+    `thingsEnabled`): the user's own switch like «Стійки» - saved as `thingsOn`, in no preset
+    (`normalizedPresetConfig` gives the switch, `presetConfigToSave` drops `keepThings`), carried
+    by every set of the automatic preset; pale without «Стійки», where it computes nothing and is
+    still remembered. A tick recomputes the exact frame at once and says how many things stay.
+    The tool «Предмет» (`dlgToolThing`, between the eraser and the inversion; key T, «е» on the
+    Ukrainian layout; `pickThingTool`, `clickThing`): taking it shows the original - a thing that
+    was removed cannot be seen on the cleaned photo; a click asks `/session/thing`, a hit starts
+    one exact recompute (`recomputeExactNow`) and the new picture takes the original away, as
+    every new result does since 4.16.0; T shows the original again for the next thing. The point
+    comes from `getNormalizedStagePoint`, the function of a brush point. The points live in
+    `sessState.thingFlips`, belong to the photo and are never saved; `sessionParams()` puts them
+    into every request (the recompute, the background recompute, Apply). A point that a recompute
+    reports as `missed` (the maps changed under it) is dropped, and the window says so
+    (`dropMissedThings`). The opening note says that a free-standing thing went with the stands
+    (`thingsOffHintText`), or how many stay. A server of 4.21.0 answers 404: named in words.
+    Both help texts (the panel's and the window's) got a sentence.
+  - **The answer of `shell.openExternal`** (found while writing the description for his other
+    plugin, 4.21.0): `launchServerViaProtocol` keeps what Photoshop answered or threw
+    (`launchSaid`), and the error card of a server that never started repeats it - escaped, at
+    most 300 characters. Nothing acts on it: an answer with words is NOT taken for a refusal (what
+    a successful call returns is "" by the documentation, and nobody has seen what his Photoshop
+    returns; a wrong guess would stop the panel waiting for a server that is starting).
+  - **Thrown away on the way.** "Keep what does not reach the border" as the only rule: the stand
+    that stands free in the frame would stay - being free is one of three conditions. A rule on
+    the SHARE of thin dark parts (`THINGS_POLE_SHARE`): a small drawn tripod is not kept anyway,
+    and no frame could show the rule to be needed; do not add it back without one. A click that
+    only keeps: the tick's other mistake (a lamp without a visible pole, a second person) would
+    have needed the brush. Without the outline rule a click between the legs of the stool hit
+    nothing; without its limit a click on the wall inside the angle of a boom stand kept the stand.
+  - **Seen** (stand-in networks). The drawn frame 1500 x 2000 - a person, a stand that stands
+    free, a black curtain at the border, a dark stool, a cake in the matte: the tick alone moves
+    the cake by 24.9 levels, the stand 71.1, the stool 80.4, the person 0.0; with `keepThings` the
+    cake 0.00 and the gear as before; a click on the cake gives the very frame of `keepThings`;
+    `keepThings` and that click give the frame of the plain tick; a click on the stool, the stand
+    or the curtain keeps that piece alone; the wall and the person hit nothing. A cake cut by the
+    lower border, or touching the curtain or the stand: not kept by the tick, kept by a click,
+    and the gear beside it still goes. A second figure standing apart: kept by the tick. A session
+    of 1800 x 2600: the light preview differs from the exact frame by 0.21-0.23 levels in the
+    mean; Apply gives the layer of a full recompute; a recompute after a click takes about 4 s.
+    His `0Q5A3534` with the stand-in silhouette and «Темний дальній план»: 13 pieces, 2 of them
+    free; with `keepThings` 12 tiles of fill instead of 19 - WHICH two pieces was not looked at
+    (the large "drawn" one at the top right is an artefact of that silhouette, not a thing).
+  - LIMITS, all told to him (manual; the main ones in reply #35): the tick also keeps a second
+    person who stands apart, or a lamp of which no dark pole shows - one click takes it away; it
+    does not keep a thing cut by the border, one that touches gear, or a black chair on long thin
+    legs - one click keeps it; a thing of two parts the network draws apart is two clicks; where
+    a kept thing touches a stand, a dark bit of the stand can stay at the contact (what the
+    network's matte holds of the pole) - one stroke of the brush; a thing the network does not
+    draw is not removed by the tick and cannot be clicked. NOT seen: the real network on a frame
+    with a cake - none is here. If on his frame the cake goes by the GEAR rules (dark and thin, or
+    at a border), the tick will not keep it and the click will; if the network draws the cake
+    joined to the child, nothing was ever removed.
+  - **Checks.** New groups: `things` (the label map, the three conditions of the tick, the click
+    with its three ways to find a piece, the leaning cake, the boom stand, the rule of the rim on
+    bare maps, the points as they are read, the tone stages, the mask of the panel) and `click`
+    (what the window is told, `thing_click` and `/session/thing`, the light preview, Apply, the
+    cost of a click) - 59 results in all. The settings test: 134 cases (24 new). The window test:
+    169 scenarios (11 new: nine named «Предмет…», two about the answer to the launch request; the
+    scripted server knows `things`, `thingAware`, `thingDelay`, `launchAnswer`, `launchThrows`
+    and `/session/thing`). `tests/try_defects.py`: the defects of 4.22.0.
+    PROVISIONAL while the note at the top of section 3 stands: the release run of the final tree is not
+    made yet, and the numbers above are what it is expected to give.
+  - NOT built: a way to mark a thing BEFORE the window opens; remembering the kept things for the
+    next photo of a series (a point is a place in one frame); a list of the pieces to pick from;
+    keeping a thing the network did not draw from the ordinary cleaning (that is the eraser).
+
 ## 3. Current state — update this at the end of every session
 
 > **IN PROGRESS, 2026-12-04 - read this first if the release `cvp2-v4.22.0` does not exist.**
-> The owner wrote that «Стійки» removes a cake that stands on the floor with the stands, and asked for
-> a way to get «торт чи якись інший обєкт» back «однією кнопкою без пензля» (no frame was sent).
-> 4.22.0 is being built for that and is pushed as it grows: the engine (`THINGS_*`, `_taken_things`,
-> `_things_kept`, `thing_click`; parameters `keepThings`, `thingFlips`), the server (`POST
-> /session/thing`), the window (the tick «Предмети» next to «Стійки», the tool «Предмет» of the left
-> bar, key T), the check group `things`, the window scenarios and settings cases named «Предмет…».
-> The version number is 4.22.0 in the program files already. NOT done while this note stands: some or
-> all of - the list of deliberate defects (`tests/try_defects.py` still holds the list of 4.21.0 and
-> will say "out of date"), the manual, `README.md`, `tests/README.md`, the rest of this file, the
-> `.ccx` and the ZIP (rebuild both: `tools/build_ccx.py`, `tools/build_zip.py`), the full run of the
-> checks, the release, the reply to the owner (#35). Finish in that order; look at `git log` and at
-> the files to see how far it got. Nothing of 4.22.0 has been told to the owner yet. This note is
-> removed by the commit that finishes the version.
+> 4.22.0 (the tick «Предмети», the tool «Предмет»: section 2) is BUILT and pushed - the program, the
+> checks, the list of deliberate defects, the manual, both README files, the `.ccx` and the ZIP,
+> this file but for the numbers of the release run. What may be missing while this note stands: the
+> full run of the checks on the final tree (`python tests/run_checks.py`, about 45 minutes; expect
+> 59 results, 169 scenarios, 134 cases), the release (`gh release create cvp2-v4.22.0
+> --prerelease`, Ukrainian notes, the ZIP link at the tag; then prove the ZIP through the API and
+> PATCH pull request #1), and reply #35 to the owner. Look at `gh release list` first: if the
+> release exists, only the reply and this note are left. Nothing of 4.22.0 has been told to the
+> owner while this note stands. It is removed by the commit that follows the release.
 
 _Last updated: by the agent of the first session, after reply #34 (2026-12-04). The last release is 4.21.0:
 the neutral backdrop, the server without a window, and the findings of the first review mended._
@@ -2162,6 +2305,9 @@ the neutral backdrop, the server without a window, and the findings of the first
   and reply #34 answer them. **Nothing of 4.21.0 has run on his PC yet**, and its launcher (no
   window, no scheduled task, no Administrator rights) is the first change of the start of the
   server since 4.2.0 that nobody has seen work.
+  On 2026-12-04, after reply #34 (section 1): the cake that goes with the stands - 4.22.0 answers
+  it (reply #35). The advice for his other plugin worked. NOT A WORD about 4.21.0: which version he
+  has installed is not known (4.20.0 is the last one seen on his PC).
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -2276,12 +2422,47 @@ the neutral backdrop, the server without a window, and the findings of the first
   From 4.20.0: when a version takes a behaviour away, look for what leaned on it - the start of the
   server inside `ensureServerForAction` had been covered by the start at the load of the panel, and
   no scenario failed without it.
-  The runners of earlier versions are gone or replaced (4.19.0: 15 defects, in the history at `384fee5`;
+  From 4.22.0: a rule proved on bare maps still needs its CALL proved - "the search for the pieces
+  is not told what the gear rules marked" passed every check, because the drawn frame allowed 5 %
+  of the stand to stay with the cake and the fault left 2.9 %. Measure what the fault leaves (the
+  bare pole kept beside the cake: 0 px against 73), not a share of the whole part.
+  The runners of earlier versions are gone or replaced (4.21.0: 66 defects, in the history at `3d96e2e`;
+  4.20.0: 12, at `cc117e2`; 4.19.0: 15, at `384fee5`;
   4.18.0: 34, at `0edc70e`; 4.17.0: 18, at `ab97249`;
   4.16.0: 26, at `b27ccd3`; 4.15.0: 63, at `f60cf37`; 4.14.0: 42, at `2fd2d21`; 4.13.0: 43, at `155e1ce`;
   4.12.0: 45, at `8b620e2`; 4.11.0: 30, at `07e8995`; 4.10.0: 54, at `64700aa`; 4.9.0: 35, at `78a08b8`;
   4.8.0: 71, at `0f4cb46`; 4.7.0: 29, at `c3be3ed`; 4.6.0: 34, at `50bae15`; 4.5.0: 71 and 4.4.0: 41, never
   committed); their checks are still in `tests/run_checks.py`.
+- **Decided by the agent alone for 4.22.0** (no option card: he asked for one button and no brush,
+  and left the way to the agent; change any of it if he says otherwise):
+  - two controls, not one. The tick is for the usual case (a cake that stands free); the click is
+    for what the tick gets wrong, either way. A tick alone leaves him with the brush whenever the
+    cake is cut by the border or touches gear; a click alone is one click on every photo of a series;
+  - the tick is OFF after the update. «Стійки» alone does what it did, and the window says so when
+    a free-standing thing went with the stands. On by default, it would change, unasked, every
+    result with a second person or a lamp without a pole. It is his own switch like «Стійки»: kept
+    across photos, presets and restarts, in no preset. If he says the cake should simply stay,
+    the default is one line (`thingsEnabled`) - and then the opening note must speak of the other
+    mistake;
+  - the click changes sides (it keeps what goes and takes what stays) instead of only keeping: one
+    tool for both mistakes of the tick, and it can keep a stand he wants in the picture;
+  - the clicks belong to one photo and are never saved: a point is a place in THAT frame;
+  - the tool shows the original when it is taken, and the new result takes the original away again
+    (his wish of 4.16.0 for every new result); the note after a click says that T shows it again;
+  - a click asks the server first (`/session/thing`: no computing) and only a hit starts the exact
+    recompute: a click on the wall costs nothing and is answered in words;
+  - the key is T («е» on the Ukrainian layout): B, E, H, the brackets and the space were taken;
+  - the icon is a small amber cake - his own word for the thing; the pointer is a hand;
+  - what Photoshop answers to the launch request is shown, never acted on (section 2).
+- **Not run in Photoshop yet (4.22.0):** all of it. In particular:
+  - the real matting network on a frame with a cake - no such frame is here, and what the network
+    draws of a cake on the floor decides everything (section 2, the limits);
+  - the top bar with a fifth pill: there is room on his screenshots of 2026-11-24/25 (his window is
+    wider than the default 1020 px); at the default size it was not measured;
+  - the pointer of the tool, its lit button, the key T reaching the window (B, E and the brackets
+    do), a click on a zoomed photo (the point comes from the function of the brush, which works);
+  - how long the recompute after a click takes on his PC: one exact frame - 10 to 30 s by his
+    earlier reports.
 - **Decided by the agent alone for 4.20.0** (no option card: his wish was plain; change it if he says
   otherwise):
   - nothing is started when the panel loads; the server starts with ▶ and with the buttons that
@@ -2802,8 +2983,19 @@ the neutral backdrop, the server without a window, and the findings of the first
   - the installer runs raised, and under another Administrator account it registers the launch
     for that account.
 
-### Open questions (ask when he reports on 4.21.0)
+### Open questions (ask when he reports on 4.22.0)
 
+- **New with 4.22.0.** Reply #35 asked for one thing - the frame with the cake, if neither the
+  tick nor the click keeps it (or keeps it badly) - and repeated the two requests of reply #34
+  (below). To be read from his next message, not asked:
+  - does the tick alone keep his cake? If not: is the cake cut by the border, does it touch a
+    stand - or does the network not draw it as a thing of its own (then the frame is needed);
+  - does the tick keep something he wants gone (a lamp, a person in the background)? Then the
+    conditions of the tick are too loose for his studio: read his frame before changing them;
+  - should the tick be on from the start (section 3, «Decided by the agent alone for 4.22.0»)?
+  - is one exact recompute per click bearable - or does he click several things in a row and
+    wait each time? (The clicks could be gathered: the tool would mark, and one button compute.)
+  - does the fifth pill fit his top bar?
 - **New with 4.21.0.** Reply #34 asked for two things only - the screenshot of the help box, and,
   if the server does not start from the panel, a screenshot of the window of `start_gpu_server.bat`
   started by a double click. The rest stands in the release notes and in the manual; he will say
@@ -2969,6 +3161,21 @@ the neutral backdrop, the server without a window, and the findings of the first
 
 ### Known limits of the image processing
 
+- The things of the scene (4.22.0, only with «Прибирати стійки»). What may stay is decided on the
+  label map of the 1024 copy, by what the matting network drew. The tick «Предмети» keeps a lump
+  that touches no border, is drawn by the network but for 3 %, and has no long thin dark part: so
+  it also keeps a second person who stands apart and a lamp whose pole does not show as thin and
+  dark, and it does NOT keep a thing cut by the border, a thing that touches gear (the lump is
+  then mostly gear), or a black chair on long thin legs. A click keeps or takes exactly one piece:
+  a thing of two parts drawn apart is two pieces; the legs of a chair the network did not draw are
+  gear pieces of their own. Where a kept thing touches a stand, what the matte holds of the pole
+  stays with the thing (a dark bit at the contact; on the drawn frame 19 px of the 1024 copy), and
+  the outline of the thing towards the stand is repainted up to the matte. A point is a place in
+  the frame: when a slider changes the maps so that no piece lies there any more, the point is
+  dropped and the thing goes again - the window says so. A thing the network does not draw is not
+  taken by the tick and cannot be clicked; the ordinary cleaning can still touch it (the eraser).
+  Outlines larger than 6 % of the frame (a curtain, the parquet, a boom stand) must be clicked on
+  the thing itself, not inside its outline.
 - Beside the person (4.16.0): what the fill is shown in place of the person is the backdrop right
   beside the protected band. Beside a marked thing taller than about 150 px of his frame that touches
   the band (a stand, a softbox) it is still the wide average of 4.15.0 - a repair that ends at the

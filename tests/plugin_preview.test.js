@@ -4680,7 +4680,8 @@ async function main() {
       expect(env.el("dlgBrushCursor").style.display === "none", "no ring of the brush with this tool");
       clickPhoto(env, 108, 498);                               // the cake
       await env.waitFor(() => thingAsks(env).length === 1 && thingAsks(env)[0].done, 2000);
-      const ask = thingAsks(env)[0].body;
+      expect(thingAsks(env).length === 1, "one click on the photo asks the server, once, what lies there: asked " + thingAsks(env).length + " times");
+      const ask = (thingAsks(env)[0] || { body: { params: {} } }).body;
       expect(Math.abs(ask.x - 0.27) < 1e-9 && Math.abs(ask.y - 0.83) < 1e-9 && ask.session_id === "sess-1", "the server is asked what lies under the click: " + JSON.stringify([ask.x, ask.y]));
       expect(ask.params.removeStands === true && ask.params.keepThings === false && !("thingFlips" in ask.params) && typeof ask.params.spots === "number", "...with the values of the window");
       await sleep(60);
