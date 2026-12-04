@@ -34,11 +34,14 @@ after the sandbox was replaced:
         used can be found by trying (0Q5A3522: his result and the one made here differ by more than 2 levels
         on 1.2% of the frame).
 
-    python tools/owner_frames.py run FRAME SILHOUETTE.npy "PRESET NAME" OUT.jpg [key=value ...] [RESULT]
+    python tools/owner_frames.py run FRAME SILHOUETTE.npy|auto "PRESET NAME" OUT.jpg [key=value ...] [RESULT]
         The engine of this checkout on the frame, with what the panel sends for that built-in preset and the
         given changes (for example smokeOn=True removeStands=True mixOn=True mix=50), with the stand-in
         networks of the checks. Writes [the frame | this result | tone moved here] and, with RESULT, the
         owner's own result and its tone map next to them. Prints the numbers of the run ("stats").
+        full=WHOLE.jpg also writes this result at its full size: a crease, a rim or the place of a removed
+        lamp is judged at full size, not on the small tiles. take=TAKEN.jpg writes what «Стійки» takes away
+        (red on the frame, the 1024 copy).
 
     python tools/owner_frames.py clothes FRAME SILHOUETTE.npy|auto OUT.jpg [STRENGTH ...] [box=x0,y0,x1,y1]
         The clothing tool («Рівняти одяг») of this checkout on the frame, at each strength of the slider
@@ -304,18 +307,46 @@ def panel_params(preset_name, changes):
 
 
 def cmd_run(frame_path, sil_path, preset_name, out_path, rest):
-    changes = [a for a in rest if "=" in a]
+    files = dict(a.split("=", 1) for a in rest if a.startswith(("full=", "take=")))
+    changes = [a for a in rest if "=" in a and not a.startswith(("full=", "take="))]
     results = [a for a in rest if "=" not in a]
     sys.path.insert(0, os.path.join(ROOT, "tests"))
     import harness as H
     engine = H.load_engine()
-    frame, sil = load(frame_path), np.load(sil_path)
+    frame = load(frame_path)
+    sil = auto_silhouette(frame) if sil_path == "auto" else np.load(sil_path)
     params = panel_params(preset_name, changes)
     eng = H.make_engine(engine, sil)
+    # (what the tick takes away is no part of the answer of the engine: it is listened for where it is made -
+    # the second map of _compute_protection_maps_small, and the third of _stands_with_things, which leaves the
+    # things of the scene out of it)
+    heard = {}
+
+    def listen(name, at):
+        inner = getattr(eng, name)
+
+        def wrapped(*args, **kwargs):
+            res = inner(*args, **kwargs)
+            heard[name] = res[at]
+            return res
+        setattr(eng, name, wrapped)
+
+    listen("_compute_protection_maps_small", 1)
+    listen("_stands_with_things", 2)
     with contextlib.redirect_stdout(io.StringIO()):
         out, stats = eng.process(frame, 8, params)
     alpha = out[:, :, 3:4].astype(np.float32) / 255.0
     here = np.clip(frame.astype(np.float32) * (1 - alpha) + out[:, :, :3].astype(np.float32) * alpha, 0, 255).astype(np.uint8)
+    if "full" in files:
+        save(files["full"], here, 95)
+    taken = heard.get("_stands_with_things", heard.get("_compute_protection_maps_small")) if params.get("removeStands") else None
+    if taken is not None:
+        print(f"«Стійки» takes away {(taken > 127).mean() * 100:.2f}% of the frame")
+        if "take" in files:
+            view = cv2.resize(frame, (taken.shape[1], taken.shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32)
+            on = taken > 127
+            view[on] = 0.45 * view[on] + 0.55 * np.float32([255, 0, 0])
+            save(files["take"], view.astype(np.uint8), 90)
     print("stats: " + json.dumps({k: v for k, v in stats.items() if not isinstance(v, (dict, list))}, ensure_ascii=False))
     print("smoke: " + json.dumps(stats.get("smoke"), ensure_ascii=False) + "; taken ready: " + ",".join(stats.get("reused_stages", [])))
     if stats.get("things") is not None:
