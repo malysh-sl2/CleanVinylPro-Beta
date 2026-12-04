@@ -5218,7 +5218,7 @@ def check_things():
     out_back, st_back = run(removeStands=True, keepThings=True, thingFlips=[list(_CAKE_AT)])
     if not np.array_equal(out_click, out_keep):
         bad.append("one click on the cake must give exactly the frame of 'keepThings' (here the cake is the only thing of the scene)")
-    if not np.array_equal(out_back, out_tick) or st_back["things"]["kept"] != 0:
+    if not np.array_equal(out_back, out_tick) or (st_back.get("things") or {}).get("kept") != 0:
         bad.append(f"'keepThings' and a click on the cake must give exactly the frame of the plain tick: {st_back.get('things')}")
     # a click on gear keeps gear: the stool stays as shot, the stand still goes
     out_stool, st_stool = run(removeStands=True, thingFlips=[list(_STOOL_AT)])
@@ -5233,7 +5233,7 @@ def check_things():
         bad.append(f"around a thing that stays the frame is cleaned as without the tick: differs by {ring:.2f} levels next to the stool")
     # a click that hits nothing changes nothing, and says so
     out_miss, st_miss = run(removeStands=True, thingFlips=[list(_WALL_AT)])
-    if not np.array_equal(out_miss, out_tick) or st_miss["things"]["missed"] != [0]:
+    if not np.array_equal(out_miss, out_tick) or (st_miss.get("things") or {}).get("missed") != [0]:
         bad.append(f"a click on the empty wall must change nothing and be told: {st_miss.get('things')}")
     # without the tick «Стійки» neither is read
     out_idle, st_idle = run(removeStands=False, keepThings=True, thingFlips=[list(_CAKE_AT), list(_STAND_AT)])
@@ -5290,6 +5290,9 @@ def check_click():
     sa, sb = ra["session_id"], rb["session_id"]
     if ra.get("things") != {"found": 4, "free": 1, "kept": 0, "missed": [], "keep": False, "flips": 0}:
         bad.append(f"the window is told about the things when it opens: {ra.get('things')}")
+    if not isinstance(ra.get("things"), dict):
+        report("click", False, "wrong:\n  " + "\n  ".join(bad))     # (the rest asks what the answers tell of the things)
+        return
     if A._active_session.get("proxy") is None:
         bad.append("no reduced copy was prepared for the light preview")
 
@@ -5340,6 +5343,7 @@ def check_click():
              ("the stains slider moved after the click on the cake", dict(p, thingFlips=[list(_CAKE_AT)], scuffs=80)),
              ("a click on the empty wall", dict(p, thingFlips=[list(_WALL_AT)])))
     worst = 0.0
+    layers = {}
     for label, q in steps:
         before = full_a["n"]
         qa = _quiet(A.recompute_session, sa, dict(q), True, None, True)
@@ -5350,6 +5354,8 @@ def check_click():
             bad.append(f"{label}: the search must be taken ready: {qa['stats'].get('reused_stages')}")
         if qa.get("things") != qb.get("things") or qa.get("things") is None:
             bad.append(f"{label}: the light and the exact answer tell the same about the things: {qa.get('things')} / {qb.get('things')}")
+        if not isinstance(qa.get("things"), dict):
+            continue                                              # (the rest of the step asks what that answer tells)
         s1, s2 = A._active_session, B._active_session
         col = np.abs(s1["clean_base_small_bgr"].astype(np.int16) - s2["clean_base_small_bgr"].astype(np.int16))
         worst = max(worst, float(col.mean()))
@@ -5363,6 +5369,7 @@ def check_click():
         ob, mb, stb = _quiet(B.apply_session, sb, 90.0, True, True, 50.0)
         if not (np.array_equal(oa, ob) and np.array_equal(ma, mb)):
             bad.append(f"{label}: the applied layer differs from the old way")
+        layers[label] = (ob, mb)
         if sta["recomputed"] is not True or full_a["n"] != before + 1:
             bad.append(f"{label}: Apply after a light preview computes the real frame exactly once")
     # only what the change touches is computed: the person and the maps are taken ready, the search is made again;
@@ -5374,6 +5381,30 @@ def check_click():
         bad.append(f"a clicked thing: the person and the maps are taken ready, the search is made again: {r1}")
     if "detect" not in r2 or "heal" not in r2:
         bad.append(f"the mixer brush moved with a thing kept: the search and the AI fill are taken ready: {r2}")
+    # ...and nothing of the plain tick that a kept thing changes is taken ready (the matte the tone stages end at): the window
+    # that first showed the plain tick gives the layer of a window opened with the thing kept. Asked with every tone stage on -
+    # they are what the outline of a kept thing has to be guarded from.
+    strong = dict(p, thingFlips=[list(_CAKE_AT)], scuffs=90, mixOn=True, mix=100, bgNeutral=100, blur=30)
+    _quiet(B.recompute_session, sb, dict(strong), True, None, False)
+    ob2, mb2, _ = _quiet(B.apply_session, sb, 90.0, True, True, 50.0)
+    C = H.make_engine(E, big_sil)
+    rc = _quiet(C.start_session, big, 8, dict(strong))
+    oc, mc, _ = _quiet(C.apply_session, rc["session_id"], 90.0, True, True, 50.0)
+    if not (np.array_equal(oc, ob2) and np.array_equal(mc, mb2)):
+        far = np.abs(oc.astype(np.int16) - ob2.astype(np.int16)).max(axis=2)
+        bad.append(f"a thing kept in a window that first showed the plain tick: the layer differs from that of a window opened with the thing "
+                   f"kept ({int((far > 0).sum())} px, by up to {int(far.max())} levels) - something of the plain tick was taken ready")
+    # Apply is given the values of the window: a tick or a click that no recompute has seen yet is in the layer all the same
+    # (the window showed the plain tick; then the tick «Предмети» and at once Apply; then a click and at once Apply)
+    D = H.make_engine(E, big_sil)
+    sd = _quiet(D.start_session, big, 8, dict(p))["session_id"]
+    for label, q in steps[:2]:
+        if label not in layers:
+            continue
+        od, md, std = _quiet(D.apply_session, sd, 90.0, True, True, 50.0, None, dict(q))
+        if std["recomputed"] is not True or not (np.array_equal(od, layers[label][0]) and np.array_equal(md, layers[label][1])):
+            bad.append(f"Apply right after {label}, before any recompute: the layer must be that of the new values, computed for them "
+                       f"(recomputed: {std['recomputed']}, the same layer: {bool(np.array_equal(od, layers[label][0]))})")
     sig = ENG._clean_signature
     if sig(dict(p)) == sig(dict(p, keepThings=True)) or sig(dict(p)) == sig(dict(p, thingFlips=[[0.2, 0.3]])) \
             or sig(dict(p, thingFlips=[[0.2, 0.3]])) == sig(dict(p, thingFlips=[[0.2, 0.31]])):
@@ -5407,15 +5438,16 @@ def check_click():
                 j2 = ask(_WALL_AT, params).json()
                 j3 = ask(_CAKE_AT, params, sid="gone")
                 j4 = ask(_CAKE_AT, dict(params, keepThings=True)).json()    # (the tick was put and no recompute came yet)
+                if (j0.get("things") or {}).get("free") != 1 or not (j1.get("ok") and j1.get("hit") and j1.get("kept") is True and j1.get("flips") == [list(_CAKE_AT)]):
+                    bad.append(f"HTTP: /session/start tells of the things, /session/thing answers a click on the cake: {j0.get('things')} / {j1}")
                 if not (j4.get("hit") and j4.get("kept") is False):
                     bad.append(f"HTTP: a click is judged by the values the window sends with it - with the tick «Предмети» a click on the cake takes it away: {j4}")
-                if j0.get("things", {}).get("free") != 1 or not (j1.get("ok") and j1.get("hit") and j1.get("kept") is True and j1.get("flips") == [list(_CAKE_AT)]):
-                    bad.append(f"HTTP: /session/start tells of the things, /session/thing answers a click on the cake: {j0.get('things')} / {j1}")
                 if j2.get("hit") is not False or j2.get("reason") != "none" or j3.status_code != 500 or "error" not in j3.json():
                     bad.append(f"HTTP: a click on the wall hits nothing; a session that is gone is refused: {j2} / {j3.status_code}")
-                jr = client.post("/session/recompute", json=dict(session_id=j0["session_id"], params=dict(params, thingFlips=j1["flips"]), preserve_edits=True)).json()
-                if jr.get("things", {}).get("kept") != 1 or jr["things"].get("flips") != 1:
-                    bad.append(f"HTTP: /session/recompute with the clicked point keeps the cake and says so: {jr.get('things')}")
+                if isinstance(j1.get("flips"), list):
+                    jr = client.post("/session/recompute", json=dict(session_id=j0["session_id"], params=dict(params, thingFlips=j1["flips"]), preserve_edits=True)).json()
+                    if (jr.get("things") or {}).get("kept") != 1 or jr["things"].get("flips") != 1:
+                        bad.append(f"HTTP: /session/recompute with the clicked point keeps the cake and says so: {jr.get('things')}")
         finally:
             sys.stdout.close()
             sys.stdout = real_out
@@ -5425,7 +5457,8 @@ def check_click():
            f"(the cake stays, a second click takes that back, the stool is gear, the wall is nothing, without «Стійки» nothing is asked, "
            f"{ENG.THINGS_FLIPS_MAX} changed things are the limit) and computes nothing; the light preview shows the thing kept or gone "
            f"(mean {worst:.2f} from the exact one), Apply gives the layer of a full recompute and computes the frame once; a clicked thing "
-           f"costs the search again, never the person or the maps{note}"
+           f"costs the search again, never the person or the maps, and the window that showed the plain tick first gives the layer of one "
+           f"opened with the thing kept{note}"
            if not bad else "wrong:\n  " + "\n  ".join(bad))
 
 
