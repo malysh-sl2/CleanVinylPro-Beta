@@ -568,6 +568,35 @@ written here and in the repository.
   not seen - no frame with a cake and no real network here, so the frame is asked for if neither
   way keeps the cake; and the two requests of reply #34 once more.
 
+- **2026-12-04, after reply #35** (about 16:40 UTC; two files: the frame `0Q5A0942.jpg`, 3840 x 5760,
+  saved by Lightroom, and `0Q5A0942 копия44.jpg`, his result, saved by Photoshop 28.0 at 18:33:50 of
+  his clock). His words, all of them: «приберає і вертає ще буду тестувати круто дякую.тільки добре
+  не зрузумів длячого галочка зверху. фото світло не забера збоку повністю. ще штани розмило і не
+  доріняло. має тільки помяте заберати у той же час не ромивати а лешаити і колір і текстуру.»
+  Read as four things:
+  1. The tool «Предмет» of 4.22.0 works in his Photoshop («приберає і вертає», "cool, thanks", he
+     will test more). So 4.22.0 is installed and its server starts on his PC - the first sign that
+     the launcher and the guard of 4.21.0 run there. How he starts the server he does not say.
+  2. He did not understand what the tick at the top («Предмети») is for. Reply #35 had said "tick it
+     once and a free-standing thing no longer goes with the stands" - not enough.
+  3. On this frame the light at the side is not taken away completely. The frame: a high-key white
+     backdrop (L 255), a pregnant woman in a black jacket and wide dark-blue jeans, a kneeling boy in
+     a black polo and light jeans; at the left border a dark-grey Godox strip softbox (x 0..17.5 %,
+     y 10.5..61 % of the frame), under it a folded honeycomb grid, a black stand leg and a foot. In
+     his result the grid, the leg and the foot are gone and the softbox stays whole (and its cloth
+     is smoothed like backdrop).
+  4. «Рівняти одяг» blurred the trousers and did not finish evening them; it has to take away only
+     what is crumpled, without blurring, and leave both the colour and the texture. In his result
+     the mottle of the woman's jeans (the stone-wash clouds, 10..40 px of the frame across) is gone
+     on the left leg and on parts of the right one - a flat blue surface with the fine weave on it -
+     while the soft folds of the legs are all there.
+  Both faults show here with a stand-in silhouette (`tools/owner_frames.py silhouette` with a
+  polygon; `protected` fails on this frame: the blown-out backdrop is equal in both files, so half
+  of the wall counts as protected) and the preset «Дальній план» with `removeStands=True
+  dressSmooth=True mixOn=True mix=50`: the softbox stays, the jeans are flattened in his pattern.
+  Read from this, not said by him: he works on high-key frames too, with the lamp itself in the
+  frame; "the light" is his word for a softbox; the clothing tick is on for everything he cleans.
+
 ## 2. What is in the repository
 
 | Path | What it is | Rule |
@@ -2240,6 +2269,31 @@ second plugin next to the installed one and lose his presets.
 
 _Last updated: by the agent of the first session, after reply #35 (2026-12-04). The last release is 4.22.0:
 the things of the scene stay when the stands go - the tick «Предмети» and the tool «Предмет»._
+
+- **IN PROGRESS (2026-12-04, after reply #35): version 4.23.0 - NOT released, the owner is NOT answered.**
+  His message is in section 1 (the last entry). What is to be built, and what was found before any
+  line of code changed:
+  1. **The softbox at the border goes whole.** On `0Q5A0942` the softbox with its stand is ONE group
+     of strong edges (x 0..132, y 103..881 of the 683 x 1024 copy, 46,769 px, "may be taken"). Taken:
+     the grid, the leg, the foot (thin and dark, or black) - 1.29 % of the frame. The cloth of the
+     softbox is L 88..140 (0..255) on a backdrop of 255: not under 72 (`dark_gear`), not thin, not
+     black (`_whole_black_thing`), and not LIGHTER than the backdrop around it
+     (`_light_gear_of_thing` asks for 20 levels above the ring). No rule takes a grey thing on a
+     white wall. And because more than `GEAR_KEPT_MAX` of its group is taken, it is not kept as gear
+     either: every stage works on it as on backdrop.
+     Plan: in `_light_gear_of_thing`, a body that is clearly DARKER than the ring counts too - when
+     the dark ends where the edges of the group are (a shadow goes on beyond them) and does not
+     touch the person. Clean his eleven older frames with it and look.
+  2. **«Рівняти одяг» keeps the texture.** Why the jeans were flattened: at every width the stage
+     pulls `cur - surface` onto the surface - that is ALL structure finer than the window, down to
+     5 px of the frame, wherever the window is calm; low departures count as calm, and the mottle of
+     denim is low (0.02..0.04 log units). The texture verdict of the mask (1024 px) did not see
+     these jeans as denim. Plan: at every width only what stands out from what the cloth around has
+     everywhere (its own texture at that width) is pulled, and the pull is as smooth as the width;
+     the colour is moved only with a crease.
+  3. **The tick «Предмети» in plain words** (the pill's tip, the help, the manual, the reply).
+  Nothing of it is in the repository yet when this note is first pushed. Scratch files: `/tmp/w23`
+  (gone with the sandbox). Frames: `/tmp/arena-coding-uploads/0Q5A0942.jpg` and `… копия44.jpg`.
 
 - **Released:** 4.22.0, tag `cvp2-v4.22.0`, as a pre-release (2026-12-04). Direct download:
   `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.22.0/CleanVinylPro2.zip` (558,022 bytes).
