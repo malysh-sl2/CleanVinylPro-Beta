@@ -98,7 +98,7 @@ DEFECTS = [
      "    GEAR_DARK_DEPTH = 0.25\n", "    GEAR_DARK_DEPTH = 0.0\n"),
     ("border: any thing darker than the wall is dark gear (a light grey panel goes)", "border", ENGINE,
      "    GEAR_DARK_DEPTH = 0.25\n", "    GEAR_DARK_DEPTH = 0.05\n"),
-    ("border: a dark thing need not reach the border itself (a stool beside a flag goes with the flag)", "border", ENGINE,
+    ("border: a dark thing need not reach the border (a panel that hangs together with a taken stand goes, clear of the border)", "border", ENGINE,
      "        edge = group[:, -2:] if right else group[:, :2]\n", "        edge = group\n"),
     ("border: a thing cut by the frame is not closed at the border (its outline is open there: nothing is enclosed)", "border", ENGINE,
      "        body[int(rows[0]):int(rows[-1]) + 1, -1 if right else 0] = 1\n", "        pass\n"),

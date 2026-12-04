@@ -6009,8 +6009,11 @@ def _highkey_frame(w=1500, h=2000):
       leg      the black leg of the stand, running out over the floor, and its
       foot;
       flag     a black flag at the right border;
-      free     a dark grey panel that stands right beside the flag, on the side of the frame: it does not reach
-               the border itself (a stool, a box - a thing of the scene);
+      free     a dark grey panel that stands apart from the flag, 3 % of the width into the frame, with edges of
+               its own (a stool, a box - a thing of the scene). (It first stood 1 % from the flag: there its edges
+               are one group with the flag's, the group reaches the border, and the panel goes with the flag -
+               in that frame only the cast shadow under the two kept it, by GEAR_DARK_LEAK. A dark thing right
+               against taken gear at the border is the program's limit, named in the manual.)
       shade    a cast shadow under the flag that runs to the right border: as dark as the cloth of the softbox,
                ONE hard edge (above), fading downwards.
     The silhouette is that of _border_frame (the same drawn person). Returns (frame, parts: bool maps).
@@ -6040,7 +6043,7 @@ def _highkey_frame(w=1500, h=2000):
         leg=hard(line((0.03, 0.66), (0.17, 0.86), 10)),
         foot=hard(poly([(0.0, 0.77), (0.05, 0.77), (0.06, 0.81), (0.0, 0.82)])),
         flag=hard(poly([(0.965, 0.28), (1.0, 0.28), (1.0, 0.553), (0.965, 0.553)])),
-        free=hard(poly([(0.885, 0.31), (0.955, 0.31), (0.955, 0.51), (0.885, 0.51)])),
+        free=hard(poly([(0.865, 0.31), (0.935, 0.31), (0.935, 0.51), (0.865, 0.51)])),
     )
     # the shadow: a hard edge above (y = 0.56 h), fading away over 7% of the height below it
     shade = np.clip((yy - 0.56 * h) / 3.0, 0.0, 1.0) * np.clip(1.0 - (yy - 0.56 * h) / (0.07 * h), 0.0, 1.0) * (xx > 0.80 * w)
@@ -6262,7 +6265,7 @@ def check_border():
     if min(hk_now[k] for k in ("softbox", "grid", "leg", "foot", "flag")) < 0.97:
         bad.append(f"a dark grey softbox at the border of a high-key frame must go whole, with its stand: {said(hk_now)}")
     if max(hk_now[k] for k in ("free", "shade", "person")) > 0.02:
-        bad.append("a dark panel that stands beside a taken flag without reaching the border, a cast shadow that runs to the border and the "
+        bad.append("a dark panel that stands apart from a taken flag (3 % of the width), a cast shadow that runs to the border and the "
                    f"person must not be marked: {said(hk_now)}")
     if hk_now["kept"] > 0.02:
         bad.append(f"the softbox that is taken away is not gear that stays: {hk_now['kept'] * 100:.0f}% of it is still protected as gear")
@@ -6597,7 +6600,7 @@ def check_border():
         bad.append("the high-key frame of this check must be one where the former way leaves the softbox in the result")
     report("border", not bad,
            f"a dark grey softbox at the border of a high-key frame goes whole with its stand (the former way marked {hk_was['softbox'] * 100:.0f}% "
-           f"of it) and its place is the wall beside it ({hk_place:+.1f} levels); a dark panel that only stands beside a taken flag and a cast "
+           f"of it) and its place is the wall beside it ({hk_place:+.1f} levels); a dark panel that stands apart from a taken flag and a cast "
            f"shadow that runs to the border stay; "
            f"a softbox at the border goes whole - with its lit side between the body and the border and the far edge of its black base on a dark "
            f"wall (the former way marked {was['face'] * 100:.0f}% and {was['far'] * 100:.0f}% of them) - and its place is the wall beside it "

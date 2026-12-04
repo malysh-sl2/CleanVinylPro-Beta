@@ -1162,8 +1162,10 @@ class CleanVinylEngine:
     # with it also when it is dark:
     #   - at least half of it has GEAR_DARK_DEPTH of the light of the backdrop around it missing (that softbox:
     #     0.44..0.64; a light grey panel on a white wall, L 200 of 255, has 0.21 and stays);
-    #   - it reaches that border of the frame itself (gear comes in over the border; a dark stool that stands
-    #     beside a flag, on the side of the frame, is a thing of the scene);
+    #   - its edges reach that border of the frame (gear comes in over the border; a dark stool that stands apart
+    #     from a flag, with edges of its own, is a thing of the scene and stays). The edges of the GROUP count: a
+    #     dark thing right against a taken flag - 1 % of the width away - is one group of edges with it, reaches
+    #     the border through it and goes with it (seen on a drawn frame; one click of «Предмет» keeps it);
     #   - the dark ends where the body ends: of the backdrop around it at most GEAR_DARK_LEAK is as dark. A cast
     #     shadow is as dark as that and has ONE hard edge - beyond the strip along it the shadow goes on;
     #   - it does not touch the person (a shadow under a hem, a bag in a hand).
