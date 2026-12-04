@@ -4163,7 +4163,7 @@ class CleanVinylEngine:
     #     The two numbers were set on a drawn mottle with that frame's strengths and on the frame itself: at
     #     3 / 2.25 the drawn mottle keeps 0.93 of its energy between 3 and 12 px (0.12 before) and the jeans 0.98
     #     (0.48); a crease twice as strong as the mottle loses a third. Lower numbers iron more of the crease and
-    #     more of the mottle with it (2.25 / 1.5: 0.56 of the crease left, 0.77 of the mottle).
+    #     more of the mottle with it (3 / 1.5: 0.56 of the crease left, 0.77 of the mottle).
     # What it cannot know: whether a crease of middling depth is wear or cut. The slider decides what counts as
     # shallow; crumpled cloth of low contrast (a heap of tulle) is ironed like a crumpled shirt - the eraser of
     # the window keeps a zone out. On textured cloth a crease as weak as the texture stays: nothing tells it from
@@ -4308,9 +4308,9 @@ class CleanVinylEngine:
         The level of a block is the mean of `dep` in it; around a pixel the calm blocks decide (the mean of
         1 / level^2): a crease or a stain raises the level of its own blocks and of no others, so it does not
         hide itself - a dress with gathers all over still measures as the calm cloth between them (the owner's
-        frame `2`: 0.005, where a plain mean of the blocks gives 0.010) - while a cloth that is mottled all over
-        has no calm block to speak for it. The blocks must not be small: of a mottle, a block the size of one of
-        its blotches is calm by chance now and then, and the level came out a quarter too low.
+        frame `2`: 0.005, where the geometric mean of the blocks gives 0.010) - while a cloth that is mottled all
+        over has no calm block to speak for it. The blocks must not be small: of a mottle, a block the size of
+        one of its blotches is calm by chance now and then, and the level came out a quarter too low.
         """
         h, w = dep.shape
         ft = np.float32
