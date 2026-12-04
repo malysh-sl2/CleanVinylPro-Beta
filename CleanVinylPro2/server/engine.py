@@ -4076,9 +4076,27 @@ class CleanVinylEngine:
     #     about 5 px of a 22-megapixel frame ride on it. So a stain with a sharp outline keeps a trace of the
     #     outline, and a hairline crease stays: a seam looks the same to this stage.
     #   * The layer covers the garment evenly, whatever was changed in it.
+    #   * Textured cloth keeps its texture (4.23.0). The owner's 0Q5A0942, 2026-12-04: "it blurred the trousers and
+    #     did not finish ironing them; it has to take away only what is crumpled, without blurring, and leave both
+    #     the colour and the texture". Wide soft jeans with the mottle of a stone wash, 10 to 40 px across. The mask
+    #     takes such cloth for smooth (its texture rule reads 3 px), every window of it is "calm" (the mottle is of
+    #     low contrast), and each width pulled ALL of the departure onto the surface: the mottle went - half of its
+    #     energy between 3 and 12 px - and the folds, which are deep, stayed. So the stage first measures how uneven
+    #     the cloth is by itself (_cloth_texture: once per garment, at the width DRESS_EPS_REF, in the calm blocks
+    #     around every pixel, creases apart - they run as lines). Under DRESS_CALM it is a calm cloth and nothing
+    #     below is different from 4.22.0, pixel for pixel. Above it a departure is pulled only as far as it stands
+    #     out from that texture by DRESS_FLOOR sigmas (_cloth_keeps_texture), judged apart for
+    #       - what runs as a line through the pixel (the average along the way the departures run there: a crease
+    #         keeps its strength in it and a mottle, which has no direction, averages out - so a crease is told
+    #         from the mottle at half the strength a blotch needs),
+    #       - the rest of the brightness, and
+    #       - the colour (the wash of denim is a colour of the cloth too).
+    #     The texture of a cloth grows with the width it is looked at (DRESS_FLOOR_RISE; measured on that frame:
+    #     x2.1, x1.65, x1.6 per doubling). What is finer than a width can show was judged at the widths before.
     # What it cannot know: whether a crease of middling depth is wear or cut. The slider decides what counts as
     # shallow; crumpled cloth of low contrast (a heap of tulle) is ironed like a crumpled shirt - the eraser of
-    # the window keeps a zone out.
+    # the window keeps a zone out. On textured cloth a crease as weak as the texture stays: nothing tells it from
+    # the cloth.
     DRESS_SLIDER = (0.0, 45.0, 100.0, 150.0)   # the slider «Сила рівняння одягу» ...
     DRESS_SLIDER_S = (0.0, 0.6, 1.0, 1.5)      # ... and the strength the stage works with (1 = "100" below)
     DRESS_WIDTH = 0.40      # the widest window, in half-widths of the garment, from strength 100 on
@@ -4091,6 +4109,10 @@ class CleanVinylEngine:
     DRESS_PRINT = 0.20      # a colour this far (log units) from the colour of the garment is a print: it stays
     DRESS_COLOURS = 3       # garments of different colour that are told apart, at most
     DRESS_APART = 0.12      # hues (the shares of red and of blue in R + G + B) closer than this are one garment
+    DRESS_FLOOR = 3.0       # on textured cloth, what departs by less than this many sigmas of the texture stays ...
+    DRESS_CALM = 0.006      # ... "textured": its own unevenness (log units, at the width DRESS_EPS_REF) is twice this;
+                            # under this the cloth is calm and all of it is ironed, as up to 4.22.0
+    DRESS_FLOOR_RISE = 0.75  # the texture of a cloth grows with the width it is looked at: by 2 ** this per doubling
 
     @staticmethod
     def _dress_scale(dress_mask_small: np.ndarray) -> float:
@@ -4204,6 +4226,191 @@ class CleanVinylEngine:
         best = (np.argmax(votes, axis=0) - 1).astype(np.int16)
         best = cv2.resize(best, (w, h), interpolation=cv2.INTER_NEAREST)
         return [wgt * (best == i) for i in range(cen_g.shape[0]) if is_garment[i]]
+
+    @staticmethod
+    def _cloth_floor(dep: np.ndarray, m: np.ndarray, half_px: float, cell: int = 6) -> np.ndarray:
+        """
+        The level of the cloth's own unevenness around every pixel (see DRESS_FLOOR): H x W, as a sigma.
+        dep: H x W, how far every pixel departs (>= 0); m: H x W, the cloth (0..1); half_px: the half-width of the
+        garment in pixels of this copy - "around" is about that far; cell: the side of the blocks the level is
+        taken in, pixels.
+        The level of a block is the mean of `dep` in it; around a pixel the calm blocks decide (the mean of
+        1 / level^2): a crease or a stain raises the level of its own blocks and of no others, so it does not
+        hide itself, while a cloth that is mottled all over has no calm block to speak for it.
+        """
+        h, w = dep.shape
+        ft = np.float32
+        gh, gw = max(1, h // cell), max(1, w // cell)
+        on = (m > 0.5).astype(ft)
+        cnt = cv2.resize(on, (gw, gh), interpolation=cv2.INTER_AREA)
+        valid = cnt >= 0.4
+        if not bool(valid.any()):
+            return np.zeros((h, w), ft)
+        level = cv2.resize(dep.astype(ft, copy=False) * on, (gw, gh), interpolation=cv2.INTER_AREA) / np.maximum(cnt, ft(1e-3))
+        vals = level[valid]
+        least = max(0.7 * float(np.percentile(vals, 20)), 1e-6)
+        level = np.maximum(np.where(valid, level, least), least).astype(ft)
+        v = valid.astype(ft)
+        sg = max(1.0, 0.75 * float(half_px) / cell)
+        den = cv2.GaussianBlur(v, (0, 0), sg, borderType=cv2.BORDER_CONSTANT)
+        num = cv2.GaussianBlur(v / (level * level), (0, 0), sg, borderType=cv2.BORDER_CONSTANT)
+        floor = np.where(den > 1e-3, 1.0 / np.sqrt(np.maximum(num, 1e-30) / np.maximum(den, 1e-3)), float(np.median(vals)))
+        floor = cv2.resize(floor.astype(ft), (w, h), interpolation=cv2.INTER_LINEAR)
+        return floor * ft(1.0 / 0.7979)                       # (the mean of |x| is 0.7979 sigma)
+
+    @staticmethod
+    def _cloth_lines(lum: np.ndarray, m: np.ndarray, sg: float, want_across: bool = False):
+        """
+        What runs as a line through every pixel of the cloth: the average of `lum` (H x W, the departure of the
+        brightness from the surface) along the way the departures run there, over about 3 `sg` to either side
+        (`sg`: the width that is worked on, pixels of this copy). A crease keeps its strength in it; a mottle,
+        which has no direction, averages out. m: H x W, 0..1, the cloth.
+        want_across: also the same average taken ACROSS that way - there a crease averages out and a mottle is
+        what it is along: the measure of what a cloth without creases gives. Returns `along`, or (along, across).
+        """
+        ft = np.float32
+        h, w = lum.shape
+        # which way the departures run around every pixel (structure tensor of the brightness)
+        pre = max(1.0, 0.125 * sg)
+        soft = cv2.GaussianBlur(lum * m, (0, 0), pre) / (cv2.GaussianBlur(m, (0, 0), pre) + ft(1e-3))
+        gx = cv2.Sobel(soft, cv2.CV_32F, 1, 0, ksize=3)
+        gy = cv2.Sobel(soft, cv2.CV_32F, 0, 1, ksize=3)
+        rho = max(2.0, sg)
+        jxx = cv2.GaussianBlur(m * gx * gx, (0, 0), rho)
+        jxy = cv2.GaussianBlur(m * gx * gy, (0, 0), rho)
+        jyy = cv2.GaussianBlur(m * gy * gy, (0, 0), rho)
+        phi = 0.5 * np.arctan2(2.0 * jxy, jxx - jyy)              # the direction of the steepest change: across
+        ux, uy = np.cos(phi).astype(ft), np.sin(phi).astype(ft)
+        del soft, gx, gy, jxx, jxy, jyy, phi
+        src = np.dstack([lum * m, m]).astype(ft)
+        yy, xx = np.mgrid[0:h, 0:w].astype(ft)
+        n = 4
+        sig_l = 1.5 * sg
+        step = 2.0 * sig_l / n
+
+        def line(dx, dy):
+            acc = np.zeros_like(src)
+            for j in range(-n, n + 1):
+                wj = ft(np.exp(-0.5 * (j * step / sig_l) ** 2))
+                if j == 0:
+                    acc += wj * src
+                else:
+                    t = ft(j * step)
+                    acc += wj * cv2.remap(src, xx + t * dx, yy + t * dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            return acc[..., 0] / np.maximum(acc[..., 1], ft(1e-3))
+
+        along = line(-uy, ux)
+        if not want_across:
+            return along
+        return along, line(ux, uy)
+
+    @staticmethod
+    def _cloth_copy(sigma: float, *maps):
+        """The maps (H x W or H x W x C, all of one size) on a copy reduced until the width `sigma` is 5 to 10 px:
+        (f, the width there, the reduced maps)."""
+        ft = np.float32
+        h, w = maps[0].shape[:2]
+        f = 1
+        while sigma / (f * 2) >= 5.0 and min(h, w) / (f * 2) > 24:
+            f *= 2
+        if f == 1:
+            return 1, float(sigma), [x.astype(ft, copy=False) for x in maps]
+        sw, sh = max(4, w // f), max(4, h // f)
+        return f, float(sigma) * sw / float(w), [cv2.resize(x, (sw, sh), interpolation=cv2.INTER_AREA).astype(ft, copy=False) for x in maps]
+
+    @staticmethod
+    def _cloth_texture(low: np.ndarray, wgt: np.ndarray, lum_w: np.ndarray, sigma: float, half: float, calm: float):
+        """
+        How uneven the cloth is by itself - its weave, its wash, its mottle - around every pixel (see
+        DRESS_FLOOR). None for a calm cloth; else (line, rest, colour, textured, box): three maps H x W of sigmas
+        (log units) - of what runs as a line, of the rest of the brightness, of the colour; `textured`, H x W,
+        0..1; and the box (x0, y0, x1, y1) that holds all of the textured cloth.
+        Measured once per garment, before anything is ironed, on the departure of the low layer from its surface
+        at the width `sigma` (pixels); half: the half-width of the garment, pixels; calm: DRESS_CALM. Cloth whose
+        unevenness - creases apart: they run as lines - is under `calm` is not textured (0, and its three levels
+        are 0: nothing in it is texture to keep); from twice `calm` on it is (1), between the two partly.
+        """
+        ft = np.float32
+        h, w = low.shape[:2]
+        surf, _, _ = CleanVinylEngine._cloth_surface(low, wgt, lum_w, sigma, CleanVinylEngine.DRESS_EPS, want_keep=False)
+        f, sg, (ra, m, lw) = CleanVinylEngine._cloth_copy(sigma, low - surf, wgt, lum_w)
+        del surf
+        half_px = float(half) / f
+        cell = int(np.clip(round(0.5 * sg), 4, 12))
+        lum = (lw * ra).sum(axis=2)
+        on = m > 0.5
+        floor = CleanVinylEngine._cloth_floor
+        # (first the plain level: most cloth is calm all over, and its lines need not be looked for)
+        dep = np.abs(lum)
+        maybe = on & (floor(dep, m, half_px, cell) > 0.9 * calm)
+        if not bool(maybe.any()):
+            return None
+        ys, xs = np.where(maybe)
+        mg = int(np.ceil(3.2 * sg)) + 2
+        y0, y1 = max(0, int(ys.min()) - mg), min(lum.shape[0], int(ys.max()) + 1 + mg)
+        x0, x1 = max(0, int(xs.min()) - mg), min(lum.shape[1], int(xs.max()) + 1 + mg)
+        along, across = CleanVinylEngine._cloth_lines(lum[y0:y1, x0:x1], m[y0:y1, x0:x1], sg, want_across=True)
+        # (outside that box the cloth is calm whatever stands in for the two parts)
+        rest = dep.copy()
+        rest[y0:y1, x0:x1] = np.abs(lum[y0:y1, x0:x1] - along)
+        f_rest = floor(rest, m, half_px, cell)
+        textured = np.clip((f_rest - ft(calm)) / ft(calm), 0.0, 1.0) * on
+        if not bool((textured > 0.0).any()):
+            return None
+        dep[y0:y1, x0:x1] = np.abs(across)
+        f_line = floor(dep, m, half_px, cell)
+        ra -= lum[..., None]
+        f_col = floor(np.sqrt((lw * ra * ra).sum(axis=2)), m, half_px, cell)
+        maps = [np.ascontiguousarray((x * textured).astype(ft)) for x in (f_line, f_rest, f_col)] + [textured.astype(ft)]
+        if f > 1:
+            maps = [cv2.resize(x, (w, h), interpolation=cv2.INTER_LINEAR) for x in maps]
+        ys, xs = np.where(maps[3] > 0.0)
+        return maps[0], maps[1], maps[2], maps[3], (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+
+    @staticmethod
+    def _cloth_keeps_texture(lum: np.ndarray, col: np.ndarray, wgt: np.ndarray, lum_w: np.ndarray, sigma: float,
+                             texture: tuple, k: float) -> None:
+        """
+        Takes out of the departure of the cloth from its surface what does not stand out from the cloth's own
+        texture (see DRESS_FLOOR): what is left is a crease or a stain, and may be pulled onto the surface.
+        lum: H x W, the brightness of the departure (log units) from the surface of width `sigma` (pixels); col:
+        H x W x 3, its colour - both changed in place; wgt: H x W, 0..1, the cloth; lum_w: H x W x 3, the share
+        of every channel in the brightness; texture: what _cloth_texture gave; k: how many of its sigmas a
+        departure of this width has to exceed.
+        The brightness is taken apart in two: what runs as a line through the pixel (_cloth_lines) and the rest.
+        Each part is judged against its own level, and so is the colour. Judged on a reduced copy (_cloth_copy);
+        what is finer than that copy can show was judged at the widths before: in textured cloth it stays.
+        Where the cloth is not textured nothing is taken out.
+        """
+        ft = np.float32
+        h, w = lum.shape
+        t_line, t_rest, t_col, textured, (x0, y0, x1, y1) = texture
+        mg = int(np.ceil(3.2 * sigma)) + 4                        # (the lines reach 3 widths to either side)
+        x0, y0, x1, y1 = max(0, x0 - mg), max(0, y0 - mg), min(w, x1 + mg), min(h, y1 + mg)
+        box = (slice(y0, y1), slice(x0, x1))
+        f, sg, (lum_a, col_a, m, lw, t_line, t_rest, t_col) = CleanVinylEngine._cloth_copy(
+            sigma, lum[box], col[box], wgt[box], lum_w[box], t_line[box], t_rest[box], t_col[box])
+        k = ft(k)
+
+        def under(part, level):
+            """the share of `part` (>= 0) that does NOT stand out from `level` (a sigma): all of it up to k sigmas, a quarter at 2 k"""
+            return np.clip((k * level / np.maximum(part, ft(1e-9))) ** 2, 0.0, 1.0)
+
+        along = CleanVinylEngine._cloth_lines(lum_a, m, sg)
+        rest = lum_a - along
+        stays_lum = along * under(np.abs(along), t_line) + rest * under(np.abs(rest), t_rest)
+        stays_col = col_a * under(np.sqrt((lw * col_a * col_a).sum(axis=2)), t_col)[..., None]
+        if f > 1:
+            size = (x1 - x0, y1 - y0)
+
+            def up(x):
+                return cv2.resize(x, size, interpolation=cv2.INTER_LINEAR)
+
+            fine = textured[box]
+            stays_lum = up(stays_lum) + (lum[box] - up(lum_a)) * fine
+            stays_col = up(stays_col) + (col[box] - up(col_a)) * fine[..., None]
+        lum[box] -= stays_lum
+        col[box] -= stays_col
 
     @staticmethod
     def _cloth_surface(low: np.ndarray, wgt: np.ndarray, lum_w: np.ndarray, sigma: float, eps_std: float,
@@ -4408,6 +4615,8 @@ class CleanVinylEngine:
             sig_max = sig_wide * min(1.0, 0.4 + 0.6 * s)
             if half <= 0.0:
                 continue
+            # How uneven is this cloth by itself? (None: a calm cloth, and nothing below is different from 4.22.0)
+            texture = cls._cloth_texture(low, m_src, lum_w, sig_ref, half, cls.DRESS_CALM) if cls.DRESS_FLOOR > 0.0 else None
             # How deep is every spot of the cloth, all in all? Its departure from the smooth surface of the garment
             # as a whole (the widest window, the same at every strength). What is deep - a fold, drapery, gathers,
             # a seam, an edge - stays at every width: a fold is not ironed "a little at each width" until it is gone.
@@ -4457,10 +4666,14 @@ class CleanVinylEngine:
                 col2 = (r_col * r_col * lum_w).sum(axis=2)
                 # (capped for the same reason as in _cloth_surface: astronomic next to no cloth, and no weight there)
                 g_col = (1.0 - deep) * (1.0 - keep_col) / (1.0 + np.minimum(col2 / (t_col * t_col), 1e9) ** 2)
+                if texture is not None:
+                    # textured cloth: of its departure, only what stands out from the texture is a crease or a stain
+                    cls._cloth_keeps_texture(r_lum, r_col, m_src, lum_w, sg, texture,
+                                             cls.DRESS_FLOOR * (sg / sig_ref) ** cls.DRESS_FLOOR_RISE)
                 pull = r_lum[..., None] * g_lum[..., None] + r_col * g_col[..., None]
                 cur -= pull * (rung * amount)
                 del surf, keep, keep_col, r, r_lum, r_col, g_lum, g_col, col2, pull
-            del deep
+            del deep, texture
             cur -= low
             if own is not None:
                 cur *= own[..., None]
