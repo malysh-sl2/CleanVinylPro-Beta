@@ -3156,8 +3156,9 @@ function thingsCountText(n) {
 // `why`: what the user has just done - "on" / "off": the tick «Предмети»; "kept" / "gone": a click of the tool.
 function thingsNoteText(why, th) {
   const known = !!th && typeof th === "object";
-  if (why === "kept") return "✓ Предмет лишається в кадрі. Клацнути по ньому ще раз — і його знову буде прибрано.";
-  if (why === "gone") return "✓ Предмет прибрано з кадру. Клацнути по тому самому місцю ще раз — і він повернеться.";
+  // (the new picture replaces the original the tool showed: T shows it again for the next thing)
+  if (why === "kept") return "✓ Предмет лишається в кадрі. Ще одна річ — натисніть T (вікно знову покаже оригінал) і клацніть по ній. Клацання по цій самій речі знову її прибере.";
+  if (why === "gone") return "✓ Предмет прибрано з кадру. Клацання по тому самому місцю ще раз його поверне (T покаже оригінал).";
   if (why === "off") return "Предмети знято: разом зі стійками прибирається все, що стоїть окремо від людини. Одну річ можна лишити клацанням — інструмент «Предмет» ліворуч (T).";
   if (why !== "on") return "";
   if (!known) return "✓ Предмети: речі, що стоять у кадрі окремо й не схожі на стійку, лишаються.";

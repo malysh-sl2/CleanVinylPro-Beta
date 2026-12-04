@@ -775,9 +775,10 @@ moveCase("what the window says after the tick: how many things stay and that one
   hair.note("on", said).includes("2 предмети лишаю в кадрі") && hair.note("on", said).includes("«Предмет»") &&
   hair.note("on", Object.assign({}, said, { free: 0, kept: 0 })).includes("не знайшла") && hair.note("on", Object.assign({}, said, { free: 0 })).includes("«Предмет»") &&
   hair.note("on", null).includes("лишаються") && hair.note("off", said).includes("Предмети знято"), hair.note("on", said));
-moveCase("...after a click: the thing stays / is gone, and how to take that back; an unknown reason says nothing",
-  hair.note("kept", said).includes("лишається в кадрі") && hair.note("kept", null).includes("ще раз") && hair.note("gone", said).includes("прибрано з кадру") &&
-  hair.note("gone", said).includes("повернеться") && hair.note("", said) === "" && hair.note("other", said) === "", hair.note("kept", said));
+moveCase("...after a click: the thing stays / is gone, how to take that back, and that T shows the original again for the next thing; an unknown reason says nothing",
+  hair.note("kept", said).includes("лишається в кадрі") && hair.note("kept", null).includes("знову її прибере") &&
+  hair.note("kept", said).includes("T (вікно знову покаже оригінал)") && hair.note("gone", said).includes("прибрано з кадру") &&
+  hair.note("gone", said).includes("ще раз його поверне") && hair.note("", said) === "" && hair.note("other", said) === "", hair.note("kept", said));
 moveCase("the hint of the opening: one thing or several went with the stands, and both ways to keep them",
   hair.offHint({ free: 1 }).includes("окрему річ") && !hair.offHint({ free: 1 }).includes("(1)") && hair.offHint({ free: 3 }).includes("окремі речі (3)") &&
   hair.offHint({ free: 1 }).includes("галочку «Предмети»") && hair.offHint({ free: 1 }).includes("інструментом «Предмет»"), hair.offHint({ free: 3 }));

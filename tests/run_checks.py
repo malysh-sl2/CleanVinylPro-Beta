@@ -5073,14 +5073,14 @@ def check_things():
     k6, i6 = kept(th, False, ((0.05, 0.80),))      # 0.045 of the width left of the plate: not on the cake
     if k6 is not None or i6["missed"] != [0]:
         bad.append(f"a click beside the cake (further than THINGS_REACH) hits nothing: {i6}")
-    near_px = 0.5 * ENG.THINGS_REACH * max(w, h) / w   # half the reach, as a share of the width
-    k7, i7 = kept(th, False, ((0.93 + 6.0 / w + near_px, 0.50),))
-    if k7 is None or share(th, parts["stand"], k7) < 0.95:
-        bad.append(f"a click right beside the thin stand (within THINGS_REACH) counts as on it: {i7}")
-    # (the outline rule is for things with thin parts, not for what covers a large part of the frame)
-    _, th_hull = pieces(frame, sil, THINGS_HULL_MAX=0.0)
-    if kept(th_hull, False, (_STOOL_AT,), engine=pieces(frame, sil, THINGS_HULL_MAX=0.0)[0])[1]["missed"] != [0]:
-        bad.append("the frame of this check must be one where the click between the legs of the stool needs the outline rule")
+    # a click right beside a thin thing counts as a click on it. Asked just above the top of the stand: beside its pole
+    # the outline of the stand (its foot is wider) holds the point anyway. The reach is 1.2 % of the long side, 12 px here.
+    k7, i7 = kept(th, False, ((0.9303, 0.2642),))
+    k8, i8 = kept(th, False, ((0.9303, 0.2534),))
+    if i7["missed"] or k7 is None or share(th, parts["stand"], k7) < 0.95:
+        bad.append(f"a click 7 px (of the 1024 copy) above the top of the stand counts as a click on the stand: {i7}")
+    if i8["missed"] != [0] or k8 is not None:
+        bad.append(f"...and a click 18 px above it hits nothing: {i8}")
 
     # ---- 2. which pieces are things of the scene
     lamp_frame, lamp_sil, lamp_parts = _cake_frame(w, h, extra=("lamp",))
@@ -5130,6 +5130,15 @@ def check_things():
         bad.append(f"...and the stand stays one piece: a click on its pole above the cake keeps the whole stand and not the cake: "
                    f"stand {0.0 if kl3 is None else share(th_lean, lean_parts['stand'], kl3) * 100:.0f}%, "
                    f"cake {0.0 if kl3 is None else share(th_lean, lean_parts['cake'], kl3) * 100:.0f}%; {il3}")
+    # (...and of the pole, where the network drew nothing, nothing stays with the cake - a black bit beside its plate)
+    fg_lean = eng_l._clean_fg_mask(np.clip(lean_sil * 255, 0, 255).astype(np.uint8), w, h, 70.0)[0]
+    sh_l, sw_l = th_lean.shape
+    bare_pole = (cv2.resize(lean_parts["stand"].astype(np.uint8) * 255, (sw_l, sh_l), interpolation=cv2.INTER_AREA) > 60) \
+        & (cv2.resize(fg_lean, (sw_l, sh_l), interpolation=cv2.INTER_AREA) < 26)
+    pole_left = -1 if kl2 is None else int((kl2 > 0)[bare_pole].sum())
+    if not 0 <= pole_left <= 15 or int(bare_pole.sum()) < 3000:
+        bad.append(f"...and no bit of the pole stays beside the kept cake where the network drew nothing: {pole_left} px of the 1024 copy "
+                   f"(of {int(bare_pole.sum())})")
     # the same rule on bare maps: gear in its own right keeps its rim, gear marks inside the rim of a thing are the thing's
     m_take = np.zeros((300, 300), bool)
     m_drawn = np.zeros((300, 300), bool)
@@ -5163,6 +5172,11 @@ def check_things():
     eng_o2, th_boom2 = pieces(boom_frame, boom_sil, THINGS_HULL_MAX=1.0)
     if kept(th_boom2, False, ((0.86, 0.45),), engine=eng_o2)[1]["missed"]:
         bad.append("the frame of this check must be one where only the limit of the outline rule keeps that click off the boom stand")
+    # (...and one where the click between the legs of the stool needs the outline rule. Asked here, after the rule's own
+    # question: this line switches the rule off by its limit.)
+    eng_h, th_hull = pieces(frame, sil, THINGS_HULL_MAX=0.0)
+    if kept(th_hull, False, (_STOOL_AT,), engine=eng_h)[1]["missed"] != [0]:
+        bad.append("the frame of this check must be one where the click between the legs of the stool needs the outline rule")
     # the points as they are read
     pts = ENG._thing_flips({"thingFlips": [[0.25, 0.5], {"x": 2, "y": -1}, "x", [0.1], [float("nan"), 0.2], (0.123456, 0.9)]})
     if pts != ((0.25, 0.5), (1.0, 0.0), (0.1235, 0.9)) or ENG._thing_flips({"thingFlips": "no"}) != () or ENG._thing_flips({}) != () \
@@ -5249,7 +5263,8 @@ def check_things():
            f"«Предмети»: with the tick «Стійки» alone the cake goes with the stand and the stool ({levels({k: m_tick[k] for k in ('cake', 'stand', 'stool')})} levels); "
            f"with 'keepThings' the cake stays as shot ({m_keep['cake']:.2f}) and the gear still goes; a softbox on a stand, a thing cut by "
            f"the border or standing against gear are not kept by the tick; one click keeps or takes away exactly the piece under it (the cake, the stool, "
-           f"the stand, the curtain), a second click takes it back, a click on nothing is told; the tone stages leave a kept thing alone "
+           f"the stand - also from right beside it, the curtain), a second click takes it back, a click on nothing is told; a cake that leans "
+           f"on a stand comes back alone and the stand goes whole; the tone stages leave a kept thing alone "
            f"({m_tone['cake']:.2f}); the green mask of the panel shows the cake only while it goes; without «Стійки» nothing changes"
            if not bad else "wrong:\n  " + "\n  ".join(bad))
 
