@@ -2069,6 +2069,21 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
+> **IN PROGRESS, 2026-12-04 - read this first if the release `cvp2-v4.22.0` does not exist.**
+> The owner wrote that «Стійки» removes a cake that stands on the floor with the stands, and asked for
+> a way to get «торт чи якись інший обєкт» back «однією кнопкою без пензля» (no frame was sent).
+> 4.22.0 is being built for that and is pushed as it grows: the engine (`THINGS_*`, `_taken_things`,
+> `_things_kept`, `thing_click`; parameters `keepThings`, `thingFlips`), the server (`POST
+> /session/thing`), the window (the tick «Предмети» next to «Стійки», the tool «Предмет» of the left
+> bar, key T), the check group `things`, the window scenarios and settings cases named «Предмет…».
+> The version number is 4.22.0 in the program files already. NOT done while this note stands: some or
+> all of - the list of deliberate defects (`tests/try_defects.py` still holds the list of 4.21.0 and
+> will say "out of date"), the manual, `README.md`, `tests/README.md`, the rest of this file, the
+> `.ccx` and the ZIP (rebuild both: `tools/build_ccx.py`, `tools/build_zip.py`), the full run of the
+> checks, the release, the reply to the owner (#35). Finish in that order; look at `git log` and at
+> the files to see how far it got. Nothing of 4.22.0 has been told to the owner yet. This note is
+> removed by the commit that finishes the version.
+
 _Last updated: by the agent of the first session, after reply #34 (2026-12-04). The last release is 4.21.0:
 the neutral backdrop, the server without a window, and the findings of the first review mended._
 

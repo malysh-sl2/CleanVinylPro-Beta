@@ -318,6 +318,9 @@ def cmd_run(frame_path, sil_path, preset_name, out_path, rest):
     here = np.clip(frame.astype(np.float32) * (1 - alpha) + out[:, :, :3].astype(np.float32) * alpha, 0, 255).astype(np.uint8)
     print("stats: " + json.dumps({k: v for k, v in stats.items() if not isinstance(v, (dict, list))}, ensure_ascii=False))
     print("smoke: " + json.dumps(stats.get("smoke"), ensure_ascii=False) + "; taken ready: " + ",".join(stats.get("reused_stages", [])))
+    if stats.get("things") is not None:
+        # «Предмети» (4.22.0): what "removeStands" takes away piece by piece, and what of it stays
+        print("things: " + json.dumps(stats["things"], ensure_ascii=False))
     tiles = [small(frame), small(here), small(grey3(128.0 + tone_moved(frame, here) * 12.0))]
     names = "the frame | the result here | tone moved here (x12)"
     if results:

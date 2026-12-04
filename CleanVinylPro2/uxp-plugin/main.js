@@ -6,7 +6,7 @@ const uxpShell = uxp.shell;
 const CANDIDATE_URLS = ["http://127.0.0.1:18746", "http://localhost:18746"];
 // The same number as in manifest.json and server.py. A server of another version still answers (for example the
 // previous one that was left running after an update) - the panel then says how to restart it.
-const PLUGIN_VERSION = "4.21.0";
+const PLUGIN_VERSION = "4.22.0";
 // The name as a person reads it. Since 4.18.0 the version stands next to it wherever the plugin is named: in the
 // Plugins menu and on the tab of the panel (manifest.json - "name" and the label of the panel, written there by
 // hand), in the header of the panel and in the title of the big window (below). The owner: «у назві плагіна пиши
@@ -130,6 +130,18 @@ let mixEnabled = false;
 // preset of STANDS_PRESET_IDS («Без стійок (AI)» - its name promises that). Nothing takes it off but the user.
 let standsEnabled = false;
 const STANDS_PRESET_IDS = ["clean_stands"];
+// «Предмети» (4.22.0). The tick «Стійки» takes away whatever the silhouette model outlines apart from the main
+// figure: a stand, a lamp - and a cake on the floor. The owner, 2026-12-04: «якщо є стойки і людина і торт на зимлі
+// приберає і стойки і торт… щоб торт чи якись інший обєкт можна вернути однією кнопкою без пензля».
+// Two controls, and neither is a brush:
+//   - the tick «Предмети» next to «Стійки» ("keepThings"): what stands free in the frame and does not look like a
+//     stand stays. The user's own switch like «Стійки»: kept with the settings, sent with every set of values,
+//     changed by no preset. It means something only while «Стійки» is ticked.
+//   - the tool «Предмет» of the left bar (key T): one click on a thing changes its side - one that was taken away
+//     stays, one that stayed goes; the same thing clicked twice is as it was. The server says what lies under a
+//     click and gives the list of points to send from then on (POST /session/thing; see clickThing). The points
+//     belong to the photo in the window (sessState.thingFlips): a new window starts without any, nothing saves them.
+let thingsEnabled = false;
 let cleanPasses = 1;
 // How the found defects are closed. One way is left: the full AI fill (what used to be the mode "✦ Якісний").
 // The fast mode and its button were removed in 4.7.0 at the owner's request; a "fast" kept in settings or presets
@@ -272,6 +284,9 @@ let sessState = {
   applyCancelled: false,   // ...and «Скасувати» was pressed meanwhile: the layer that comes back is not wanted
   presetNote: null,        // a preset was just clicked: say what it changed when the refresh comes back
   smokeNote: false,        // a smoke control was just used: say what the server saw of smoke when the refresh comes back
+  thingFlips: [],          // the things of this photo that were clicked with the tool «Предмет»: [[x, y], ...], 0..1
+  thingBusy: false,        // a click of that tool is with the server
+  thingsNote: "",          // ...or the tick «Предмети» was used: what to say when the new picture is there (thingsNoteText)
   note: "",                // short message in the corner of the photo (which preset was picked and why)
   cpuWarn: "",             // ...and the warning that the AI fill ran on the processor (it goes before the note)
   cpuWarnTimer: null,
@@ -627,6 +642,7 @@ function readCurrentConfig() {
     grain: getSliderVal("gSlGrain"),
     shadow: el("gChkShadow") ? el("gChkShadow").checked : true,
     removeStands: standsEnabled,
+    keepThings: thingsEnabled,
     master: getSliderVal("gSlTurbo"),
     fracFine,
     fracMed,
@@ -675,6 +691,7 @@ function normalizedPresetConfig(cfg) {
     shadow: flag(c.shadow, true),
     // (the stands are not a matter of the preset either: every set carries the tick as the user left it)
     removeStands: standsEnabled,
+    keepThings: thingsEnabled,
     master: clampSliderVal("gSlTurbo", Math.max(100, c.master ?? 100)),
     fracFine: flag(c.fracFine, true),
     fracMed: flag(c.fracMed, true),
@@ -744,6 +761,7 @@ function presetConfigToSave() {
   delete cfg.mixOn;  // (the mixer brush is the user's own switch, not a part of any preset - see mixEnabled)
   delete cfg.mix;
   delete cfg.removeStands;  // (...and so are the stands - see standsEnabled)
+  delete cfg.keepThings;    // (...with the things that stay - see thingsEnabled)
   delete cfg.bgNeutral;     // (...and the neutral backdrop - see normalizedPresetConfig)
   return cfg;
 }
@@ -939,6 +957,11 @@ function updateSliderVisuals() {
   setSliderDisabled("gSlMix", !mixEnabled);
   if (el("dlgChkStands")) el("dlgChkStands").checked = standsEnabled;
   if (el("dlgWrapStands")) el("dlgWrapStands").classList.toggle("active", standsEnabled);
+  if (el("dlgChkThings")) el("dlgChkThings").checked = thingsEnabled;
+  if (el("dlgWrapThings")) {
+    el("dlgWrapThings").classList.toggle("active", thingsEnabled && standsEnabled);
+    el("dlgWrapThings").classList.toggle("is-dim", !standsEnabled);  // (without «Стійки» nothing is taken away)
+  }
 
   if (el("gBtnDress")) {
     el("gBtnDress").textContent = dressSmoothEnabled ? "Увімк." : "Вимк.";
@@ -984,6 +1007,7 @@ function buildSettingsSnapshot() {
     mixStrength: getSliderVal("gSlMix"),
     neutral: getSliderVal("gSlNeutral"),
     standsOn: standsEnabled,
+    thingsOn: thingsEnabled,
     brushSize: sessState.brushSize,
     brushSoft: sessState.brushSoft,
     deletedDefaultIds: Array.from(new Set(deletedDefaultIds)),
@@ -1030,6 +1054,8 @@ function applySettingsSnapshot(s) {
   // they were last saved, which is the way the user left it.
   if (typeof s.standsOn === "boolean") standsEnabled = s.standsOn;
   else if (s.cfg && typeof s.cfg === "object" && typeof s.cfg.removeStands === "boolean") standsEnabled = s.cfg.removeStands;
+  // (settings saved before 4.22.0 carry no such value: the things go with the stands, as they always did)
+  if (typeof s.thingsOn === "boolean") thingsEnabled = s.thingsOn;
   if (s.activePresetId && presetsList.some((p) => p.id === s.activePresetId)) activePresetId = s.activePresetId;
   if (s.cfg && typeof s.cfg === "object") applyConfig(s.cfg);
   else updateSliderVisuals();
@@ -1497,13 +1523,21 @@ async function launchServerViaProtocol() {
     }
 
     let launchBlocked = false;
+    // What Photoshop said to the request. openExternal answers with a string - empty when the request was passed
+    // on to Windows, otherwise the reason it was not (Adobe: "an empty string on success or an error message").
+    // Up to 4.21.0 the answer was not read. It decides nothing here - what such a string looks like in his
+    // Photoshop was never seen, and the server may come up all the same - but when the server does not answer in
+    // the end, the error card repeats it: the one place that tells "Photoshop refused" from "the server failed".
+    let launchSaid = "";
     try {
       if (!uxpShell || !uxpShell.openExternal) {
         throw new Error("Неможливо викликати cleanvinyl2:// з цієї версії Photoshop");
       }
-      await uxpShell.openExternal("cleanvinyl2://start");
-    } catch (_) {
+      const said = await uxpShell.openExternal("cleanvinyl2://start");
+      if (typeof said === "string") launchSaid = said.trim();
+    } catch (err) {
       launchBlocked = true;
+      launchSaid = err && err.message ? String(err.message) : "";
     }
 
     if (!launchBlocked) {
@@ -1549,7 +1583,8 @@ async function launchServerViaProtocol() {
     }
 
     showServerErrorCard(
-      "ERROR: Не вдалося запустити сервер через кнопку ▶ (порт 18746 не відповідає)."
+      "ERROR: Не вдалося запустити сервер через кнопку ▶ (порт 18746 не відповідає)." +
+      (launchSaid ? ` Photoshop на запит запуску відповів: «${escapeHtml(launchSaid.slice(0, 300))}».` : "")
     );
     return false;
   })();
@@ -2304,9 +2339,10 @@ function setActiveTool(toolName) {
   if (el("dlgToolPan")) el("dlgToolPan").className = "r4m-tool-btn" + (toolName === "pan" ? " pan-active" : "");
   if (el("dlgToolBrush")) el("dlgToolBrush").className = "r4m-tool-btn" + (toolName === "brush" ? " active" : "");
   if (el("dlgToolEraser")) el("dlgToolEraser").className = "r4m-tool-btn" + (toolName === "eraser" ? " eraser-active" : "");
+  if (el("dlgToolThing")) el("dlgToolThing").className = "r4m-tool-btn" + (toolName === "thing" ? " thing-active" : "");
   const vp = el("dlgViewport");
   if (vp) {
-    vp.style.cursor = toolName === "pan" ? "grab" : "crosshair";
+    vp.style.cursor = toolName === "pan" ? "grab" : (toolName === "thing" ? "pointer" : "crosshair");
   }
   refreshBrushCursor();  // (B / E / H: the ring takes the colour of the tool, or goes away, without a mouse move)
 }
@@ -2359,7 +2395,8 @@ function keepKeysInWindow(evenWhileTyping) {
   if (evenWhileTyping !== true && typingInWindow()) return;
   try { vp.focus(); } catch (_) {}
   if (document.activeElement !== vp) {
-    const btn = el(sessState.tool === "pan" ? "dlgToolPan" : sessState.tool === "brush" ? "dlgToolBrush" : "dlgToolEraser");
+    const btn = el(sessState.tool === "pan" ? "dlgToolPan" : sessState.tool === "brush" ? "dlgToolBrush"
+      : sessState.tool === "thing" ? "dlgToolThing" : "dlgToolEraser");
     try { if (btn && btn !== a && typeof btn.focus === "function") btn.focus(); } catch (_) {}
   }
 }
@@ -2744,8 +2781,19 @@ function previewSettingsSignature() {
   return JSON.stringify([
     c.spots, c.scuffs, c.blur, c.cycCurve, c.cycCurve > 0 ? c.cycDepth : 0, c.feather, !!c.seamOn, c.seam, c.edge, !!c.smokeOn, c.smoke, c.grain,
     !!c.shadow, !!c.removeStands, c.master, !!c.fracFine, !!c.fracMed, !!c.fracLarge, c.cleanPasses, c.speedMode,
-    c.strayHair, !!c.mixOn, c.mixOn ? c.mix : 0, c.bgNeutral
+    c.strayHair, !!c.mixOn, c.mixOn ? c.mix : 0, c.bgNeutral,
+    // (the things that stay are read only with «Стійки» - as the server reads them)
+    !!c.removeStands && !!c.keepThings, c.removeStands ? sessState.thingFlips : []
   ]);
+}
+
+// The values a request of the big window carries: the controls, the AUTO button of the fractions, and the things
+// of this photo that were clicked with the tool «Предмет» (see thingsEnabled).
+function sessionParams() {
+  const params = readCurrentConfig();
+  params.autoFractions = fracAuto;
+  if (sessState.thingFlips.length > 0) params.thingFlips = sessState.thingFlips.map((p) => [p[0], p[1]]);
+  return params;
 }
 
 function previewMatchesSettings() {
@@ -2904,8 +2952,7 @@ async function runExactPreview() {
   const jobId = makeJobId();
   const sigAtSend = previewSettingsSignature();
   const refine = previewMatchesSettings();  // the same values as on screen: only the quick picture becomes exact
-  const params = readCurrentConfig();
-  params.autoFractions = fracAuto;
+  const params = sessionParams();
   jobs.add(jobId);
   sessState.exactJob = jobId;
   sessState.exactSig = sigAtSend;
@@ -2972,6 +3019,8 @@ function takeRecomputeAnswer(d, sigAtSend, params, refine) {
   }
   // Nothing was touched while the server was busy -> the picture that came back is for the current settings.
   const untouched = previewSettingsSignature() === sigAtSend;
+  // (a clicked thing the server no longer finds: its point is dropped - the picture is the same without it)
+  const lostThings = untouched ? dropMissedThings(d.things, params) : 0;
   if (d.auto_fractions && (untouched || (params.autoFractions && fracAuto))) {
     fracFine = !!d.auto_fractions.fracFine;
     fracMed = !!d.auto_fractions.fracMed;
@@ -2981,7 +3030,14 @@ function takeRecomputeAnswer(d, sigAtSend, params, refine) {
   if (fresh && d.history) setEditHistory(d.history);  // the brush strokes live on through a refresh, and so do their steps
   sessState.lastStats = d.stats || null;
   sessState.previewSyncedSig = untouched ? previewSettingsSignature() : sigAtSend;
-  if (sessState.presetNote && untouched) {
+  if (lostThings > 0) {
+    sessState.presetNote = null;
+    sessState.smokeNote = false;
+    sessState.thingsNote = "";
+    const lostText = "Предмет: після перерахунку програма не знайшла річ на місці клацання — вона знову як без клацання. Потрібна інакше? Клацніть по ній ще раз.";
+    showPreviewNote(lostText, 12000);
+    sayInWindow(lostText);
+  } else if (sessState.presetNote && untouched) {
     const note = sessState.presetNote;
     sessState.presetNote = null;
     sessState.smokeNote = false;
@@ -2992,6 +3048,12 @@ function takeRecomputeAnswer(d, sigAtSend, params, refine) {
     const smokeText = smokeNoteText(d.smoke);
     showPreviewNote(smokeText, 12000);
     if (smokeText) sayInWindow(smokeText);
+  } else if (sessState.thingsNote && untouched) {
+    // (the tick «Предмети» or a click of the tool «Предмет»: what became of the things, in the corner and in the strip)
+    const thingsText = thingsNoteText(sessState.thingsNote, d.things);
+    sessState.thingsNote = "";
+    showPreviewNote(thingsText, 10000);
+    if (thingsText) sayInWindow(thingsText);
   } else if (sessState.note && !refine) {
     showPreviewNote("");  // the note on screen described the picture that has just been replaced
   }
@@ -3076,6 +3138,128 @@ function smokeNoteText(sm) {
 // without these words the smoke would be cleaned away silently.
 function smokeOffHintText(sm) {
   return `Схоже, у кадрі є дим (${percentOfFrame(sm.share)} кадру), а захист диму вимкнено — дим чиститься як звичайний фон. Щоб його зберегти, поставте галочку з димом угорі.`;
+}
+
+// «Предмети»: 1 предмет, 2 предмети, 5 предметів
+function thingsCountText(n) {
+  const k = Math.max(0, Math.round(Number(n) || 0));
+  const last = k % 10;
+  const tens = k % 100;
+  const word = last === 1 && tens !== 11 ? "предмет" : (last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "предмети" : "предметів");
+  return `${k} ${word}`;
+}
+
+// What the server says about the things with every answer of the big window while «Стійки» is ticked (`th`):
+// { found: pieces that «Стійки» takes away by itself, free: how many of them are things of the scene (they stand
+//   free and do not look like a stand), kept: how many stay now, missed: clicks that hit nothing,
+//   keep: the tick «Предмети» was sent, flips: how many clicked points were sent }.
+// `why`: what the user has just done - "on" / "off": the tick «Предмети»; "kept" / "gone": a click of the tool.
+function thingsNoteText(why, th) {
+  const known = !!th && typeof th === "object";
+  if (why === "kept") return "✓ Предмет лишається в кадрі. Клацнути по ньому ще раз — і його знову буде прибрано.";
+  if (why === "gone") return "✓ Предмет прибрано з кадру. Клацнути по тому самому місцю ще раз — і він повернеться.";
+  if (why === "off") return "Предмети знято: разом зі стійками прибирається все, що стоїть окремо від людини. Одну річ можна лишити клацанням — інструмент «Предмет» ліворуч (T).";
+  if (why !== "on") return "";
+  if (!known) return "✓ Предмети: речі, що стоять у кадрі окремо й не схожі на стійку, лишаються.";
+  if (th.free > 0) {
+    return `✓ Предмети: ${thingsCountText(th.free)} лишаю в кадрі — те, що стоїть окремо й не схоже на стійку. Зайве прибере одне клацання інструментом «Предмет» ліворуч (T).`;
+  }
+  return "Предмети: окремих речей у цьому кадрі програма не знайшла — нічого не змінилося. Якщо зникла потрібна річ, клацніть по ній інструментом «Предмет» ліворуч (T).";
+}
+
+// The window has just opened with «Стійки» on and the frame has a thing of the scene that went with the stands:
+// without these words it would be gone silently (the owner's cake).
+function thingsOffHintText(th) {
+  const what = th.free === 1 ? "окрему річ" : `окремі речі (${th.free})`;
+  return `Разом зі стійками прибрано й ${what}, що стоїть у кадрі. Потрібна? Поставте галочку «Предмети» або клацніть по ній інструментом «Предмет» ліворуч (T).`;
+}
+
+// A recompute answers that a clicked point hits nothing any more ("missed": the outlines of the things moved with
+// a slider - the edge, the smoke). The thing under it is then as the ticks leave it, and the point would only wait
+// to change some thing later: it is dropped, and the caller says so. Only while the list of the window is still
+// the one this request carried. Returns how many points were dropped.
+function dropMissedThings(th, params) {
+  const sent = params && Array.isArray(params.thingFlips) ? params.thingFlips : [];
+  const missed = th && Array.isArray(th.missed) ? th.missed : [];
+  if (missed.length === 0 || sent.length === 0) return 0;
+  if (JSON.stringify(sent) !== JSON.stringify(sessState.thingFlips)) return 0;
+  const left = sent.filter((p, j) => !missed.includes(j)).map((p) => [p[0], p[1]]);
+  const dropped = sent.length - left.length;
+  if (dropped > 0) sessState.thingFlips = left;
+  return dropped;
+}
+
+// The tool «Предмет» is taken in hand (its button, or the key T).
+function pickThingTool() {
+  setActiveTool("thing");
+  if (!sessState.open || !sessState.id) return;
+  if (!standsEnabled) {
+    sayInWindow("Інструмент «Предмет» працює разом із галочкою «Стійки»: без неї програма нічого не прибирає з кадру, тож і повертати нічого.");
+    return;
+  }
+  // (on the cleaned photo a thing that was taken away cannot be seen - and it is the one to click)
+  if (sessState.view === "result") setView("original");
+  sayInWindow("Предмет: клацніть по речі, яку треба лишити в кадрі, — торт, стілець, іграшка. Показано оригінал, щоб її було видно. Клацання по речі, що лишилася, прибирає її. Малювати нічого не треба.");
+}
+
+// One click of the tool «Предмет» on the photo (pt: 0..1 of its width and height). The server says whether one
+// of the things that «Стійки» takes away lies there and gives the list of points to send from now on; then the
+// exact picture is asked for, as after a tick.
+async function clickThing(pt) {
+  const sid = sessState.id;
+  if (!sid || !pt || sessState.isApplying || sessState.thingBusy) return false;
+  if (!standsEnabled) {
+    sayInWindow("Інструмент «Предмет» працює разом із галочкою «Стійки»: без неї програма нічого не прибирає з кадру, тож і повертати нічого.");
+    return false;
+  }
+  sessState.thingBusy = true;
+  let d = null;
+  let failed = "";
+  try {
+    const r = await fetch(`${SERVER_URL}/session/thing`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sid, x: pt.x, y: pt.y, params: sessionParams() })
+    });
+    if (r.status === 404 || r.status === 405) {
+      throw new Error("запущено стару версію сервера — перезапустіть його (кнопка «Перезапустити» на панелі).");
+    }
+    if (!r.ok) {
+      let msg = `помилка (${r.status})`;
+      try { const j = await r.json(); if (j.error) msg = j.error; } catch (_) {}
+      throw new Error(msg);
+    }
+    d = await r.json();
+  } catch (err) {
+    failed = err && err.message ? err.message : String(err);
+  } finally {
+    sessState.thingBusy = false;
+  }
+  if (sessState.id !== sid || !sessState.open) return false;  // that window is closed
+  if (failed) {
+    sayInWindow("Предмет: " + failed);
+    return false;
+  }
+  if (!d || !d.hit) {
+    const why = d && d.reason;
+    sayInWindow(why === "stands_off"
+      ? "Інструмент «Предмет» працює разом із галочкою «Стійки»: без неї програма нічого не прибирає з кадру."
+      : why === "unknown"
+        ? "Предмет: кадр ще не пораховано — клацніть ще раз за мить."
+        : why === "full"
+          ? "Предмет: змінено вже дуже багато речей у цьому кадрі. Клацніть по одній зі змінених, щоб повернути її як було."
+          : "Предмет: у цьому місці програма нічого не прибирає. Клацніть по самій речі (на оригіналі її видно: кнопка «До / Після»).");
+    return false;
+  }
+  if (Array.isArray(d.flips)) {
+    sessState.thingFlips = d.flips
+      .filter((p) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+      .map((p) => [Number(p[0]), Number(p[1])]);
+  }
+  sessState.thingsNote = d.kept ? "kept" : "gone";
+  sayInWindow(d.kept ? "Предмет лишається в кадрі — перераховую…" : "Предмет прибирається з кадру — перераховую…");
+  recomputeExactNow();
+  return true;
 }
 
 // A smoke control was used: once the refreshed preview is back, say what the server saw of smoke. (On most frames
@@ -3210,8 +3394,7 @@ async function recomputeInteractiveSession(preserveEdits = true, quick = false) 
       recomputeAbortCtrl = null;
     }
 
-    const params = readCurrentConfig();
-    params.autoFractions = fracAuto;
+    const params = sessionParams();
     const payload = { session_id: sid, params, preserve_edits: preserveEdits };
     if (quick) payload.quick = true;
     else payload.jobId = jobId;
@@ -3252,6 +3435,7 @@ async function recomputeInteractiveSession(preserveEdits = true, quick = false) 
     if (!newest()) return false;
     sessState.presetNote = null;
     sessState.smokeNote = false;
+    sessState.thingsNote = "";
     if (err && err.name === "AbortError") {
       if (el("dlgHoverHint")) el("dlgHoverHint").textContent = quick ? "Оновлення перегляду перервано." : "Перерахунок скасовано.";
     } else {
@@ -3355,6 +3539,10 @@ async function openInteractiveWorkspace() {
   setMainButtonsDisabled(true);
   opStartMs = Date.now();
   updateProgressUI(4, "Читання фото з Photoshop...", "panel");
+  // (the things clicked in the photo before belong to that photo: this one starts without any)
+  sessState.thingFlips = [];
+  sessState.thingBusy = false;
+  sessState.thingsNote = "";
 
   let captured = null;
   try {
@@ -3543,8 +3731,19 @@ async function openInteractiveWorkspace() {
       // The stands tick is remembered from the last photo (4.18.0): when the window opens with it, that is said -
       // things at the borders of the frame are gone, and the user did not ask for it this time.
       const standsNote = untouched && standsEnabled ? "Стійки прибираються: галочка «Стійки» стоїть, як ви її лишили." : "";
-      const openNote = [autoNote, standsNote, smokeNote].filter(Boolean).join(" ");
-      if (openNote) showPreviewNote(openNote, smokeNote ? 12000 : 8000);
+      // ...and what became of the things of the scene (4.22.0): with the tick «Предмети» how many stay, without
+      // it - that one went with the stands (the owner's cake) and how to get it back. Said in the strip as well:
+      // the note in the corner goes away by itself.
+      const things = res.things || (res.stats && res.stats.things) || null;
+      let thingsNote = "";
+      if (untouched && standsEnabled && things && things.free > 0) {
+        thingsNote = thingsEnabled
+          ? `Предмети: ${thingsCountText(things.free)} лишаю в кадрі (галочка «Предмети»); зайве прибере клацання інструментом «Предмет» ліворуч (T).`
+          : thingsOffHintText(things);
+      }
+      const openNote = [autoNote, standsNote, thingsNote, smokeNote].filter(Boolean).join(" ");
+      if (openNote) showPreviewNote(openNote, smokeNote || thingsNote ? 12000 : 8000);
+      if (thingsNote) sayInWindow(thingsNote);
       // what the first scan took - and a warning when its AI fill ran on the processor (it goes before the note)
       noteComputeStats(res.stats);
 
@@ -3593,6 +3792,8 @@ async function openInteractiveWorkspace() {
     sessState.previewBusy = false;
     sessState.presetNote = null;
     sessState.smokeNote = false;
+    sessState.thingsNote = "";
+    sessState.thingFlips = [];  // (the clicked things belong to the photo that is being closed)
     showPreviewNote("");
     stopProgressPolling();
     stopModalTimer();
@@ -3623,8 +3824,7 @@ async function applyInteractiveResultToPhotoshop() {
   cancelPreviewTimer();
   cancelExactTimer();
   updatePreviewBadge();
-  const applyParams = readCurrentConfig();
-  applyParams.autoFractions = fracAuto;
+  const applyParams = sessionParams();
   // The exact picture for these very values is being computed in the background right now: Apply waits for that
   // run instead of stopping it and computing the same frame from the start.
   const followBackground = exactJobs.size > 0 && sessState.exactSig === previewSettingsSignature();
@@ -4504,11 +4704,32 @@ function initEvents() {
   // settings, the next photo opens with it.
   onCheck("dlgChkStands", () => {
     standsEnabled = !!el("dlgChkStands").checked;
+    sessState.thingsNote = "";
     updateSliderVisuals();
     scheduleSaveSettings();
     sayInWindow(standsEnabled
       ? "✓ Прибирати стійки: штативи, дроти, чорні штори й паркет по краях кадру буде стерто. Тіні людини лишаються. Галочка стоятиме й на наступних фото, доки ви її не знімете."
       : "Стійки, дроти й прилади лишаються в кадрі недоторканими. Галочка лишиться знятою й на наступних фото, доки ви її не поставите.");
+    recomputeExactNow();
+  });
+
+  // «Предмети» (4.22.0): of what «Стійки» takes away, the things of the scene stay. The user's own switch, kept
+  // with the settings like «Стійки» (see thingsEnabled). Without «Стійки» it changes nothing - and says so.
+  onCheck("dlgChkThings", () => {
+    thingsEnabled = !!el("dlgChkThings").checked;
+    updateSliderVisuals();
+    scheduleSaveSettings();
+    if (!standsEnabled) {
+      sessState.thingsNote = "";
+      sayInWindow(thingsEnabled
+        ? "Предмети: галочку запам’ятано, але вона діє лише разом зі «Стійками» — зараз програма нічого не прибирає з кадру."
+        : "Предмети знято. (Галочка діє лише разом зі «Стійками».)");
+      return;
+    }
+    sessState.thingsNote = thingsEnabled ? "on" : "off";
+    sayInWindow(thingsEnabled
+      ? "✓ Предмети: те, що стоїть у кадрі окремо й не схоже на стійку (торт, стілець, іграшка), лишається — перераховую…"
+      : "Предмети знято: разом зі стійками прибирається все, що стоїть окремо від людини, — перераховую…");
     recomputeExactNow();
   });
 
@@ -4702,6 +4923,9 @@ function initEvents() {
     }
   });
 
+  // «Предмет»: one click on a thing leaves it in the frame, or takes it away (see thingsEnabled)
+  if (el("dlgToolThing")) el("dlgToolThing").addEventListener("click", () => pickThingTool());
+
   el("dlgToolInvert").addEventListener("click", async () => {
     const d = await sendMaskEditOp("invert");
     if (d) sayInWindow("Маску інвертовано: шар тепер діє там, де не діяв. Зони видно кнопкою «Маска»; скасувати — Ctrl + Z.");
@@ -4788,6 +5012,13 @@ function initEvents() {
       return;
     }
 
+    if (e.button === 0 && sessState.tool === "thing") {
+      // (on whatever is on screen - the original as well: a thing that was taken away is seen only there)
+      e.preventDefault();
+      clickThing(pt);
+      return;
+    }
+
     if (e.button === 0 && (sessState.tool === "brush" || sessState.tool === "eraser")) {
       e.preventDefault();
       if (!sessState.id) return;                         // nothing to draw on while the first scan is running
@@ -4857,6 +5088,8 @@ function initEvents() {
       setActiveTool("eraser");
     } else if (e.key === "h" || e.key === "H" || e.key === "р" || e.key === "Р") {
       setActiveTool("pan");
+    } else if (!(e.ctrlKey || e.metaKey || e.altKey) && (e.key === "t" || e.key === "T" || e.key === "е" || e.key === "Е")) {
+      pickThingTool();
     }
   };
   const onWindowKeyUp = (e) => {

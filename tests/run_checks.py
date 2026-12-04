@@ -4900,6 +4900,434 @@ def check_stands():
            "without the tick nothing is touched" if not bad else "wrong:\n  " + "\n  ".join(bad))
 
 
+def _cake_frame(w=1500, h=2000, cake_at=(0.27, 0.86), cake_in_matte=True, extra=()):
+    """
+    The owner's frame of 2026-12-04, drawn: «якщо є стойки і людина і торт на зимлі приберає і стойки і торт».
+    On a plain studio frame with a person in the middle:
+      stand    a black stand with a foot, free in the frame - thin and dark: gear;
+      curtain  a black curtain at the left border - black and large: gear;
+      stool    a dark stool with thin legs, free on the floor right of the person - thin and dark: the rules for
+               gear take it, the matting network does not draw it;
+      cake     a light two-tier cake on a plate, with a candle and a contact shadow, on the floor left of the
+               person (`cake_at`: its foot, 0..1). cake_in_matte: the matting network draws it apart from the
+               person - that is why "remove the stands" takes it;
+      extra    "lamp": a softbox on a stand, free in the frame, drawn whole by the network - a light box on a long
+               thin dark pole.
+    Returns (frame, silhouette 1024, parts: bool maps).
+    """
+    img, sil = H.make_studio_image(w, h, n_dust=40, n_hair=0, seed=41)
+    person = cv2.resize(sil, (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+
+    def line(p0, p1, thick):
+        m = np.zeros((h, w), np.float32)
+        cv2.line(m, (int(p0[0] * w), int(p0[1] * h)), (int(p1[0] * w), int(p1[1] * h)), 1.0, thick, cv2.LINE_AA)
+        return m
+
+    def poly(pts):
+        m = np.zeros((h, w), np.float32)
+        cv2.fillPoly(m, [np.array([(int(x * w), int(y * h)) for x, y in pts], np.int32)], 1.0, cv2.LINE_AA)
+        return m
+
+    hard = lambda m: cv2.GaussianBlur(m, (0, 0), 1.5)  # noqa: E731
+    dark = dict(
+        stand=(hard(np.maximum(line((0.93, 0.28), (0.93, 0.80), 12), line((0.93, 0.80), (0.88, 0.83), 10))), 0.94),
+        curtain=(hard(poly([(0.0, 0.0), (0.085, 0.0), (0.085, 0.50), (0.0, 0.56)])), 0.97),
+        stool=(hard(np.maximum(line((0.70, 0.74), (0.80, 0.74), 14),
+                               np.maximum(line((0.71, 0.74), (0.70, 0.86), 10), line((0.79, 0.74), (0.80, 0.86), 10)))), 0.92),
+    )
+    drawn = np.zeros((h, w), np.uint8)       # what the matting network draws besides the person
+    if "lamp" in extra:
+        dark["lamp_pole"] = (hard(np.maximum(line((0.22, 0.15), (0.22, 0.60), 12), line((0.22, 0.60), (0.18, 0.63), 10))), 0.94)
+    f = img.astype(np.float32)
+    for part, gone in dark.values():
+        f *= (1.0 - gone * part)[..., None]
+    parts = {name: part > 0.5 for name, (part, _) in dark.items()}
+    if "lamp" in extra:
+        drawn[parts["lamp_pole"]] = 255
+        box = np.zeros((h, w), np.uint8)
+        cv2.rectangle(box, (int(0.16 * w), int(0.06 * h)), (int(0.28 * w), int(0.15 * h)), 255, -1)
+        f[box > 0] = (236, 234, 228)
+        parts["lamp_box"] = box > 0
+        drawn[box > 0] = 255
+
+    # the cake: a plate, two tiers, a candle - light and coloured, with a soft contact shadow
+    cx, cy = int(cake_at[0] * w), int(cake_at[1] * h)
+    cake = np.zeros((h, w), np.uint8)
+    shadow = np.zeros((h, w), np.float32)
+    cv2.ellipse(shadow, (cx + 12, cy + 6), (int(0.075 * w), int(0.012 * h)), 0, 0, 360, 1.0, -1)
+    f *= (1.0 - 0.30 * cv2.GaussianBlur(shadow, (0, 0), 9))[..., None]
+    for x0, y0, x1, y1, colour in (
+            (-0.065, -0.006, 0.065, 0.0, (232, 232, 236)),          # the plate
+            (-0.052, -0.050, 0.052, -0.006, (236, 170, 186)),       # the lower tier
+            (-0.034, -0.085, 0.034, -0.050, (248, 236, 214)),       # the upper tier
+            (-0.003, -0.110, 0.003, -0.085, (210, 60, 60))):        # the candle
+        a, b = (cx + int(x0 * w), cy + int(y0 * h)), (cx + int(x1 * w), cy + int(y1 * h))
+        cv2.rectangle(cake, a, b, 255, -1)
+        cv2.rectangle(f, a, b, colour, -1)
+    for k in range(-3, 4):
+        cv2.circle(f, (cx + k * int(0.014 * w), cy - int(0.050 * h)), int(0.006 * w), (120, 70, 50), -1)
+    parts["cake"] = cake > 0
+    if cake_in_matte:
+        drawn[cake > 0] = 255
+    f[person] = img[person]
+    f += np.random.default_rng(42).normal(0.0, 1.2, (h, w, 1)).astype(np.float32)
+    matte = np.maximum(sil, cv2.resize(drawn, (1024, 1024), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0)
+    parts["person"] = person
+    return np.clip(f, 0, 255).astype(np.uint8), matte, parts
+
+
+# where the things of _cake_frame are clicked (0..1 of the width and the height)
+_CAKE_AT, _STOOL_AT, _STAND_AT, _WALL_AT = (0.27, 0.83), (0.75, 0.80), (0.93, 0.50), (0.50, 0.05)
+
+
+def check_things():
+    """
+    «Предмети» (4.22.0): of what "remove the stands" takes away, the things of the scene can stay - by the tick
+    ("keepThings") or by one click on the thing ("thingFlips", /session/thing). See THINGS_GEAR_MAX of engine.py.
+    The owner: «якщо є стойки і людина і торт на зимлі приберає і стойки і торт… щоб торт чи якись інший обєкт можна
+    вернути однією кнопкою без пензля».
+    """
+    bad = []
+    w, h = 1500, 2000
+    frame, sil, parts = _cake_frame(w, h)
+
+    def pieces(fr, matte, **consts):
+        """(the engine, the map of _taken_things) for a frame; `consts`: constants of the engine to change."""
+        eng = H.make_engine(E, matte)
+        for name_c, value_c in consts.items():
+            setattr(eng, name_c, value_c)
+        fh, fw = fr.shape[:2]
+        fg, core = eng._clean_fg_mask(np.clip(matte * 255, 0, 255).astype(np.uint8), fw, fh, 70.0)
+        lines = {}
+        eng._compute_protection_maps_small(fr, fg, core, 80.0, False, True, smoke_auto=True, gear_body=True, smoke_faint=True, lines_out=lines)
+        return eng, lines.get("things")
+
+    def share(things_map, part, of):
+        """How much of a part of the frame is: "taken" away, a "free" thing of the scene, or in the map `of`."""
+        sh, sw = things_map.shape
+        small = cv2.resize(part.astype(np.uint8) * 255, (sw, sh), interpolation=cv2.INTER_AREA) > 60
+        if isinstance(of, str):
+            return float(((things_map > 0) if of == "taken" else (things_map >= ENG.THING_FREE))[small].mean())
+        return 0.0 if of is None else float((of > 0)[small].mean())
+
+    names = ("cake", "stand", "curtain", "stool")
+    said = lambda d: ", ".join(f"{k} {v * 100:.0f}%" for k, v in d.items())  # noqa: E731
+
+    # ---- 1. what is taken away, piece by piece
+    eng, th = pieces(frame, sil)
+    if th is None:
+        bad.append("the maps do not tell the pieces that are taken away")
+        report("things", False, "wrong:\n  " + "\n  ".join(bad))
+        return
+    taken = {k: share(th, parts[k], "taken") for k in names}
+    free = {k: share(th, parts[k], "free") for k in names}
+    if min(taken.values()) < 0.95:
+        bad.append(f"the frame of this check must be one where the tick takes all four away: {said(taken)}")
+    if free["cake"] < 0.95 or max(free[k] for k in ("stand", "curtain", "stool")) > 0.0:
+        bad.append(f"the cake - and only the cake - must be a thing of the scene: {said(free)}")
+    _, th_plain = pieces(*_cake_frame(w, h, cake_in_matte=False)[:2])
+    cake_plain = share(th_plain, parts["cake"], "taken")
+    if cake_plain > 0.02:
+        bad.append(f"a cake the network does not draw must not be taken away at all (this is why the tick takes it): {cake_plain * 100:.0f}%")
+
+    def kept(things_map, keep, flips, engine=None):
+        keep_s, info = (engine or eng)._things_kept(things_map, keep, tuple(flips))
+        return keep_s, info
+
+    k0, i0 = kept(th, False, ())
+    k1, i1 = kept(th, True, ())
+    if k0 is not None or (i0["found"], i0["free"], i0["kept"]) != (4, 1, 0):
+        bad.append(f"the plain tick: four pieces, one of them a thing of the scene, nothing stays: {i0}")
+    if k1 is None or (i1["found"], i1["free"], i1["kept"]) != (4, 1, 1) or share(th, parts["cake"], k1) < 0.95 \
+            or max(share(th, parts[k], k1) for k in ("stand", "curtain", "stool")) > 0.0:
+        bad.append(f"'keepThings': the cake stays, the stand, the curtain and the stool go: {i1}")
+    # a click changes the side of the piece under it - and of no other
+    clicks = (("the cake", _CAKE_AT, "cake"), ("between the legs of the stool", _STOOL_AT, "stool"), ("the stand", _STAND_AT, "stand"),
+              ("the curtain", (0.02, 0.20), "curtain"))
+    for label, at, name in clicks:
+        k2, i2 = kept(th, False, (at,))
+        got = {k: share(th, parts[k], k2) for k in names}
+        if i2["missed"] or i2["kept"] != 1 or got[name] < 0.95 or max(v for k, v in got.items() if k != name) > 0.0:
+            bad.append(f"a click on {label} must leave that piece - whole, and alone - in the frame: {said(got)}; {i2}")
+    k3, i3 = kept(th, True, (_CAKE_AT,))
+    if k3 is not None or i3["kept"] != 0:
+        bad.append(f"with 'keepThings' a click on the cake takes it away again: {i3}")
+    k4, i4 = kept(th, False, (_CAKE_AT, (0.27, 0.80)))
+    if k4 is not None or i4["kept"] != 0 or i4["missed"]:
+        bad.append(f"two clicks on the same thing leave it as it was: {i4}")
+    for label, at in (("the empty wall", _WALL_AT), ("the person", (0.50, 0.50)), ("the floor far from everything", (0.50, 0.97))):
+        k5, i5 = kept(th, False, (at,))
+        if k5 is not None or i5["missed"] != [0]:
+            bad.append(f"a click on {label} hits nothing and is told so: {i5}")
+    k6, i6 = kept(th, False, ((0.05, 0.80),))      # 0.045 of the width left of the plate: not on the cake
+    if k6 is not None or i6["missed"] != [0]:
+        bad.append(f"a click beside the cake (further than THINGS_REACH) hits nothing: {i6}")
+    near_px = 0.5 * ENG.THINGS_REACH * max(w, h) / w   # half the reach, as a share of the width
+    k7, i7 = kept(th, False, ((0.93 + 6.0 / w + near_px, 0.50),))
+    if k7 is None or share(th, parts["stand"], k7) < 0.95:
+        bad.append(f"a click right beside the thin stand (within THINGS_REACH) counts as on it: {i7}")
+    # (the outline rule is for things with thin parts, not for what covers a large part of the frame)
+    _, th_hull = pieces(frame, sil, THINGS_HULL_MAX=0.0)
+    if kept(th_hull, False, (_STOOL_AT,), engine=pieces(frame, sil, THINGS_HULL_MAX=0.0)[0])[1]["missed"] != [0]:
+        bad.append("the frame of this check must be one where the click between the legs of the stool needs the outline rule")
+
+    # ---- 2. which pieces are things of the scene
+    lamp_frame, lamp_sil, lamp_parts = _cake_frame(w, h, extra=("lamp",))
+    _, th_lamp = pieces(lamp_frame, lamp_sil)
+    lamp_free = {k: share(th_lamp, lamp_parts[k], "free") for k in ("lamp_box", "lamp_pole", "cake")}
+    lamp_taken = {k: share(th_lamp, lamp_parts[k], "taken") for k in ("lamp_box", "lamp_pole", "cake")}
+    if min(lamp_taken.values()) < 0.95:
+        bad.append(f"a softbox on a stand that the network drew is taken away by the tick: {said(lamp_taken)}")
+    if lamp_free["cake"] < 0.95 or max(lamp_free[k] for k in ("lamp_box", "lamp_pole")) > 0.0:
+        bad.append(f"a softbox on a stand is no thing of the scene, though the network drew it whole and it stands free: {said(lamp_free)}")
+    # (it is the long thin dark pole that tells it: without that rule it would stay with the cake)
+    _, th_len = pieces(lamp_frame, lamp_sil, THINGS_POLE_LEN=9.0)
+    if share(th_len, lamp_parts["lamp_box"], "free") < 0.95:
+        bad.append("the frame of this check must be one where the softbox is told by its pole alone")
+    # a thing that is cut by the border of the frame, or stands against gear, is not kept by the tick - a click keeps it
+    edge_frame, edge_sil, edge_parts = _cake_frame(w, h, cake_at=(0.27, 0.999))
+    eng_e, th_edge = pieces(edge_frame, edge_sil)
+    ke, ie = kept(th_edge, True, (), engine=eng_e)
+    ke2, ie2 = kept(th_edge, True, ((0.27, 0.97),), engine=eng_e)
+    if share(th_edge, edge_parts["cake"], "free") > 0.0 or ke is not None:
+        bad.append(f"a cake cut by the lower border is not kept by the tick (what comes in over a border is gear as a rule): {ie}")
+    if ke2 is None or share(th_edge, edge_parts["cake"], ke2) < 0.95:
+        bad.append(f"...but one click on it keeps it: {ie2}")
+    by_frame, by_sil, by_parts = _cake_frame(w, h, cake_at=(0.155, 0.50))     # its plate touches the curtain
+    eng_b, th_by = pieces(by_frame, by_sil)
+    kb, ib = kept(th_by, True, (), engine=eng_b)
+    kb2, ib2 = kept(th_by, False, ((0.155, 0.47),), engine=eng_b)
+    if kb is not None:
+        bad.append(f"a cake that stands against the black curtain is not kept by the tick (it hangs together with gear): {ib}")
+    if kb2 is None or share(th_by, by_parts["cake"], kb2) < 0.95 or share(th_by, by_parts["curtain"], kb2) > 0.02:
+        bad.append(f"...a click on it keeps the cake alone, the curtain still goes: cake {share(th_by, by_parts['cake'], kb2) * 100:.0f}%, "
+                   f"curtain {share(th_by, by_parts['curtain'], kb2) * 100:.0f}%; {ib2}")
+    # the points as they are read
+    pts = ENG._thing_flips({"thingFlips": [[0.25, 0.5], {"x": 2, "y": -1}, "x", [0.1], [float("nan"), 0.2], (0.123456, 0.9)]})
+    if pts != ((0.25, 0.5), (1.0, 0.0), (0.1235, 0.9)) or ENG._thing_flips({"thingFlips": "no"}) != () or ENG._thing_flips({}) != () \
+            or len(ENG._thing_flips({"thingFlips": [[0.5, 0.5]] * 500})) != ENG.THINGS_FLIPS_MAX:
+        bad.append(f"the points of 'thingFlips' are read as pairs inside the frame, broken ones dropped, no more than {ENG.THINGS_FLIPS_MAX}: {pts}")
+
+    # ---- 3. the result
+    base = dict(H.STD, speedMode="fast", scuffs=40, blur=0, cycCurve=0, seamOn=True, smokeOn=False)
+    gray = lambda im: im.astype(np.float32).mean(axis=2)  # noqa: E731
+    g0 = gray(frame)
+
+    def run(**params):
+        out, stats = _quiet(H.make_engine(E, sil).process, frame, 8, dict(base, **params))
+        return out, stats
+
+    def moved(out):
+        g = gray(_comp(frame, out))
+        return {k: float(np.abs(g - g0)[parts[k]].mean()) for k in names + ("person",)}
+
+    levels = lambda d: ", ".join(f"{k} {v:.1f}" for k, v in d.items())  # noqa: E731
+    out_off, st_off = run(removeStands=False)
+    out_tick, st_tick = run(removeStands=True)
+    out_keep, st_keep = run(removeStands=True, keepThings=True)
+    m_off, m_tick, m_keep = moved(out_off), moved(out_tick), moved(out_keep)
+    if m_tick["cake"] < 8.0 or m_tick["stand"] < 30.0 or m_tick["stool"] < 30.0 or m_tick["person"] > 0.01:
+        bad.append(f"the tick alone takes the cake with the stand and the stool (this is what the owner saw): changed by {levels(m_tick)} levels")
+    # (without the tick a few pixels at the outline of the cake are repaired as dust: that is "as shot" here)
+    if m_keep["cake"] > m_off["cake"] + 0.01 or m_off["cake"] > 0.05 or m_keep["person"] > 0.01:
+        bad.append(f"with 'keepThings' the cake must stay as it was shot: changed by {m_keep['cake']:.3f} levels (without the tick {m_off['cake']:.3f}; "
+                   f"the person {m_keep['person']:.3f})")
+    if min(m_keep["stand"], m_keep["stool"]) < 30.0 or abs(m_keep["stand"] - m_tick["stand"]) > 1.0 or abs(m_keep["stool"] - m_tick["stool"]) > 1.0 \
+            or abs(m_keep["curtain"] - m_tick["curtain"]) > 0.5:
+        bad.append(f"...and the stand, the stool and the curtain must go as with the tick alone: {levels(m_keep)} against {levels(m_tick)}")
+    if st_tick.get("things") != {"found": 4, "free": 1, "kept": 0, "missed": [], "keep": False, "flips": 0} \
+            or st_keep.get("things") != {"found": 4, "free": 1, "kept": 1, "missed": [], "keep": True, "flips": 0} or "things" in st_off:
+        bad.append(f"what is told about the things: {st_tick.get('things')} / {st_keep.get('things')} / without the tick {st_off.get('things')}")
+    # one click on the cake is the same frame as the tick; a click on the kept cake is the plain tick again
+    out_click, st_click = run(removeStands=True, thingFlips=[list(_CAKE_AT)])
+    out_back, st_back = run(removeStands=True, keepThings=True, thingFlips=[list(_CAKE_AT)])
+    if not np.array_equal(out_click, out_keep):
+        bad.append("one click on the cake must give exactly the frame of 'keepThings' (here the cake is the only thing of the scene)")
+    if not np.array_equal(out_back, out_tick) or st_back["things"]["kept"] != 0:
+        bad.append(f"'keepThings' and a click on the cake must give exactly the frame of the plain tick: {st_back.get('things')}")
+    # a click on gear keeps gear: the stool stays as shot, the stand still goes
+    out_stool, st_stool = run(removeStands=True, thingFlips=[list(_STOOL_AT)])
+    m_stool = moved(out_stool)
+    if m_stool["stool"] > 0.5 or m_stool["stand"] < 30.0 or m_stool["cake"] < 8.0:
+        bad.append(f"a click on the stool keeps the stool and nothing else: changed by {levels(m_stool)} levels")
+    # ...and around it the frame is the one without the tick: the same pixels as far as the band reaches
+    near_stool = cv2.dilate(parts["stool"].astype(np.uint8), np.ones((25, 25), np.uint8)) > 0
+    off_c, stool_c = _comp(frame, out_off), _comp(frame, out_stool)
+    ring = float(np.abs(stool_c.astype(np.int16) - off_c.astype(np.int16))[near_stool].mean())
+    if ring > 0.5:
+        bad.append(f"around a thing that stays the frame is cleaned as without the tick: differs by {ring:.2f} levels next to the stool")
+    # a click that hits nothing changes nothing, and says so
+    out_miss, st_miss = run(removeStands=True, thingFlips=[list(_WALL_AT)])
+    if not np.array_equal(out_miss, out_tick) or st_miss["things"]["missed"] != [0]:
+        bad.append(f"a click on the empty wall must change nothing and be told: {st_miss.get('things')}")
+    # without the tick «Стійки» neither is read
+    out_idle, st_idle = run(removeStands=False, keepThings=True, thingFlips=[list(_CAKE_AT), list(_STAND_AT)])
+    if not np.array_equal(out_idle, out_off) or "things" in st_idle:
+        bad.append("without 'removeStands' the things must change nothing")
+    # the stages that follow leave a kept thing alone, like the person: the tone, the mixer brush, the neutral backdrop
+    out_tone, _ = run(removeStands=True, keepThings=True, scuffs=90, mixOn=True, mix=100, bgNeutral=100, cycCurve=40, blur=30)
+    m_tone = moved(out_tone)
+    if m_tone["cake"] > m_off["cake"] + 0.3 or m_tone["person"] > 0.3:
+        bad.append(f"the tone stages, the mixer brush and the neutral backdrop must leave the kept cake as shot: changed by {m_tone['cake']:.2f} levels "
+                   f"(the person {m_tone['person']:.2f})")
+    out_tone2, _ = run(removeStands=True, thingFlips=[list(_STOOL_AT)], scuffs=90, mixOn=True, mix=100, bgNeutral=100)
+    m_tone2 = moved(out_tone2)
+    if m_tone2["stool"] > 1.0:
+        bad.append(f"...and a kept stool: changed by {m_tone2['stool']:.2f} levels")
+
+    # ---- 4. the green mask of the panel shows what will be repaired: not the cake that stays
+    mask_of = lambda **pr: _quiet(H.make_engine(E, sil).preview_action_mask, frame, 8, dict(base, **pr))[0]  # noqa: E731
+    mask_off, mask_tick, mask_keep = mask_of(removeStands=False), mask_of(removeStands=True), mask_of(removeStands=True, keepThings=True)
+    in_mask = lambda mk, part: float((mk > 40)[part].mean())  # noqa: E731
+    green = (in_mask(mask_tick, parts["cake"]), in_mask(mask_keep, parts["cake"]), in_mask(mask_off, parts["cake"]), in_mask(mask_keep, parts["stand"]))
+    if green[0] < 0.9 or green[1] > green[2] + 0.01 or green[2] > 0.1 or green[3] < 0.9:
+        bad.append(f"the mask of the panel: the cake is green with the tick ({green[0] * 100:.0f}%), with 'keepThings' no more than without the tick "
+                   f"({green[1] * 100:.1f}% / {green[2] * 100:.1f}%: its outline); the stand is green ({green[3] * 100:.0f}%)")
+
+    # ---- 5. the big window
+    sw_, sh_ = 1800, 2600
+    big, big_sil, big_parts = _cake_frame(sw_, sh_)
+    A, B = H.make_engine(E, big_sil), H.make_engine(E, big_sil)
+    full_a = _count_full_frames(A)
+    p = dict(H.STD, speedMode="fast", cycCurve=40, removeStands=True, autoFractions=True, scuffs=50)
+    ra = _quiet(A.start_session, big, 8, dict(p))
+    rb = _quiet(B.start_session, big, 8, dict(p))
+    sa, sb = ra["session_id"], rb["session_id"]
+    if ra.get("things") != {"found": 4, "free": 1, "kept": 0, "missed": [], "keep": False, "flips": 0}:
+        bad.append(f"the window is told about the things when it opens: {ra.get('things')}")
+    if A._active_session.get("proxy") is None:
+        bad.append("no reduced copy was prepared for the light preview")
+
+    def cake_in_preview(sess):
+        small = cv2.resize(big_parts["cake"].astype(np.uint8) * 255, (sess["preview_w"], sess["preview_h"]), interpolation=cv2.INTER_AREA) > 200
+        d = np.abs(sess["clean_base_small_bgr"].astype(np.int16) - sess["orig_small_bgr"].astype(np.int16)).mean(axis=2)
+        return float(d[small].mean())
+
+    first = cake_in_preview(A._active_session)
+    if first < 8.0:
+        bad.append(f"the first picture of the window shows the cake taken away: changed by {first:.1f} levels")
+    # the click of the tool: what lies there, and the list to send
+    c1 = A.thing_click(sa, _CAKE_AT[0], _CAKE_AT[1], dict(p))
+    c2 = A.thing_click(sa, 0.27, 0.80, dict(p, thingFlips=c1.get("flips")))
+    c3 = A.thing_click(sa, _WALL_AT[0], _WALL_AT[1], dict(p))
+    c4 = A.thing_click(sa, _STOOL_AT[0], _STOOL_AT[1], dict(p, thingFlips=c1.get("flips")))
+    c5 = A.thing_click(sa, _CAKE_AT[0], _CAKE_AT[1], dict(p, keepThings=True))
+    c6 = A.thing_click(sa, _CAKE_AT[0], _CAKE_AT[1], dict(p, removeStands=False))
+    c7 = A.thing_click(sa, "x", None, dict(p))
+    if not (c1["hit"] and c1["kept"] is True and c1["kind"] == "drawn" and c1["flips"] == [list(_CAKE_AT)]):
+        bad.append(f"a click on the cake: it is hit, it stays, the list holds its point: {c1}")
+    if not (c2["hit"] and c2["kept"] is False and c2["flips"] == []):
+        bad.append(f"a second click on the cake (another point of it): it goes again and the list is empty: {c2}")
+    if c3["hit"] or c3["reason"] != "none" or c3["flips"] != []:
+        bad.append(f"a click on the empty wall hits nothing: {c3}")
+    if not (c4["hit"] and c4["kept"] is True and c4["kind"] == "gear" and c4["flips"] == [list(_CAKE_AT), list(_STOOL_AT)]):
+        bad.append(f"a click on the stool after the cake: gear, it stays, two points: {c4}")
+    if not (c5["hit"] and c5["kept"] is False and c5["flips"] == [list(_CAKE_AT)]):
+        bad.append(f"with 'keepThings' a click on the cake takes it away: {c5}")
+    if c6["hit"] or c6["reason"] != "stands_off" or c7["hit"]:
+        bad.append(f"without the tick «Стійки» a click is answered 'stands_off'; a broken point hits nothing: {c6} / {c7}")
+    if A._active_session.get("base_stale") or full_a["n"] != 1:
+        bad.append("a click of the tool computes nothing and changes nothing of the session")
+    full = [ENG.THINGS_FLIPS_MAX, [[0.5, 0.01 + 0.0001 * k] for k in range(ENG.THINGS_FLIPS_MAX)]]
+    c8 = A.thing_click(sa, _CAKE_AT[0], _CAKE_AT[1], dict(p, thingFlips=full[1]))
+    if c8["hit"] or c8["reason"] != "full":
+        bad.append(f"with {full[0]} changed things a further one is refused ('full'): hit {c8['hit']}, reason {c8['reason']!r}")
+    try:
+        A.thing_click("no-such-session", 0.5, 0.5, dict(p))
+        bad.append("a click for a session that is gone must be refused")
+    except ValueError:
+        pass
+    # the light preview and Apply: exactly the layer of the old way (a full recompute after every change)
+    steps = (("the tick", dict(p, keepThings=True)),
+             ("the tick and a click on the stool", dict(p, keepThings=True, thingFlips=[list(_STOOL_AT)])),
+             ("a click on the cake", dict(p, thingFlips=[list(_CAKE_AT)])),
+             ("a click on the empty wall", dict(p, thingFlips=[list(_WALL_AT)])))
+    worst = 0.0
+    for label, q in steps:
+        before = full_a["n"]
+        qa = _quiet(A.recompute_session, sa, dict(q), True, None, True)
+        qb = _quiet(B.recompute_session, sb, dict(q), True, None, False)
+        if qa["quick"] is not True or qb["quick"] is not False or full_a["n"] != before:
+            bad.append(f"{label}: the window gets a light preview (no real frame): quick {qa['quick']} / {qb['quick']}")
+        if qa.get("things") != qb.get("things") or qa.get("things") is None:
+            bad.append(f"{label}: the light and the exact answer tell the same about the things: {qa.get('things')} / {qb.get('things')}")
+        s1, s2 = A._active_session, B._active_session
+        col = np.abs(s1["clean_base_small_bgr"].astype(np.int16) - s2["clean_base_small_bgr"].astype(np.int16))
+        worst = max(worst, float(col.mean()))
+        if col.mean() > 0.6 or np.percentile(col, 99) > 2:
+            bad.append(f"{label}: the light preview is far from the exact one (colour mean {col.mean():.2f}, p99 {np.percentile(col, 99):.0f})")
+        stays = qa["things"]["kept"] > 0 and "wall" not in label
+        seen = cake_in_preview(s1)
+        if (seen > 0.1) if stays else (seen < 8.0):
+            bad.append(f"{label}: the cake in the light preview is changed by {seen:.1f} levels - it must {'stay as shot' if stays else 'be gone'}")
+        oa, ma, sta = _quiet(A.apply_session, sa, 90.0, True, True, 50.0, None, dict(q))
+        ob, mb, stb = _quiet(B.apply_session, sb, 90.0, True, True, 50.0)
+        if not (np.array_equal(oa, ob) and np.array_equal(ma, mb)):
+            bad.append(f"{label}: the applied layer differs from the old way")
+        if sta["recomputed"] is not True or full_a["n"] != before + 1:
+            bad.append(f"{label}: Apply after a light preview computes the real frame exactly once")
+    # only what the change touches is computed: the person and the maps are taken ready, the search is made again;
+    # the same values once more: nothing is computed; a later stage alone: the search is taken ready as well
+    q1 = _quiet(B.recompute_session, sb, dict(p, thingFlips=[list(_CAKE_AT)]), True, None, False)
+    q2 = _quiet(B.recompute_session, sb, dict(p, thingFlips=[list(_CAKE_AT)], mixOn=True, mix=60), True, None, False)
+    r1, r2 = q1["stats"].get("reused_stages", []), q2["stats"].get("reused_stages", [])
+    if "fg" not in r1 or "maps" not in r1 or "detect" in r1:
+        bad.append(f"a clicked thing: the person and the maps are taken ready, the search is made again: {r1}")
+    if "detect" not in r2 or "heal" not in r2:
+        bad.append(f"the mixer brush moved with a thing kept: the search and the AI fill are taken ready: {r2}")
+    sig = ENG._clean_signature
+    if sig(dict(p)) == sig(dict(p, keepThings=True)) or sig(dict(p)) == sig(dict(p, thingFlips=[[0.2, 0.3]])) \
+            or sig(dict(p, thingFlips=[[0.2, 0.3]])) == sig(dict(p, thingFlips=[[0.2, 0.31]])):
+        bad.append("the tick 'keepThings' and every clicked point must make the frame out of date")
+    off = dict(p, removeStands=False)
+    if sig(off) != sig(dict(off, keepThings=True)) or sig(off) != sig(dict(off, thingFlips=[[0.2, 0.3]])):
+        bad.append("without 'removeStands' the things must not make the frame out of date")
+
+    # ---- 6. over HTTP, the way the window asks
+    note = ""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            from fastapi.testclient import TestClient
+    except Exception:
+        TestClient = None
+        note = "; HTTP part SKIPPED (pip install httpx)"
+    if TestClient is not None:
+        srv = H.load_server()
+        keep_engine = srv.ENGINE, srv.ENGINE_ERROR
+        real_out = sys.stdout
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        try:
+            srv.ENGINE, srv.ENGINE_ERROR = H.make_engine(E, sil), None
+            with TestClient(srv.app, base_url=SRV_URL) as client:
+                params = dict(base, removeStands=True)
+                meta = json.dumps({"width": w, "height": h, "channels": 3, "bitDepth": 8, "hasSelection": False, "jobId": "t", "params": params}).encode("utf-8")
+                j0 = client.post("/session/start", content=struct.pack("<I", len(meta)) + meta + np.ascontiguousarray(frame).tobytes()).json()
+                ask = lambda at, pr, sid=None: client.post("/session/thing", json=dict(session_id=sid or j0["session_id"], x=at[0], y=at[1], params=pr))  # noqa: E731
+                j1 = ask(_CAKE_AT, params).json()
+                j2 = ask(_WALL_AT, params).json()
+                j3 = ask(_CAKE_AT, params, sid="gone")
+                if j0.get("things", {}).get("free") != 1 or not (j1.get("ok") and j1.get("hit") and j1.get("kept") is True and j1.get("flips") == [list(_CAKE_AT)]):
+                    bad.append(f"HTTP: /session/start tells of the things, /session/thing answers a click on the cake: {j0.get('things')} / {j1}")
+                if j2.get("hit") is not False or j2.get("reason") != "none" or j3.status_code != 500 or "error" not in j3.json():
+                    bad.append(f"HTTP: a click on the wall hits nothing; a session that is gone is refused: {j2} / {j3.status_code}")
+                jr = client.post("/session/recompute", json=dict(session_id=j0["session_id"], params=dict(params, thingFlips=j1["flips"]), preserve_edits=True)).json()
+                if jr.get("things", {}).get("kept") != 1 or jr["things"].get("flips") != 1:
+                    bad.append(f"HTTP: /session/recompute with the clicked point keeps the cake and says so: {jr.get('things')}")
+        finally:
+            sys.stdout.close()
+            sys.stdout = real_out
+            srv.ENGINE, srv.ENGINE_ERROR = keep_engine
+    report("things", not bad,
+           f"«Предмети»: with the tick «Стійки» alone the cake goes with the stand and the stool ({levels({k: m_tick[k] for k in ('cake', 'stand', 'stool')})} levels); "
+           f"with 'keepThings' the cake stays as shot ({m_keep['cake']:.2f}) and the gear still goes; a softbox on a stand, a thing cut by "
+           f"the border or standing against gear are not kept by the tick; one click keeps or takes away exactly the piece under it (the cake, the stool, "
+           f"the stand, the curtain), a second click takes it back, a click on nothing is told; the tone stages leave a kept thing alone "
+           f"({m_tone['cake']:.2f}); the light preview shows it (mean {worst:.2f} from the exact one) and Apply gives the layer of a full recompute; "
+           f"without «Стійки» nothing changes{note}"
+           if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+
 # The rules of 4.15.0 for what stands at the border, switched off (constants of the engine): the former way.
 _BORDER_OFF = dict(GEAR_BLACK_DEEP=-1.0, GEAR_BLACK_PURE=-1.0, GEAR_HULL_MAX=0.0, GEAR_FLOOR_MAX=0.0, GEAR_LIGHT_OVER=0.0)
 
@@ -8319,7 +8747,8 @@ GROUPS = [("convert", check_convert), ("process", check_process), ("stage", chec
           ("empty", check_empty),
           ("format", check_format), ("scene", check_scene), ("stains", check_stains), ("seam", check_seam), ("mask", check_mask),
           ("brush", check_brush),
-          ("dark", check_dark), ("gear", check_gear), ("stands", check_stands), ("bigfill", check_bigfill),
+          ("dark", check_dark), ("gear", check_gear), ("stands", check_stands), ("things", check_things),
+          ("bigfill", check_bigfill),
           ("border", check_border),
           ("shadow", check_shadow), ("undo", check_undo),
           ("exact", check_exact), ("restart", check_restart), ("mix", check_mix), ("sharp", check_sharp),

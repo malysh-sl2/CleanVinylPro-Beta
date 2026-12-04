@@ -19,7 +19,11 @@
 //   - 4.18.0: the tick «Стійки» is the user's own switch (the owner: «я ставлю галочку щзі стойками а вона
 //     відключається зроби як я посллідніраз ш так би вона і другий раз була»): kept with the settings, read from
 //     a file of an older version the way the tick stood there, carried by every set of values, written into no
-//     preset, put by a click by hand on «Без стійок (AI)» and taken off by nothing but the user.
+//     preset, put by a click by hand on «Без стійок (AI)» and taken off by nothing but the user;
+//   - 4.22.0: the tick «Предмети» ("keepThings") is the user's own switch as well: kept with the settings, off on
+//     a PC of an older version, carried by every set of values, written into no preset; it and the things clicked
+//     with the tool «Предмет» make the preview out of date only while «Стійки» is ticked; the clicked points
+//     travel with the requests of the window as copies; what the window says about the things.
 //   node tests/plugin_settings.test.js
 const fs = require("fs");
 const path = require("path");
@@ -53,6 +57,7 @@ const sessState = { brushSize: 24, brushSoft: true };
 let detailPreview = false;
 let mixEnabled = false;
 let standsEnabled = false;
+let thingsEnabled = false;
 const sliders = { gSlMix: 50 };
 function getSliderVal(id) { return sliders[id]; }
 function setSliderVal(id, v) { sliders[id] = Math.max(0, Math.min(100, Math.round(Number(v) || 0))); return sliders[id]; }
@@ -77,13 +82,14 @@ ${grab("updateBrushEdgeUI")}
 ${grab("setBrushSoft")}
 ${grab("buildSettingsSnapshot")}
 ${grab("applySettingsSnapshot")}
-module.exports = function run(snapshot, standsBefore) {
+module.exports = function run(snapshot, standsBefore, thingsBefore) {
   idleUnloadSec = DEFAULT_IDLE_UNLOAD_SEC;
   settingsMigrated = false;
   fracAuto = fracAutoUser = autoPreset = true;
   detailPreview = false;
   mixEnabled = false;
   standsEnabled = !!standsBefore;   // (how the tick stands before the file is read: a backup is read into a running panel)
+  thingsEnabled = !!thingsBefore;
   sliders.gSlMix = 50;
   sessState.brushSoft = true;
   pills.forEach((p) => (p.active = Number(p.dataset.sec) === 120));
@@ -200,6 +206,28 @@ for (const [name, snapshot, expOn, before] of standsKeys) {
     console.log("FAIL " + name + " -> " + JSON.stringify(r.saved));
   }
 }
+// 4.22.0: the tick «Предмети» - the user's own switch, kept with the settings like «Стійки». A file of an older
+// version says nothing of it: the things go with the stands, as they always did.
+// [name, saved file, expected in the file written back: thingsOn, how the tick stands before the file is read]
+const thingsKeys = [
+  ["nothing saved yet: the things go with the stands", {}, false],
+  ["a file of 4.21.0 with «Стійки» on: «Предмети» is off", { schemaVersion: 5, standsOn: true, cfg: { removeStands: true } }, false],
+  ["a file of 4.22.0, the tick left on", { schemaVersion: 5, standsOn: true, thingsOn: true }, true],
+  ["a file of 4.22.0, the tick left off", { schemaVersion: 5, standsOn: true, thingsOn: false }, false],
+  ["the tick does not depend on «Стійки»: left on while they were off", { schemaVersion: 5, standsOn: false, thingsOn: true }, true],
+  ["the tick stands, a backup made with it off is read: off", { schemaVersion: 5, thingsOn: false }, false, true],
+  ["the tick stands, a file that says nothing of it is read: it stays", { schemaVersion: 5, standsOn: true, mixOn: true }, true, true],
+  ["a value among the controls is not the word (no version ever wrote one there)", { schemaVersion: 5, cfg: { keepThings: true } }, false],
+  ["broken values are ignored", { schemaVersion: 5, thingsOn: "yes" }, false],
+  ["...also while the tick stands", { schemaVersion: 5, thingsOn: 1 }, true, true]
+];
+for (const [name, snapshot, expOn, before] of thingsKeys) {
+  const r = run(snapshot, false, before);
+  if (r.saved.thingsOn !== expOn) {
+    failed++;
+    console.log("FAIL " + name + " -> " + JSON.stringify(r.saved));
+  }
+}
 // [name, saved file, expected in the file written back: brushSoft, speedMode]
 const brushKeys = [
   ["nothing saved yet: the soft edge", {}, true],
@@ -232,6 +260,7 @@ const sessState = { brushSize: 24 };
 let detailPreview = false;
 let mixEnabled = false;
 let standsEnabled = false;
+let thingsEnabled = false;
 function setDetailPreview(on) { detailPreview = !!on; }
 function updateSliderVisuals() {}
 const sliders = {};
@@ -529,6 +558,7 @@ ${sceneConst[0]}
 let presetsList = [];
 let mixEnabled = false;
 let standsEnabled = false;
+let thingsEnabled = false;
 function presetRequestParams(p) { return Object.assign({}, p.cfg); }
 function clampSliderVal(id, v) { return v; }
 function getSliderVal(id) { return id === "gSlMix" ? 50 : 0; }
@@ -566,6 +596,8 @@ const badges = {};
 let seamEnabled = true, smokeEnabled = false, dressSmoothEnabled = false, fracFine = true, fracMed = true, fracLarge = true, cleanPasses = 1;
 let mixEnabled = false;
 let standsEnabled = false;
+let thingsEnabled = false;
+const sessState = { thingFlips: [] };
 const speedMode = "quality";
 let activePresetId = "std", fracAuto = true, fracAutoUser = true;
 ${standsIdsConst[0]}
@@ -582,6 +614,10 @@ ${grab("normalizedPresetConfig")}
 ${grab("applyConfig")}
 ${grab("updateSliderVisuals")}
 ${grab("previewSettingsSignature")}
+${grab("sessionParams")}
+${grab("thingsCountText")}
+${grab("thingsNoteText")}
+${grab("thingsOffHintText")}
 ${grab("presetFracAuto")}
 ${grab("applyPreset")}
 ${grab("presetConfigToSave")}
@@ -591,6 +627,9 @@ module.exports = {
   set: (id, v) => { setSliderVal(id, v); updateSliderVisuals(); },
   mix: (on) => { mixEnabled = !!on; updateSliderVisuals(); },
   stands: (on) => { standsEnabled = !!on; updateSliderVisuals(); },
+  things: (on) => { thingsEnabled = !!on; updateSliderVisuals(); },
+  flips: (list) => { sessState.thingFlips = list; },
+  params: sessionParams, count: thingsCountText, note: thingsNoteText, offHint: thingsOffHintText,
   preset: (p, byHand) => { applyPreset(p, byHand); return { active: activePresetId, stands: standsEnabled }; },
   toSave: presetConfigToSave
 };
@@ -673,6 +712,76 @@ moveCase("a preset saved by an older version with 'removeStands: true' - the use
   [{ id: "usr_1700000000000", builtin: false, cfg: { spots: 70, removeStands: true } }, { id: "wide_shot", builtin: true, cfg: { spots: 85, removeStands: true } }]
     .every((p) => hair.preset(p, true).stands === false && hair.preset(p, false).stands === false), null);
 
-const total = cases.length + newKeys.length + detailKeys.length + mixKeys.length + standsKeys.length + brushKeys.length + moveCases;
+// 4.22.0: «Предмети» - the things of the scene that stay when the stands go. The tick is the user's own switch;
+// it and the clicked things are read only while «Стійки» is ticked (as the server reads them).
+hair.stands(false);
+hair.things(false);
+hair.flips([]);
+const sigPlain = hair.sig();
+hair.things(true);
+moveCase("the tick «Предмети» is sent as 'keepThings'; without «Стійки» it does not make the preview out of date",
+  hair.read().keepThings === true && hair.read().removeStands === false && hair.sig() === sigPlain, { read: hair.read().keepThings, same: hair.sig() === sigPlain });
+hair.flips([[0.27, 0.83]]);
+moveCase("...nor does a clicked thing",
+  hair.sig() === sigPlain, { same: hair.sig() === sigPlain });
+hair.flips([]);
+hair.things(false);
+hair.stands(true);
+const sigStands = hair.sig();
+hair.things(true);
+const sigThings = hair.sig();
+moveCase("with «Стійки» the tick makes the preview out of date; taken off again it is up to date",
+  sigThings !== sigStands && (hair.things(false), hair.sig() === sigStands), { changed: sigThings !== sigStands });
+hair.flips([[0.27, 0.83]]);
+const sigOne = hair.sig();
+hair.flips([[0.27, 0.83], [0.93, 0.5]]);
+const sigTwo = hair.sig();
+hair.flips([[0.27, 0.84]]);
+const sigMoved = hair.sig();
+hair.flips([]);
+moveCase("...and so does every clicked thing: one, two, another place; without any the preview is up to date again",
+  new Set([sigStands, sigOne, sigTwo, sigMoved]).size === 4 && hair.sig() === sigStands, null);
+hair.things(true);
+moveCase("a preset says nothing of the things: what it would send carries the user's own tick, and applying it leaves the tick alone",
+  defaultsNow.every((p) => p.cfg.keepThings === undefined && hair.norm(p.cfg).keepThings === true) &&
+  defaultsNow.every((p) => (hair.apply(p.cfg), hair.read().keepThings === true)) &&
+  defaultsNow.every((p) => (hair.preset(p, true), hair.read().keepThings === true)) && (hair.stands(true), true), null);
+moveCase("...with the tick off every set says so, also «Без стійок (AI)» clicked by hand",
+  (hair.things(false), defaultsNow.every((p) => hair.norm(p.cfg).keepThings === false && (hair.preset(p, true), hair.read().keepThings === false))), null);
+moveCase("a preset that is saved holds no word of the things, with the tick on or off; a saved 'keepThings: true' puts nothing",
+  !("keepThings" in hair.toSave()) && (hair.things(true), !("keepThings" in hair.toSave())) && (hair.things(false), true) &&
+  (hair.preset({ id: "usr_1700000000009", builtin: false, cfg: { spots: 70, keepThings: true } }, true), hair.read().keepThings === false), Object.keys(hair.toSave()));
+hair.stands(true);
+hair.flips([]);
+let sent = hair.params();
+moveCase("a request of the window without a clicked thing carries no 'thingFlips' (a server of 4.21.0 is sent what it knows)",
+  !("thingFlips" in sent) && sent.removeStands === true && "autoFractions" in sent, Object.keys(sent));
+const clicked = [[0.27, 0.83], [0.93, 0.5]];
+hair.flips(clicked);
+sent = hair.params();
+moveCase("...with clicked things it carries their points, as copies (what is sent cannot change the list of the window)",
+  JSON.stringify(sent.thingFlips) === "[[0.27,0.83],[0.93,0.5]]" && sent.thingFlips !== clicked && sent.thingFlips[0] !== clicked[0] &&
+  (sent.thingFlips[0][0] = 9, sent.thingFlips.push([0, 0]), JSON.stringify(clicked) === "[[0.27,0.83],[0.93,0.5]]"), sent.thingFlips);
+moveCase("the points are not part of the values of the controls: no preset and no settings file can hold them",
+  !("thingFlips" in hair.read()) && !("thingFlips" in hair.toSave()) && !("thingFlips" in hair.norm({ thingFlips: [[0.1, 0.1]] })), Object.keys(hair.read()));
+hair.flips([]);
+hair.stands(false);
+moveCase("how many things: 1 предмет, 2-4 предмети, 5-20 предметів, 21 предмет, 22 предмети, 111 предметів",
+  [[1, "1 предмет"], [2, "2 предмети"], [4, "4 предмети"], [5, "5 предметів"], [11, "11 предметів"], [12, "12 предметів"], [14, "14 предметів"], [20, "20 предметів"],
+    [21, "21 предмет"], [22, "22 предмети"], [25, "25 предметів"], [111, "111 предметів"], [0, "0 предметів"]].every(([n, text]) => hair.count(n) === text),
+  [1, 2, 5, 11, 21, 22, 111].map((n) => hair.count(n)));
+const said = { found: 3, free: 2, kept: 2, missed: [], keep: true, flips: 0 };
+moveCase("what the window says after the tick: how many things stay and that one click removes a wrong one; nothing found - says so and names the tool",
+  hair.note("on", said).includes("2 предмети лишаю в кадрі") && hair.note("on", said).includes("«Предмет»") &&
+  hair.note("on", Object.assign({}, said, { free: 0, kept: 0 })).includes("не знайшла") && hair.note("on", Object.assign({}, said, { free: 0 })).includes("«Предмет»") &&
+  hair.note("on", null).includes("лишаються") && hair.note("off", said).includes("Предмети знято"), hair.note("on", said));
+moveCase("...after a click: the thing stays / is gone, and how to take that back; an unknown reason says nothing",
+  hair.note("kept", said).includes("лишається в кадрі") && hair.note("kept", null).includes("ще раз") && hair.note("gone", said).includes("прибрано з кадру") &&
+  hair.note("gone", said).includes("повернеться") && hair.note("", said) === "" && hair.note("other", said) === "", hair.note("kept", said));
+moveCase("the hint of the opening: one thing or several went with the stands, and both ways to keep them",
+  hair.offHint({ free: 1 }).includes("окрему річ") && !hair.offHint({ free: 1 }).includes("(1)") && hair.offHint({ free: 3 }).includes("окремі речі (3)") &&
+  hair.offHint({ free: 1 }).includes("галочку «Предмети»") && hair.offHint({ free: 1 }).includes("інструментом «Предмет»"), hair.offHint({ free: 3 }));
+
+const total = cases.length + newKeys.length + detailKeys.length + mixKeys.length + standsKeys.length + thingsKeys.length + brushKeys.length + moveCases;
 console.log(failed ? `plugin settings migration: ${failed} of ${total} cases FAILED` : `plugin settings migration: ${total} cases pass`);
 process.exit(failed ? 1 : 0);

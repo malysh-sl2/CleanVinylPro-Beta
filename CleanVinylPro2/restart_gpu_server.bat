@@ -43,7 +43,7 @@ for /f "tokens=5" %%p in ('netstat -ano 2^>nul ^| findstr /R /C:"127\.0\.0\.1:18
 )
 if "%CVP_BUSY%"=="1" goto :still_busy
 
-echo Запускаємо оновлений AI GPU сервер Clean Vinyl Pro v4.21.0...
+echo Запускаємо оновлений AI GPU сервер Clean Vinyl Pro v4.22.0...
 echo (Ви можете згорнути це вікно, але не закривайте його під час роботи у Photoshop)
 echo.
 "server\.venv\Scripts\python.exe" "server\server.py"

@@ -962,11 +962,12 @@ class CleanVinylEngine:
     _TONE_GATE_LUT = np.clip(np.rint(255.0 * (1.0 - np.clip((np.arange(256, dtype=np.float32) / 255.0 - 0.30) / 0.40, 0.0, 1.0))), 0, 255).astype(np.uint8)
 
     @staticmethod
-    def _tight_person_1024(fg_raw_1024: np.ndarray, core_only: bool = False) -> np.ndarray:
+    def _tight_person_1024(fg_raw_1024: np.ndarray, core_only: bool = False, also: np.ndarray | None = None) -> np.ndarray:
         """
         The person as the matting network drew it (1024 x 1024, 0..255): no margin and no closing of gaps. Only the
         blobs that are no person are dropped, by the rule of _clean_fg_mask. core_only: the main figure alone
-        (what "remove stands" keeps).
+        (what "remove stands" keeps). also (with core_only; uint8, the size of the matte): ...and the blobs that
+        lie under it by more than a half - the things that stay (see THINGS_GEAR_MAX).
         """
         m = fg_raw_1024.astype(np.float32) / 255.0
         bin_m = (m > 0.40).astype(np.uint8)
@@ -984,9 +985,14 @@ class CleanVinylEngine:
                 if area > best_area:
                     best_area, best_idx = area, i
         if core_only:
+            passed = keep.copy()
             keep[:] = 0
             if best_idx > 0:
                 keep[best_idx] = 1
+            if also is not None and bool(passed.any()):
+                under = np.bincount(lbl.ravel(), weights=(also.ravel() > 0).astype(np.float32), minlength=n)
+                keep[(passed > 0) & (under > 0.5 * st[:, cv2.CC_STAT_AREA])] = 1
+                keep[0] = 0
         # (the soft edge of the matte reaches a little beyond the 0.40 outline of a blob)
         kept = cv2.dilate(keep[lbl], cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
         return fg_raw_1024 * kept
@@ -1152,6 +1158,219 @@ class CleanVinylEngine:
     GEAR_FLOOR_MIN = 0.0005
     GEAR_FLOOR_MAX = 0.15
     GEAR_FLOOR_RIM = 0.012
+    # The things of the scene («Предмети», 4.22.0). The owner, 2026-12-04: «якщо є стойки і людина і торт на зимлі
+    # приберає і стойки і торт… щоб торт чи якись інший обєкт можна вернути однією кнопкою без пензля». The tick
+    # takes away whatever the matting network draws apart from the main figure (`separate_fg`: a lamp, a stand -
+    # and a cake, a toy, a chair, a second person). Nothing in a frame says for sure which of them is meant to be
+    # in the picture, so there are two ways to say it, and neither is a brush:
+    #   - "keepThings": of what is taken away, the things of the scene stay. A thing of the scene is a piece that
+    #       * stands free: it touches no border of the frame (studio gear comes in over a border as a rule);
+    #       * was taken ONLY because the network drew it apart: at most THINGS_GEAR_MAX of it is marked by the
+    #         rules for gear (thin and dark, black and large, at the border). A softbox whose pole the gear rules
+    #         found is no thing of the scene: it goes whole, with its pole;
+    #       * does not look like a stand itself: no thin dark part of it (thinner than THINGS_POLE_K px of the
+    #         1024 copy, GEAR_TAKE_DEPTH of the light missing) is longer than THINGS_POLE_LEN of the long side -
+    #         a lamp on a stand that the network drew whole is gear, and so is a black chair on thin legs
+    #         (a click keeps it); a candle, a ribbon, the legs of a light chair are not dark enough to count.
+    #   - "thingFlips": points of the frame (0..1 of its width and height). The piece under a point changes
+    #     sides: one that was taken away stays, one that stayed goes. A piece is what the network drew apart
+    #     (with the rim it is taken with), or the gear that hangs together - so a cake that stands against a stand
+    #     comes back alone. A point within THINGS_REACH of the long side of a piece counts as on it, and so does
+    #     one inside its outline (between the legs of a stool: the convex hull; of several pieces the smallest;
+    #     not of a piece whose outline covers more than THINGS_HULL_MAX of the frame - a curtain, the parquet);
+    #     one that hits nothing is reported back ("missed") and changes nothing. No more than THINGS_FLIPS_MAX
+    #     points are read. The window makes the points with its tool «Предмет»: see thing_click.
+    # A thing that stays is treated exactly as with the tick off: what the network drew is protected like the
+    # person (with the band of the "edge" slider; the tone stages reach its outline), gear like gear - within
+    # THINGS_BAND px of the 1024 copy around the piece, and never inside a piece that goes.
+    THINGS_GEAR_MAX = 0.03
+    THINGS_POLE_K = 17
+    THINGS_POLE_LEN = 0.08
+    THINGS_REACH = 0.012
+    THINGS_HULL_MAX = 0.06
+    THINGS_BAND = 12
+    THINGS_FLIPS_MAX = 64
+    THING_GEAR, THING_DRAWN, THING_FREE = 1, 2, 128   # what `_taken_things` writes (the last one is a flag)
+
+    def _taken_things(self, take: np.ndarray, drawn: np.ndarray, L: np.ndarray) -> np.ndarray:
+        """
+        What "remove the stands" takes away, piece by piece (see THINGS_GEAR_MAX): uint8, the 1024 copy.
+          0                          not taken away;
+          THING_GEAR                 taken away by the rules for gear;
+          THING_DRAWN                taken away because the matting network drew it apart from the main figure;
+          THING_DRAWN | THING_FREE   ...and a thing of the scene: it stays with "keepThings".
+        `take` (bool): the removal map; `drawn` (bool): what the network drew apart (`separate_fg`); L in 0..255.
+        """
+        sh, sw = take.shape
+        out = np.zeros((sh, sw), dtype=np.uint8)
+        if not bool(take.any()):
+            return out
+        out[take] = self.THING_GEAR
+        if not bool(drawn.any()):
+            return out
+        # (a drawn piece is taken with this rim: see `stand_remove` of _compute_protection_maps_small)
+        by_net = (cv2.dilate(drawn.view(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) > 0) & take
+        out[by_net] = self.THING_DRAWN
+        n, lbl, st, _ = cv2.connectedComponentsWithStats(take.view(np.uint8), connectivity=8)
+        if n <= 1:
+            return out
+        x0, y0 = st[:, cv2.CC_STAT_LEFT], st[:, cv2.CC_STAT_TOP]
+        x1, y1 = x0 + st[:, cv2.CC_STAT_WIDTH], y0 + st[:, cv2.CC_STAT_HEIGHT]
+        area = st[:, cv2.CC_STAT_AREA].astype(np.float32)
+        flat = lbl.ravel()
+        net_px = np.bincount(flat, weights=by_net.ravel().astype(np.float32), minlength=n)
+        free = (x0 > 1) & (y0 > 1) & (x1 < sw - 1) & (y1 < sh - 1)
+        thing = free & (net_px > 0) & ((area - net_px) <= self.THINGS_GEAR_MAX * area)
+        thing[0] = False
+        if bool(thing.any()):
+            # ...and no stand itself: a long thin dark part
+            k = int(self.THINGS_POLE_K)
+            l_shut = cv2.morphologyEx(L, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+            pole = ((l_shut - L) / (l_shut + 6.0) >= self.GEAR_TAKE_DEPTH) & drawn
+            if bool(pole.any()):
+                n_p, lbl_p, st_p, _ = cv2.connectedComponentsWithStats(pole.view(np.uint8), connectivity=8)
+                long = np.maximum(st_p[:, cv2.CC_STAT_WIDTH], st_p[:, cv2.CC_STAT_HEIGHT]) >= self.THINGS_POLE_LEN * max(sh, sw)
+                long[0] = False
+                if bool(long.any()):
+                    thing[np.unique(lbl[long[lbl_p]])] = False
+                    thing[0] = False
+        if bool(thing.any()):
+            out[thing[lbl]] = self.THING_DRAWN | self.THING_FREE     # (whole, with the little the gear rules marked)
+        return out
+
+    @classmethod
+    def _thing_flips(cls, params: dict) -> tuple:
+        """The points of "thingFlips" as process() reads them: ((x, y), ...), 0..1, in the order they were made."""
+        raw = (params or {}).get("thingFlips")
+        if not isinstance(raw, (list, tuple)):
+            return ()
+        out = []
+        for pt in raw:
+            try:
+                if isinstance(pt, dict):
+                    x, y = float(pt["x"]), float(pt["y"])
+                else:
+                    x, y = float(pt[0]), float(pt[1])
+            except (TypeError, ValueError, KeyError, IndexError):
+                continue
+            if not (np.isfinite(x) and np.isfinite(y)):
+                continue
+            out.append((round(min(1.0, max(0.0, x)), 4), round(min(1.0, max(0.0, y)), 4)))
+            if len(out) >= cls.THINGS_FLIPS_MAX:
+                break
+        return tuple(out)
+
+    def _thing_pieces(self, things_s: np.ndarray | None) -> tuple | None:
+        """
+        The pieces of the map of _taken_things, one by one: (how many + 1, their numbers per pixel - 0 = no piece,
+        which of them are things of the scene, the kind per pixel). What the network drew apart is numbered first,
+        then the gear: a cake that stands against a stand is a piece of its own. None: there is no piece.
+        """
+        if things_s is None or things_s.ndim != 2 or things_s.size <= 1:
+            return None
+        kind = things_s & 127
+        n_d, lbl = cv2.connectedComponents((kind == self.THING_DRAWN).view(np.uint8), connectivity=8)
+        n_g, lbl_g = cv2.connectedComponents((kind == self.THING_GEAR).view(np.uint8), connectivity=8)
+        if n_g > 1:
+            gear = lbl_g > 0
+            lbl[gear] = lbl_g[gear] + (n_d - 1)
+        n = n_d + n_g - 1
+        if n <= 1:
+            return None
+        free = np.zeros(n, dtype=bool)
+        free[np.unique(lbl[things_s >= self.THING_FREE])] = True
+        free[0] = False
+        return n, lbl, free, kind
+
+    def _thing_at(self, pieces: tuple, fx: float, fy: float, memo: dict) -> int:
+        """
+        The number of the piece under a point of the frame (0..1 of its width and height); 0 = none. In this order:
+        the piece itself; the nearest one within THINGS_REACH; the smallest outline (convex hull) that holds the
+        point - of the pieces whose outline is no larger than THINGS_HULL_MAX of the frame.
+        `memo`: an empty dict the caller keeps for all the points of one map.
+        """
+        _, lbl, _, kind = pieces
+        sh, sw = lbl.shape
+        px = min(sw - 1, max(0, int(fx * sw)))
+        py = min(sh - 1, max(0, int(fy * sh)))
+        i = int(lbl[py, px])
+        if i:
+            return i
+        reach = max(1, int(round(self.THINGS_REACH * max(sh, sw))))
+        ya, xa = max(0, py - reach), max(0, px - reach)
+        near = lbl[ya:py + reach + 1, xa:px + reach + 1]
+        ys, xs = np.nonzero(near)
+        if ys.size:
+            d2 = (ys + ya - py) ** 2 + (xs + xa - px) ** 2
+            best = int(np.argmin(d2))
+            if int(d2[best]) <= reach * reach:
+                return int(near[ys[best], xs[best]])
+        hulls = memo.get("hulls")
+        if hulls is None:
+            hulls = []
+            for of_kind in (self.THING_DRAWN, self.THING_GEAR):
+                outlines, _ = cv2.findContours((kind == of_kind).view(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                for c in outlines:
+                    hull = cv2.convexHull(c)
+                    area = float(cv2.contourArea(hull))
+                    if area <= self.THINGS_HULL_MAX * sh * sw:
+                        hulls.append((area, int(lbl[c[0][0][1], c[0][0][0]]), hull))
+            hulls.sort(key=lambda rec: rec[0])
+            memo["hulls"] = hulls
+        for _, idx, hull in hulls:
+            if cv2.pointPolygonTest(hull, (float(px), float(py)), False) >= 0:
+                return idx
+        return 0
+
+    def _things_kept(self, things_s: np.ndarray | None, keep_free: bool, flips: tuple) -> tuple:
+        """
+        Which of the pieces "remove the stands" takes away stay (see THINGS_GEAR_MAX). `things_s`: the map of
+        _taken_things; keep_free: "keepThings"; flips: the points of "thingFlips".
+        Returns (their map - uint8 0 / 255, the size of `things_s` - or None when nothing stays, what to tell):
+          "found"   pieces that are taken away without any of this,
+          "free"    how many of them are things of the scene,
+          "kept"    how many stay now,
+          "missed"  the numbers (from 0) of the points that hit no piece.
+        """
+        info = {"found": 0, "free": 0, "kept": 0, "missed": []}
+        pieces = self._thing_pieces(things_s)
+        if pieces is None:
+            info["missed"] = list(range(len(flips)))
+            return None, info
+        n, lbl, free, _ = pieces
+        keep = free.copy() if keep_free else np.zeros(n, dtype=bool)
+        memo: dict = {}
+        for j, (fx, fy) in enumerate(flips):
+            i = self._thing_at(pieces, fx, fy, memo)
+            if i == 0:
+                info["missed"].append(j)
+                continue
+            keep[i] = not keep[i]
+        info.update(found=int(n - 1), free=int(free.sum()), kept=int(keep.sum()))
+        if not bool(keep.any()):
+            return None, info
+        return keep[lbl].view(np.uint8) * np.uint8(255), info
+
+    def _stands_with_things(self, stand_protect_s: np.ndarray, stand_remove_s: np.ndarray, gear_kept_s: np.ndarray | None,
+                            fg_mask_u8: np.ndarray, core_mask_u8: np.ndarray, keep_s: np.ndarray) -> tuple:
+        """
+        "Remove the stands" with things that stay (`keep_s` of _things_kept): around each of them the tick is off.
+        Returns what the stages read instead of the three of the plain tick:
+          the gear that is left alone (`gear_kept_s`, and all the gear at the things that stay),
+          the figures that are left alone (the main one, and what the network drew of the things that stay),
+          the removal map without those things - and `near`: the things with their band, uint8 0 / 255 (1024 copy).
+        """
+        h, w = fg_mask_u8.shape[:2]
+        k = 2 * int(self.THINGS_BAND) + 1
+        near = cv2.dilate(keep_s, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        near[(stand_remove_s > 80) & (keep_s == 0)] = 0           # (not into a piece that goes)
+        base = gear_kept_s if gear_kept_s is not None else np.zeros_like(stand_protect_s)
+        soft = cv2.GaussianBlur(near, (9, 9), 0)
+        protect = np.maximum(base, cv2.multiply(stand_protect_s, soft, scale=1.0 / 255.0))
+        remove = stand_remove_s.copy()
+        remove[keep_s > 0] = 0
+        figures = np.maximum(core_mask_u8, cv2.min(fg_mask_u8, cv2.resize(near, (w, h), interpolation=cv2.INTER_LINEAR)))
+        return protect, figures, remove, near
 
     def _whole_black_thing(self, L: np.ndarray, row_mid_l: np.ndarray, marked: np.ndarray, fg_s: np.ndarray,
                            core_s: np.ndarray, fg_border_excl: np.ndarray) -> np.ndarray:
@@ -1579,6 +1798,9 @@ class CleanVinylEngine:
             taken = self._black_end_at_border(stand_remove > 0.5, L, fg_border_excl)
             stand_remove = self._whole_to_border(taken, gear=(stand_mask > 0.5) & ~taken).astype(np.float32)
         stand_remove[core_s > 0.35] = 0.0
+        if lines_out is not None:
+            # of what is taken away, which pieces are things of the scene (see THINGS_GEAR_MAX)
+            lines_out["things"] = self._taken_things(stand_remove > 0.5, separate_fg > 0.5, L)
         if lines_out is not None and gear_body:
             # the gear that stays when the stands are taken away (see GEAR_KEPT_MAX), shaped like `stand_protect`
             kept_lut = edge_lut.copy()
@@ -5614,6 +5836,13 @@ class CleanVinylEngine:
                 smoke_lines_s = lines.get("smoke", smoke_s)
                 eff_stand_protect = self._gear_protection(stand_protect_s, lines.get("gear_kept"), remove_stands)
                 eff_fg_for_spots = core_mask_u8 if remove_stands else fg_mask_u8
+                if remove_stands:
+                    # the things that stay, as process() has them (see THINGS_GEAR_MAX)
+                    things_keep_s, _ = self._things_kept(lines.get("things"), bool(params.get("keepThings", False)),
+                                                         self._thing_flips(params))
+                    if things_keep_s is not None:
+                        eff_stand_protect, eff_fg_for_spots, stand_remove_s, _ = self._stands_with_things(
+                            stand_protect_s, stand_remove_s, lines.get("gear_kept"), fg_mask_u8, core_mask_u8, things_keep_s)
 
                 seam_mask = np.zeros((h, w), dtype=np.uint8)
                 if seam_on and seam_eff > 0 and frac_large:
@@ -5651,7 +5880,7 @@ class CleanVinylEngine:
                     action_bin = np.maximum(seam_mask, spot_mask)
                 if remove_stands:
                     stand_rm_full = (cv2.resize(stand_remove_s, (w, h), interpolation=cv2.INTER_LINEAR) > 80).astype(np.uint8)
-                    stand_rm_full[core_mask_u8 > 120] = 0
+                    stand_rm_full[eff_fg_for_spots > 120] = 0   # (the main figure, and the things that stay - as process() does)
                     action_bin = np.maximum(action_bin, stand_rm_full)
 
                 # Slightly crisp soft edge so green spots are clearly visible like Retouch4me
@@ -5905,6 +6134,13 @@ class CleanVinylEngine:
             grain_keep = float(params.get("grain", 90))
             keep_shadow = bool(params.get("shadow", True))
             remove_stands = bool(params.get("removeStands", False))
+            # «Предмети» (4.22.0): of what the tick takes away, the things of the scene stay ("keepThings"), and the
+            # piece under each point of "thingFlips" changes sides - see THINGS_GEAR_MAX. Without the tick neither
+            # is read; without both of them every key below is the one of 4.21.0.
+            keep_things = bool(remove_stands and params.get("keepThings", False))
+            thing_flips = self._thing_flips(params) if remove_stands else ()
+            things_on = bool(keep_things or thing_flips)
+            stands_key = (True, keep_things, thing_flips) if things_on else remove_stands
             master_val = float(params.get("master", 100))
             speed_mode = "fast" if str(params.get("speedMode", "quality")).lower() == "fast" else "quality"
             fast_mode = speed_mode == "fast"
@@ -5997,18 +6233,19 @@ class CleanVinylEngine:
             # What gets found does not depend on the speed mode any more (both use the thorough search); the speed mode
             # only chooses HOW the found defects are repaired, so it enters the cache at the "heal" stage.
             k_detect = (
-                k_maps, remove_stands, seam_on, (seam_eff if seam_on else 0.0),
+                k_maps, stands_key, seam_on, (seam_eff if seam_on else 0.0),
                 spots_eff, frac_fine, frac_med, frac_large, (seam_join if seam_on else True), corner_skip, grain_local,
                 shadow_spots, hair_line, hair_eff,
             )
             # The two searches inside "detect" are also remembered one by one: moving the dust slider does not look
             # for the seam again, and the other way round.
-            k_seam = (k_maps, remove_stands, seam_eff, seam_join, corner_skip, hair_line)
-            k_corner = (k_maps, remove_stands, hair_line)  # the wall-floor corner of the untouched frame
-            k_spots = (k_maps, remove_stands, spots_eff, frac_fine, frac_med, frac_large, grain_local, shadow_spots)
-            k_hair = (k_maps, remove_stands, hair_eff)
-            k_tight = (remove_stands,)       # the person without the margin (_tight_person_1024)
-            k_tgate = (k_fg, remove_stands)  # the outline of the person for the tone stages (_tone_gate)
+            k_seam = (k_maps, stands_key, seam_eff, seam_join, corner_skip, hair_line)
+            k_corner = (k_maps, stands_key, hair_line)  # the wall-floor corner of the untouched frame
+            k_spots = (k_maps, stands_key, spots_eff, frac_fine, frac_med, frac_large, grain_local, shadow_spots)
+            k_hair = (k_maps, stands_key, hair_eff)
+            # (the two below read the maps only for the things that stay)
+            k_tight = (k_maps, stands_key) if things_on else (remove_stands,)       # the person without the margin (_tight_person_1024)
+            k_tgate = (k_maps, stands_key) if things_on else (k_fg, remove_stands)  # the outline of the person for the tone stages (_tone_gate)
             k_heal = (k_detect, fast_mode, grain_keep, tone_edge, big_fill, src_near)
             # Order of the tone stages: corner -> stains -> blur. The corner goes first: once the wall-floor step is a
             # smooth slope, the stain stage sees no edge there and evens the backdrop across it.
@@ -6029,6 +6266,18 @@ class CleanVinylEngine:
                     return None
                 return line
 
+            def stands_view(protect_s, remove_s, kept_s, things_map, fg_u8, core_u8):
+                """
+                What "remove the stands" means in this run: (the gear left alone, the figures left alone, the removal
+                map, the things that stay with their band or None, what to tell about them or None).
+                """
+                if not remove_stands:
+                    return protect_s, fg_u8, remove_s, None, None
+                keep_s, told = self._things_kept(things_map, keep_things, thing_flips)
+                if keep_s is None:
+                    return self._gear_protection(protect_s, kept_s, True), core_u8, remove_s, None, told
+                return self._stands_with_things(protect_s, remove_s, kept_s, fg_u8, core_u8, keep_s) + (told,)
+
             if analysis_only and sc is not None:
                 r_fg, r_maps, r_det, r_cor = sc.get("fg"), sc.get("maps"), sc.get("detect"), sc.get("corner")
                 cor_ok = not corner_wanted or (r_cor is not None and r_cor[0] == k_corner)
@@ -6037,14 +6286,18 @@ class CleanVinylEngine:
                 if (r_fg is not None and r_fg[0] == k_fg and r_maps is not None and r_maps[0] == k_maps
                         and r_det is not None and r_det[0] == k_detect and cor_ok and tight_ok):
                     # everything was found already for these settings: no pixel has to be read
+                    figures_u8 = r_fg[1][1] if remove_stands else r_fg[1][0]
+                    if cyc_str > 0 and things_on and selection_alpha is not None:
+                        # (the figures with the things that stay: the corner asks them where the selection is)
+                        figures_u8 = stands_view(r_maps[1][0], r_maps[1][1], r_maps[1][6], r_maps[1][7], r_fg[1][0], r_fg[1][1])[1]
                     return {
                         "fg_mask_u8": r_fg[1][0], "core_mask_u8": r_fg[1][1],
                         "stand_protect_s": r_maps[1][0], "stand_remove_s": r_maps[1][1],
                         "smoke_s": r_maps[1][2], "shadow_s": r_maps[1][3], "smoke_info": r_maps[1][4],
-                        "smoke_lines_s": r_maps[1][5], "gear_kept_s": r_maps[1][6],
+                        "smoke_lines_s": r_maps[1][5], "gear_kept_s": r_maps[1][6], "things_s": r_maps[1][7],
                         "heal_mask": r_det[1][0], "seam_px": r_det[1][1], "spot_px": r_det[1][2],
                         "grain_sigma": float(r_det[1][3]), "reused_stages": ["fg", "maps", "detect"],
-                        "corner_line": (corner_of_this_run(r_cor[1][0], r_fg[1][1] if remove_stands else r_fg[1][0])
+                        "corner_line": (corner_of_this_run(r_cor[1][0], figures_u8)
                                         if cyc_str > 0 else None),
                         "near_mask": r_det[1][4], "hair_px": int(r_det[1][5]),
                         "tight_1024": r_tight[1][0] if need_tight else None,
@@ -6065,6 +6318,10 @@ class CleanVinylEngine:
             smoke_s = np.zeros((1, 1), dtype=np.uint8)
             smoke_lines_s = smoke_s   # the smoke that the tools for lines respect, see _smoke_zone_small
             gear_kept_s = None        # the gear that stays when the stands are taken away, see _gear_protection
+            things_s = None           # what is taken away, piece by piece (_taken_things); None = not looked for
+            things_near_s = None      # the things that stay, with their band (_stands_with_things); None = none
+            things_info = None        # what to tell about them (_things_kept); None = the tick is off
+            stand_take_s = np.zeros((1, 1), dtype=np.uint8)   # the removal map of this run: without the things that stay
             shadow_s = np.zeros((1, 1), dtype=np.uint8)
             eff_stand_protect = np.zeros((1, 1), dtype=np.uint8)
             eff_fg_for_spots = np.zeros((h, w), dtype=np.uint8)
@@ -6105,6 +6362,7 @@ class CleanVinylEngine:
                     smoke_s, shadow_s = analysis["smoke_s"], analysis["shadow_s"]
                     smoke_lines_s = analysis.get("smoke_lines_s", smoke_s)
                     gear_kept_s = analysis.get("gear_kept_s")
+                    things_s = analysis.get("things_s")
                     smoke_info = analysis.get("smoke_info")
                     corner_line = analysis.get("corner_line")
                     if corner_line is not None and render_scale != 1.0:
@@ -6113,8 +6371,8 @@ class CleanVinylEngine:
                     tight_1024 = analysis.get("tight_1024") if need_tight else None
                     near_mask = analysis.get("near_mask")
                     hair_px = int(analysis.get("hair_px", 0))
-                    eff_stand_protect = self._gear_protection(stand_protect_s, gear_kept_s, remove_stands)
-                    eff_fg_for_spots = core_mask_u8 if remove_stands else fg_mask_u8
+                    eff_stand_protect, eff_fg_for_spots, stand_take_s, things_near_s, things_info = stands_view(
+                        stand_protect_s, stand_remove_s, gear_kept_s, things_s, fg_mask_u8, core_mask_u8)
                     heal_mask = analysis["heal_mask"]
                     seam_px, spot_px = int(analysis["seam_px"]), int(analysis["spot_px"])
                     grain_sigma = float(analysis["grain_sigma"])
@@ -6135,20 +6393,10 @@ class CleanVinylEngine:
                                 _prog(35, "Уточнення контуру моделі...")
                                 fg_mask_u8, core_mask_u8 = self._clean_fg_mask(fg_raw_1024, w, h, edge_prot)
                                 _sc_put("fg", k_fg, (fg_mask_u8, core_mask_u8))
-                            if need_tight and fg_raw_1024 is not None:
-                                # (kept in the cache by hand: it is no stage of its own in "reused_stages")
-                                rec = sc.get("tight") if sc is not None else None
-                                if rec is not None and rec[0] == k_tight:
-                                    (tight_1024,) = rec[1]
-                                else:
-                                    tight_1024 = self._tight_person_1024(fg_raw_1024, core_only=remove_stands)
-                                    tight_1024.setflags(write=False)
-                                    if sc is not None:
-                                        sc["tight"] = (k_tight, (tight_1024,))
 
                         rec = _sc_get("maps", k_maps)
                         if rec is not None:
-                            stand_protect_s, stand_remove_s, smoke_s, shadow_s, smoke_info, smoke_lines_s, gear_kept_s = rec
+                            stand_protect_s, stand_remove_s, smoke_s, shadow_s, smoke_info, smoke_lines_s, gear_kept_s, things_s = rec
                         else:
                             _prog(40, "Аналіз стійок, диму й тіней...")
                             smoke_info, lines = {}, {}
@@ -6159,11 +6407,28 @@ class CleanVinylEngine:
                             )
                             smoke_lines_s = lines.get("smoke", smoke_s)
                             gear_kept_s = lines.get("gear_kept")
+                            things_s = lines.get("things")
                             smoke_info.update({"on": bool(smoke_on), "auto": bool(smoke_auto), "faint": bool(smoke_faint)})
                             _sc_put("maps", k_maps,
-                                    (stand_protect_s, stand_remove_s, smoke_s, shadow_s, smoke_info, smoke_lines_s, gear_kept_s))
-                        eff_stand_protect = self._gear_protection(stand_protect_s, gear_kept_s, remove_stands)
-                        eff_fg_for_spots = core_mask_u8 if remove_stands else fg_mask_u8
+                                    (stand_protect_s, stand_remove_s, smoke_s, shadow_s, smoke_info, smoke_lines_s, gear_kept_s,
+                                     things_s))
+                        eff_stand_protect, eff_fg_for_spots, stand_take_s, things_near_s, things_info = stands_view(
+                            stand_protect_s, stand_remove_s, gear_kept_s, things_s, fg_mask_u8, core_mask_u8)
+                        if need_tight and fg_raw_1024 is not None and custom_fg_mask is None:
+                            # (kept in the cache by hand: it is no stage of its own in "reused_stages")
+                            rec = sc.get("tight") if sc is not None else None
+                            if rec is not None and rec[0] == k_tight:
+                                (tight_1024,) = rec[1]
+                            else:
+                                also = None
+                                if things_near_s is not None:
+                                    # (the matte is the frame squeezed into a square)
+                                    also = cv2.resize(things_near_s, (fg_raw_1024.shape[1], fg_raw_1024.shape[0]),
+                                                      interpolation=cv2.INTER_NEAREST)
+                                tight_1024 = self._tight_person_1024(fg_raw_1024, core_only=remove_stands, also=also)
+                                tight_1024.setflags(write=False)
+                                if sc is not None:
+                                    sc["tight"] = (k_tight, (tight_1024,))
                         if corner_wanted:
                             rec = _sc_get("corner", k_corner)
                             if rec is not None:
@@ -6176,7 +6441,7 @@ class CleanVinylEngine:
                             if cyc_str > 0:
                                 corner_line = corner_of_this_run(corner_frame, eff_fg_for_spots)
                     else:
-                        stand_remove_s = np.zeros((1, 1), dtype=np.uint8)
+                        stand_remove_s = stand_take_s = np.zeros((1, 1), dtype=np.uint8)
 
                     rec = _sc_get("detect", k_detect)
                     if rec is not None:
@@ -6257,8 +6522,10 @@ class CleanVinylEngine:
                             if near_mask is not None:
                                 heal_mask = np.maximum(heal_mask, near_mask)
                             if remove_stands and has_any_frac:
-                                stand_rm_full = (cv2.resize(stand_remove_s, (w, h), interpolation=cv2.INTER_LINEAR) > 80).astype(np.uint8)
-                                stand_rm_full[core_mask_u8 > 120] = 0
+                                # (`stand_take_s`: without the things that stay; and not into what is left of them
+                                #  under the band of the figures - both are the plain tick when nothing stays)
+                                stand_rm_full = (cv2.resize(stand_take_s, (w, h), interpolation=cv2.INTER_LINEAR) > 80).astype(np.uint8)
+                                stand_rm_full[eff_fg_for_spots > 120] = 0
                                 heal_mask = np.maximum(heal_mask, stand_rm_full)
 
                         # Restrict tiles to selection if active selection was provided
@@ -6293,7 +6560,7 @@ class CleanVinylEngine:
                         "fg_mask_u8": fg_mask_u8, "core_mask_u8": core_mask_u8,
                         "stand_protect_s": stand_protect_s, "stand_remove_s": stand_remove_s,
                         "smoke_s": smoke_s, "shadow_s": shadow_s, "smoke_info": smoke_info,
-                        "smoke_lines_s": smoke_lines_s, "gear_kept_s": gear_kept_s,
+                        "smoke_lines_s": smoke_lines_s, "gear_kept_s": gear_kept_s, "things_s": things_s,
                         "heal_mask": heal_mask, "seam_px": seam_px, "spot_px": spot_px,
                         "grain_sigma": float(grain_sigma), "reused_stages": reused_stages,
                         "corner_line": corner_line,
@@ -6788,6 +7055,7 @@ class CleanVinylEngine:
                 out_cache["spot_px"] = spot_px
                 out_cache["grain_sigma"] = float(grain_sigma)
                 out_cache["smoke_info"] = smoke_info
+                out_cache["things_info"] = things_info
                 if dress_s_cached is not None:
                     out_cache["dress_s"] = dress_s_cached
 
@@ -6820,6 +7088,10 @@ class CleanVinylEngine:
             }
             if smoke_info is not None:
                 stats["smoke"] = dict(smoke_info)
+            if things_info is not None:
+                # «Предмети»: what the tick «Стійки» takes away piece by piece, how many of the pieces are things of
+                # the scene, how many stay, and which clicks hit nothing (see THINGS_GEAR_MAX). Only with the tick.
+                stats["things"] = dict(things_info, keep=bool(keep_things), flips=len(thing_flips))
             if neutral_info is not None:
                 # «Нейтральність фону»: the slider, and how much of the backdrop carries colour that was left alone
                 # because it is meant (a gel, coloured light)
@@ -8011,6 +8283,9 @@ class CleanVinylEngine:
             bool(p.get("fracFine", True)), bool(p.get("fracMed", True)), bool(p.get("fracLarge", True)),
             2 if int(p.get("cleanPasses", 1)) >= 2 else 1,
             float(np.clip(fl("bgNeutral", 0), 0.0, 100.0)),
+            # (the things that stay are read only with the tick «Стійки» - as process() reads them)
+            bool(p.get("removeStands", False) and p.get("keepThings", False)),
+            CleanVinylEngine._thing_flips(p) if p.get("removeStands", False) else (),
         )
 
     def _adopt_session_params(self, sess: dict, params: dict) -> bool:
@@ -8350,6 +8625,7 @@ class CleanVinylEngine:
                     "stats": stats,
                     "scene": scene,
                     "smoke": stats.get("smoke"),
+                    "things": stats.get("things"),
                     "mask_share": previews["mask_share"],
                     "layer_share": previews["layer_share"],
                     **self._picture_state(sess),
@@ -8460,6 +8736,7 @@ class CleanVinylEngine:
             "stats": stats,
             "quick": took_quick,
             "smoke": stats.get("smoke"),
+            "things": stats.get("things"),
             "mask_share": previews["mask_share"],
             "layer_share": previews["layer_share"],
             "history": self._edit_history_counts(sess),
@@ -8603,6 +8880,66 @@ class CleanVinylEngine:
                 return {"ok": True, "stopped": False}
             self._bg_stop += 1
             return {"ok": True, "stopped": self._bg_runs > 0}
+
+    def thing_click(self, session_id: str, x: float, y: float, params: dict | None = None) -> dict:
+        """
+        The tool «Предмет» of the big window: a click on the photo at (x, y), 0..1 of its width and height.
+        Tells which piece of what "remove the stands" takes away lies there and gives the "thingFlips" to send
+        from now on - the points of `params` with that piece changed: a first click adds its point, a click on a
+        piece that was clicked before takes those points out (so the list holds one point for every piece that
+        was changed, and the same piece clicked twice is as it was). Nothing is computed and nothing of the
+        session is changed: the window asks for a recompute with the new list.
+          "hit"     a piece lies under the point;
+          "kept"    (with "hit") it stays in the frame after this click;
+          "kind"    (with "hit") "drawn": the matting network drew it apart; "gear": the rules for gear found it;
+          "flips"   the list to send, [[x, y], ...];
+          "reason"  (without "hit") "stands_off": the tick «Стійки» is off, so nothing is taken away;
+                    "unknown": the frame was not searched yet; "full": THINGS_FLIPS_MAX pieces are changed already;
+                    "none": nothing that is taken away lies there.
+        """
+        self._session_or_raise(session_id)
+        self._begin_job()
+        try:
+            with self._session_lock:
+                sess = self._session_or_raise(session_id)
+                p = dict(params) if isinstance(params, dict) else dict(sess.get("params") or {})
+                flips = list(self._thing_flips(p))
+                out = {"ok": True, "session_id": sess["id"], "hit": False, "reason": "none",
+                       "flips": [[fx, fy] for fx, fy in flips]}
+                if not bool(p.get("removeStands", False)):
+                    out["reason"] = "stands_off"
+                    return out
+                rec = (sess.get("stage_cache") or {}).get("maps")
+                if rec is None or len(rec[1]) < 8 or rec[1][7] is None:
+                    out["reason"] = "unknown"
+                    return out
+                pieces = self._thing_pieces(rec[1][7])
+                try:
+                    fx, fy = float(x), float(y)
+                except (TypeError, ValueError):
+                    return out
+                if pieces is None or not (np.isfinite(fx) and np.isfinite(fy)):
+                    return out
+                fx, fy = round(min(1.0, max(0.0, fx)), 4), round(min(1.0, max(0.0, fy)), 4)
+                memo: dict = {}
+                i = self._thing_at(pieces, fx, fy, memo)
+                if i == 0:
+                    return out
+                before = [self._thing_at(pieces, ax, ay, memo) for ax, ay in flips]
+                changed = (before.count(i) % 2) == 1          # (it is on the other side already)
+                rest = [f for f, k in zip(flips, before) if k != i]
+                if not changed:
+                    if len(rest) >= self.THINGS_FLIPS_MAX:
+                        out["reason"] = "full"
+                        return out
+                    rest.append((fx, fy))
+                stays_by_itself = bool(p.get("keepThings", False)) and bool(pieces[2][i])
+                out.update(hit=True, reason="", kept=bool(stays_by_itself != (not changed)),
+                           kind="drawn" if int(pieces[3][pieces[1] == i][0]) == self.THING_DRAWN else "gear",
+                           flips=[[ax, ay] for ax, ay in rest])
+                return out
+        finally:
+            self._end_job()
 
     def edit_session_mask(
         self,

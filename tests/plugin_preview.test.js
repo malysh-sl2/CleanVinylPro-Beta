@@ -42,7 +42,13 @@
 //   - the tick «Стійки» is the user's own (4.18.0): it stays as it was left - for the next photo, whichever preset
 //     the program picks, and after Photoshop is started again; every set of values offered to the server carries
 //     it; no preset takes it off, a click by hand on «Без стійок (AI)» puts it; a PC of 4.17.0 starts with the tick
-//     as it stood there; a backup holds it.
+//     as it stood there; a backup holds it;
+//   - «Предмети» (4.22.0): the tick next to «Стійки» is sent as "keepThings", is the user's own (kept with the
+//     settings, held by no preset, carried by every set of the automatic preset) and computes nothing without
+//     «Стійки»; the tool «Предмет» of the left bar: one click on the photo asks the server what lies there
+//     (/session/thing), takes the list of points it gives and asks for one full recompute with it; a click on
+//     nothing computes nothing; the points travel with every request of that window - Apply too - and the next
+//     photo starts without them; the window says in words what became of the things.
 //
 //   node tests/plugin_preview.test.js
 //   node tests/plugin_preview.test.js "preset click" remembered     (only the scenarios whose name has one of the texts)
@@ -136,7 +142,15 @@ function makeEnv(serverOpts = {}) {
     noShutdown: false,     // true = a server of 4.20.0 or older: it does not know /shutdown
     shutdownMs: 60,        // ms between the answer to /shutdown and the moment nothing answers any more
     closeDelay: 0,         // ms the server takes to answer /session/close
-    shutdowns: 0           // how many times the server was told to stop
+    shutdowns: 0,          // how many times the server was told to stop
+    // 4.22.0: what «Стійки» takes away in this frame, thing by thing - the rules of engine.py (_things_kept,
+    // thing_click). Each is a box of the photo, 0..1: { x0, y0, x1, y1, free: a thing of the scene - it stays
+    // with «Предмети», kind: "drawn" (the silhouette model outlined it) | "gear" }
+    things: [],
+    thingAware: true,      // false = a server of 4.21.0 or older: it knows neither "keepThings" nor /session/thing
+    thingDelay: 0,         // ms the answer to a click of the tool «Предмет» takes
+    launchAnswer: "",      // what Photoshop answers to the launch request (shell.openExternal): "" = passed on to Windows
+    launchThrows: ""       // ...or the error it throws instead
   }, serverOpts);
   const fgRuns = new Set();          // recomputes the window waits for that have not answered yet
   let fgQueue = Promise.resolve();   // (a server before 4.12.0: one after another)
@@ -150,8 +164,27 @@ function makeEnv(serverOpts = {}) {
   const frameSig = (p) => JSON.stringify([
     p.spots, p.scuffs, p.blur, p.cycCurve, p.feather, !!p.seamOn, p.seam, p.edge, !!p.smokeOn, p.smoke, p.grain,
     !!p.shadow, !!p.removeStands, Math.max(100, Number(p.master) || 0), !!p.fracFine, !!p.fracMed, !!p.fracLarge,
-    Number(p.cleanPasses) >= 2 ? 2 : 1
+    Number(p.cleanPasses) >= 2 ? 2 : 1,
+    // (the things that stay are read only with the stands tick - engine.py: _clean_signature)
+    !!p.removeStands && !!p.keepThings, p.removeStands ? flipsOf(p) : []
   ]);
+  const flipsOf = (p) => (Array.isArray(p.thingFlips) ? p.thingFlips : []);
+  const thingAt = (x, y) => server.things.findIndex((t) => x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1);
+  // What the engine says of the things for the parameters `p` (stats["things"]); nothing without the stands tick
+  function thingsAnswer(p) {
+    if (!server.thingAware || !p.removeStands) return null;
+    const keep = server.things.map((t) => !!p.keepThings && !!t.free);
+    const missed = [];
+    flipsOf(p).forEach((pt, j) => {
+      const i = thingAt(pt[0], pt[1]);
+      if (i < 0) missed.push(j);
+      else keep[i] = !keep[i];
+    });
+    return {
+      found: server.things.length, free: server.things.filter((t) => t.free).length, kept: keep.filter(Boolean).length,
+      missed, keep: !!p.keepThings, flips: flipsOf(p).length
+    };
+  }
   const fractionsOf = (p) => (p.autoFractions ? server.autoFractions : { fracFine: p.fracFine, fracMed: p.fracMed, fracLarge: p.fracLarge });
   const sigOf = (p) => frameSig(Object.assign({}, p, fractionsOf(p)));
   const pictureState = () => (server.bgAware ? { rev: server.rev, exact: server.exact } : {});
@@ -248,6 +281,7 @@ function makeEnv(serverOpts = {}) {
           }
           if (scene) ans.scene = scene;
           if (server.startMaskShare !== null) ans.mask_share = server.startMaskShare;
+          if (thingsAnswer(used)) ans.things = thingsAnswer(used);
           return reply(ans);
         }
         case "/session/recompute": {
@@ -334,6 +368,7 @@ function makeEnv(serverOpts = {}) {
           if (server.quickAware) ans.quick = quick;
           if (server.maskShares.length) ans.mask_share = server.maskShares.shift();
           if (smokeAnswer(p)) ans.smoke = smokeAnswer(p);
+          if (thingsAnswer(p)) ans.things = thingsAnswer(p);
           if (server.historyAware) ans.history = { undo: server.edits.undo, redo: server.edits.redo };
           if (background && server.bgAnswerDelay) await sleep(server.bgAnswerDelay);
           return reply(ans);
@@ -359,6 +394,25 @@ function makeEnv(serverOpts = {}) {
             ans.history = { undo: hist.undo, redo: hist.redo };
           }
           return reply(ans);
+        }
+        case "/session/thing": {
+          // a click of the tool «Предмет»: what lies there, and the points to send from now on (engine.py: thing_click)
+          if (!server.thingAware) return reply({ detail: "Not Found" }, 404);
+          if (server.thingDelay) await waitOrAbort(server.thingDelay, init.signal);
+          const p = body.params || {};
+          const flips = flipsOf(p).map((pt) => [pt[0], pt[1]]);
+          const out = { ok: true, session_id: body.session_id, hit: false, reason: "none", flips };
+          if (!p.removeStands) return reply(Object.assign(out, { reason: "stands_off" }));
+          const x = Math.round(Number(body.x) * 10000) / 10000;
+          const y = Math.round(Number(body.y) * 10000) / 10000;
+          const i = thingAt(x, y);
+          if (i < 0) return reply(out);
+          const before = flips.map((pt) => thingAt(pt[0], pt[1]));
+          const changed = before.filter((k) => k === i).length % 2 === 1;   // (it is on the other side already)
+          const rest = flips.filter((pt, j) => before[j] !== i);
+          if (!changed) rest.push([x, y]);
+          const byItself = !!p.keepThings && !!server.things[i].free;
+          return reply(Object.assign(out, { hit: true, reason: "", kept: byItself !== !changed, kind: server.things[i].kind || "drawn", flips: rest }));
         }
         case "/session/close":
           stopBackground();   // closing the window stops a background run
@@ -509,7 +563,9 @@ function makeEnv(serverOpts = {}) {
       shell: {
         openExternal: async () => {
           server.launches++;
+          if (server.launchThrows) throw new Error(server.launchThrows);
           if (server.bootMs !== null) setTimeout(() => { server.online = true; }, server.bootMs);
+          return server.launchAnswer;   // (what Photoshop says to the request: "" = passed on; undefined in older hosts)
         }
       }
     }
@@ -2064,6 +2120,42 @@ async function main() {
     expect(env.server.launches === 1, "one launch request, got " + env.server.launches);
   });
 
+  await scenario("the server never starts and Photoshop said why it did not pass the request on: the error card repeats its words; an answer that is no refusal changes nothing",
+    { online: false, launchAnswer: "  Permission denied by <user>  " }, async (env, expect) => {
+      env.click("btnRun");
+      await sleep(1000);
+      expect(env.el("btnRun").classList.contains("waiting") && !env.el("serverErrorCard").classList.contains("visible"),
+        "the answer decides nothing by itself: the panel waits for the server as always");
+      env.state("cvClockSkewMs = 151000");
+      await sleep(1100);
+      const card = env.el("serverErrorCard");
+      const body = env.el("serverErrorBody");
+      expect(card.classList.contains("visible") && body.textContent.includes("Photoshop на запит запуску відповів: «Permission denied by <user>»"),
+        "the card repeats what Photoshop answered, trimmed: " + body.textContent.slice(0, 220));
+      expect(!body.innerHTML.includes("<user>") && body.innerHTML.includes("&lt;user&gt;"), "...as text, not as markup");
+      expect(body.textContent.includes("start_gpu_server.bat"), "...and still says what to do");
+      expect(env.server.launches === 1, "one launch request");
+    });
+
+  await scenario("the server starts although Photoshop answered the launch request with words: the panel goes on as always; a request Photoshop throws back is named on the card",
+    { online: false, bootMs: 300, launchAnswer: "some note" }, async (env, expect) => {
+      env.click("btnPlayServer");
+      await env.waitFor(() => env.state("serverOnline") === true, 5000);
+      await sleep(300);
+      expect(!env.el("serverErrorCard").classList.contains("visible") && env.footer().includes("GPU-сервер запущено"), "started, no error card: " + env.footer());
+      const other = makeEnv({ online: false, launchThrows: "openExternal is not permitted" });
+      try {
+        await sleep(200);
+        other.click("btnPlayServer");
+        await sleep(900);
+        const body = other.el("serverErrorBody");
+        expect(other.el("serverErrorCard").classList.contains("visible") && body.textContent.includes("«openExternal is not permitted»"),
+          "a request that Photoshop throws back ends at once, and the card names the reason: " + body.textContent.slice(0, 200));
+      } finally {
+        await other.close();
+      }
+    });
+
   // ---------------------------------------------------------------- defaults that changed since the PC saved its presets
   // (what a PC of 4.3.0 holds: the eight built-in presets of that time - no corner tool anywhere, smoke protection on
   //  everywhere, "Темний ключ" with dust 92 - and a preset of the user's own)
@@ -3267,7 +3359,7 @@ async function main() {
     await env.open();
     expect(env.doc.querySelectorAll("label").length === 0, "no <label> in the panel: Photoshop draws its text in its own size and colour");
     const boxes = Array.from(env.doc.querySelectorAll("[data-check]")).map((b) => b.getAttribute("data-check")).sort().join();
-    expect(boxes === "dlgChkAutoPreset,dlgChkDress,dlgChkMakeMask,dlgChkMix,dlgChkSmoke,dlgChkStands,gChkDetail,gChkShadow", "every check box has its box: " + boxes);
+    expect(boxes === "dlgChkAutoPreset,dlgChkDress,dlgChkMakeMask,dlgChkMix,dlgChkSmoke,dlgChkStands,dlgChkThings,gChkDetail,gChkShadow", "every check box has its box: " + boxes);
     env.click("dlgBtnGear");
     const caption = env.el("gChkShadow").parentNode.querySelector("span");
     env.mouse(caption, "click", 0);                          // a click on the words
@@ -4484,6 +4576,324 @@ async function main() {
       expect(start.used.bgNeutral === 40 && env.state("getSliderVal('gSlNeutral')") === 40, "...and the preset the server picked leaves the slider where it was");
     });
 
+  // ---------------------------------------------------------------- 4.22.0: «Предмети» - the things of the scene
+  // The owner, 2026-12-04: «якщо є стойки і людина і торт на зимлі приберає і стойки і торт… щоб торт чи якись інший
+  // обєкт можна вернути однією кнопкою без пензля». The tick «Стійки» takes away whatever the silhouette model
+  // outlines apart from the main figure. Two controls say what stays, and neither is a brush: the tick «Предмети»
+  // next to «Стійки», and the tool «Предмет» of the left bar - one click on the thing.
+  // (the frame of these scenarios: a cake on the floor - a thing of the scene - and a stand; the photo fills the
+  //  rectangle 400 x 600 of the window, so the cake is clicked at 108, 498 and the stand at 370, 300)
+  const THINGS = [
+    { x0: 0.20, y0: 0.75, x1: 0.34, y1: 0.87, free: true, kind: "drawn" },
+    { x0: 0.90, y0: 0.28, x1: 0.95, y1: 0.83, free: false, kind: "gear" }
+  ];
+  const clickPhoto = (env, x, y, more) => { env.press("dlgViewport", x, Object.assign({ clientY: y }, more || {})); env.release(more); };
+  const thingAsks = (env) => env.of("/session/thing");
+  const flipsSent = (r) => JSON.stringify(r.body.params.thingFlips === undefined ? null : r.body.params.thingFlips);
+  const thingsLit = (env) => env.el("dlgChkThings").checked && env.el("dlgWrapThings").classList.contains("active") && !env.el("dlgWrapThings").classList.contains("is-dim");
+
+  await scenario("«Предмети»: a tick next to «Стійки» - one full recompute carries 'keepThings' and the window says how many things stay; the user's own switch; without «Стійки» it is pale, remembered and computes nothing",
+    { recomputeDelay: 150, detail: false, things: THINGS }, async (env, expect) => {
+      env.check("dlgChkAutoPreset", false);
+      await env.open();
+      const pill = env.el("dlgWrapThings");
+      expect(pill.parentNode === env.el("dlgWrapStands").parentNode && pill.previousElementSibling === env.el("dlgWrapStands"), "the tick stands on the top bar, right after «Стійки»");
+      const tip = pill.getAttribute("data-tip") || "";
+      expect(pill.textContent.trim() === "Предмети" && tip.includes("разом зі «Стійками»") && tip.includes("«Предмет»") && tip.includes("запам’ятовується"),
+        "it has a word and a hint that names «Стійки», the tool and that it is remembered");
+      const start = env.of("/session/start")[0];
+      expect(start.body.params.keepThings === false && start.body.params.removeStands === false && !("thingFlips" in start.body.params), "off until it is ticked, and no clicked thing is sent");
+      expect(pill.classList.contains("is-dim") && !pill.classList.contains("active") && !env.badge().includes("Предмет"), "pale without «Стійки»; the opening says nothing of things: " + env.badge());
+      env.mouse(pill.querySelector("span"), "click", 0);     // a click on the word, «Стійки» off
+      expect(env.el("dlgChkThings").checked && env.state("thingsEnabled") === true && env.hint().includes("лише разом зі «Стійками»"), "ticked and remembered - and told that it needs «Стійки»: " + env.hint());
+      await env.settle(700);
+      expect(env.recomputes().length === 0 && env.exacts().length === 0 && env.state("previewMatchesSettings()") === true && !env.progressCardVisible(),
+        "without «Стійки» the frame is the same: nothing is asked");
+      expect(pill.classList.contains("is-dim") && !pill.classList.contains("active"), "...and the pill stays pale");
+      env.check("dlgChkStands", true);
+      await env.settle(600);
+      let rc = env.recomputes();
+      expect(rc.length === 1 && rc[0].body.quick === undefined && rc[0].body.params.removeStands === true && rc[0].body.params.keepThings === true,
+        "«Стійки» ticked: one full recompute that carries both ticks: " + JSON.stringify(rc.map((r) => [r.body.quick, r.body.params.removeStands, r.body.params.keepThings])));
+      expect(thingsLit(env), "the pill is lit now");
+      env.check("dlgChkThings", false);
+      expect(env.hint().includes("Предмети знято") && env.hint().includes("перераховую"), "unticked: said at once: " + env.hint());
+      await sleep(60);
+      expect(env.progressCardVisible(), "the progress card comes at once");
+      await env.settle(600);
+      rc = env.recomputes();
+      expect(rc.length === 2 && rc[1].body.quick === undefined && rc[1].body.params.keepThings === false && rc[1].body.params.removeStands === true, "one full recompute without it");
+      expect(env.hint().includes("Предмети знято: разом зі стійками прибирається все") && env.badge().includes("Предмети знято") && env.hint().includes("«Предмет»"),
+        "when the picture is there the strip and the corner say what happened, and name the tool: " + env.hint());
+      env.check("dlgChkThings", true);
+      await env.settle(600);
+      rc = env.recomputes();
+      expect(rc.length === 3 && rc[2].body.quick === undefined && rc[2].body.params.keepThings === true, "ticked: one full recompute with it");
+      expect(env.hint().includes("1 предмет лишаю в кадрі") && env.badge().includes("1 предмет лишаю в кадрі") && env.hint().includes("«Предмет»"),
+        "...and the window says how many things stay: " + env.hint());
+      expect(env.state("previewMatchesSettings()") === true, "the picture on screen is the one for these ticks");
+      expect(env.state("buildSettingsSnapshot().thingsOn") === true && !("keepThings" in env.state("presetConfigToSave()")), "the settings keep it; it is written into no preset");
+      env.click("dlgBtnPresets");
+      env.clickPreset("Дальній план");
+      await env.settle(900);
+      rc = env.recomputes();
+      expect(thingsLit(env) && rc.length === 4 && rc[3].body.quick === true && rc[3].body.params.spots === 85 && rc[3].body.params.keepThings === true,
+        "a preset leaves the tick; its light refresh carries it");
+      env.click("dlgBtnApply");
+      await env.waitFor(() => env.of("/session/apply").length === 1, 3000);
+      expect(env.of("/session/apply")[0].body.params.keepThings === true && env.of("/session/apply")[0].body.params.removeStands === true, "Apply carries it");
+      expect(thingAsks(env).length === 0, "the tick asks nothing about a click");
+    });
+
+  await scenario("«Предмети»: a frame without a thing of the scene - the tick changes nothing and the window says so, pointing at the tool",
+    { recomputeDelay: 150, detail: false, things: [THINGS[1]] }, async (env, expect) => {
+      env.check("dlgChkAutoPreset", false);
+      env.state("standsEnabled = true; updateSliderVisuals()");
+      await env.open();
+      expect(env.badge().includes("Стійки прибираються") && !env.badge().includes("Предмет") && !env.badge().includes("окрему річ"), "the opening speaks of the stands only: " + env.badge());
+      env.check("dlgChkThings", true);
+      await env.settle(600);
+      expect(env.recomputes().length === 1 && env.recomputes()[0].body.params.keepThings === true, "one full recompute all the same (the server decides what a thing is)");
+      expect(env.hint().includes("окремих речей у цьому кадрі програма не знайшла") && env.hint().includes("«Предмет»"), "nothing was found, and the tool is named: " + env.hint());
+    });
+
+  await scenario("«Предмет»: the tool of the left bar - one click on a thing that «Стійки» took away brings it back: the server is asked what lies there, one full recompute carries the point; a second click takes it away again; Apply carries the points",
+    { recomputeDelay: 150, detail: false, things: THINGS, disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, autoPreset: false } } }, async (env, expect) => {
+      await sleep(400);
+      await env.open();
+      expect(env.badge().includes("Разом зі стійками прибрано й окрему річ") && env.badge().includes("галочку «Предмети»") && env.badge().includes("«Предмет»"),
+        "the opening says that a thing went with the stands and names both ways to keep it: " + env.badge());
+      expect(env.hint().includes("Разом зі стійками прибрано й окрему річ"), "...also in the strip, which stays: " + env.hint());
+      const btn = env.el("dlgToolThing");
+      expect(btn.parentNode === env.el("dlgToolEraser").parentNode && btn.previousElementSibling === env.el("dlgToolEraser") && btn.nextElementSibling === env.el("dlgToolInvert"),
+        "the tool stands in the left bar between the eraser and the inversion");
+      const tip = btn.getAttribute("data-tip") || "";
+      expect(tip.startsWith("Предмет (T)") && tip.includes("без пензля") && tip.includes("галочка «Стійки»") && btn.querySelector("img").getAttribute("src") === "icons/ui/thing.png",
+        "it has a picture and a hint: one click, no brush, needs «Стійки»");
+      expect(fs.existsSync(path.join(PLUGIN_DIR, "icons", "ui", "thing.png")), "the picture of the tool is in the plugin folder");
+      expect(env.view() === "result" && env.state("sessState.tool") === "eraser", "(the window opens with the eraser, on the cleaned photo)");
+      env.click("dlgToolThing");
+      expect(env.state("sessState.tool") === "thing" && btn.classList.contains("thing-active") && !env.el("dlgToolEraser").classList.contains("eraser-active"), "the tool is in hand and its button lit");
+      expect(env.view() === "original" && env.hint().includes("клацніть по речі") && env.hint().includes("оригінал"), "the window shows the original - a thing that was taken away is seen only there: " + env.hint());
+      expect(env.el("dlgViewport").style.cursor === "pointer", "the pointer is a hand that clicks, not the cross of the brush");
+      env.move(108, { clientY: 498 });
+      expect(env.el("dlgBrushCursor").style.display === "none", "no ring of the brush with this tool");
+      clickPhoto(env, 108, 498);                               // the cake
+      await env.waitFor(() => thingAsks(env).length === 1 && thingAsks(env)[0].done, 2000);
+      const ask = thingAsks(env)[0].body;
+      expect(Math.abs(ask.x - 0.27) < 1e-9 && Math.abs(ask.y - 0.83) < 1e-9 && ask.session_id === "sess-1", "the server is asked what lies under the click: " + JSON.stringify([ask.x, ask.y]));
+      expect(ask.params.removeStands === true && ask.params.keepThings === false && !("thingFlips" in ask.params) && typeof ask.params.spots === "number", "...with the values of the window");
+      await sleep(60);
+      expect(env.progressCardVisible() && env.hint().includes("Предмет лишається в кадрі"), "the exact picture is asked for at once, and it is said why: " + env.hint());
+      await env.settle(600);
+      let rc = env.recomputes();
+      expect(rc.length === 1 && rc[0].body.quick === undefined && typeof rc[0].body.jobId === "string" && flipsSent(rc[0]) === "[[0.27,0.83]]" && rc[0].body.params.keepThings === false,
+        "one full recompute with the clicked point: " + JSON.stringify(rc.map((r) => [r.body.quick, flipsSent(r)])));
+      expect(env.edits().length === 0 && env.state("sessState.isDrawing") === false && env.doc.querySelectorAll("#dlgStrokeDots .stroke-dot").length === 0, "the click made no stroke and left no trace");
+      expect(env.view() === "result" && env.hint().includes("✓ Предмет лишається в кадрі") && env.badge().includes("✓ Предмет лишається в кадрі"),
+        "the new result is shown, and the strip and the corner say what became of the thing: " + env.hint());
+      expect(env.state("previewMatchesSettings()") === true && env.state("sessState.tool") === "thing", "the picture is the one for these values; the tool stays in hand");
+      clickPhoto(env, 100, 480);                               // the same cake, another point of it
+      await env.settle(700);
+      rc = env.recomputes();
+      expect(thingAsks(env).length === 2 && flipsSent(thingAsks(env)[1]) === "[[0.27,0.83]]", "the second question carries the point made before");
+      expect(rc.length === 2 && rc[1].body.quick === undefined && flipsSent(rc[1]) === "null" && env.state("sessState.thingFlips.length") === 0,
+        "the thing is as it was: one full recompute without any point: " + flipsSent(rc[1]));
+      expect(env.hint().includes("✓ Предмет прибрано з кадру") && env.badge().includes("Предмет прибрано"), "...and that is said: " + env.hint());
+      clickPhoto(env, 370, 300);                               // the stand: gear can be kept too
+      await env.settle(700);
+      clickPhoto(env, 108, 498);                               // ...and the cake again
+      await env.settle(700);
+      rc = env.recomputes();
+      expect(rc.length === 4 && flipsSent(rc[2]) === "[[0.925,0.5]]" && flipsSent(rc[3]) === "[[0.925,0.5],[0.27,0.83]]", "two things: two points, in the order of the clicks: " + flipsSent(rc[3]));
+      env.click("dlgToolPan");
+      await env.drag("gSlSpots", 60);
+      await env.settle(900);
+      rc = env.recomputes();
+      expect(rc.length === 5 && rc[4].body.quick === true && flipsSent(rc[4]) === "[[0.925,0.5],[0.27,0.83]]" && rc[4].body.params.spots === 60, "a slider moved afterwards: its light refresh carries the points");
+      env.click("dlgBtnApply");
+      await env.waitFor(() => env.of("/session/apply").length === 1, 3000);
+      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.925,0.5],[0.27,0.83]]", "Apply carries them: " + flipsSent(env.of("/session/apply")[0]));
+    });
+
+  await scenario("«Предмет»: a click where nothing is taken away computes nothing and says so; without «Стійки» the tool explains itself and asks nobody; a server of 4.21.0 is named",
+    { recomputeDelay: 150, detail: false, things: THINGS }, async (env, expect) => {
+      env.check("dlgChkAutoPreset", false);
+      await env.open();
+      env.click("dlgToolThing");
+      expect(env.state("sessState.tool") === "thing" && env.view() === "result" && env.hint().includes("разом із галочкою «Стійки»"),
+        "without «Стійки»: the tool is taken, the view stays on the result, the hint says what is missing: " + env.hint());
+      clickPhoto(env, 108, 498);
+      await env.settle(400);
+      expect(thingAsks(env).length === 0 && env.recomputes().length === 0 && env.edits().length === 0 && env.hint().includes("разом із галочкою «Стійки»"), "a click asks nobody and draws nothing");
+      env.check("dlgChkStands", true);
+      await env.settle(600);
+      const n = env.recomputes().length;
+      clickPhoto(env, 200, 30);                                // the empty wall
+      await env.settle(500);
+      expect(thingAsks(env).length === 1 && env.recomputes().length === n && env.exacts().length === 0 && env.state("sessState.thingFlips.length") === 0,
+        "a click on the wall: the server is asked, nothing lies there, nothing is computed");
+      expect(env.hint().includes("у цьому місці програма нічого не прибирає") && env.hint().includes("«До / Після»"), "...and the strip says so, naming the original: " + env.hint());
+      expect(env.state("previewMatchesSettings()") === true && !env.progressCardVisible(), "the picture on screen stays the one for these values");
+      env.server.thingAware = false;                           // a server left running from 4.21.0
+      clickPhoto(env, 108, 498);
+      await env.settle(500);
+      expect(env.recomputes().length === n && env.state("sessState.thingFlips.length") === 0 && env.hint().includes("стару версію сервера") && env.hint().includes("Перезапустити"),
+        "an older server: nothing changes, and the strip says to restart it: " + env.hint());
+      expect(env.errors.length === 0, "no error is thrown: " + env.errors.join("; "));
+    });
+
+  await scenario("«Предмет»: the key T takes the tool (the Ukrainian layout too), B / E / H put it away; the right button still drags, a press outside the photo still peeks; a second click waits for the answer to the first",
+    { recomputeDelay: 150, detail: false, things: THINGS, thingDelay: 250 }, async (env, expect) => {
+      env.check("dlgChkAutoPreset", false);
+      env.state("standsEnabled = true; updateSliderVisuals()");
+      await env.open();
+      env.key("KeyT", "t");
+      expect(env.state("sessState.tool") === "thing" && env.view() === "original", "T takes the tool and shows the original");
+      env.key("KeyE", "e");
+      expect(env.state("sessState.tool") === "eraser" && env.el("dlgToolEraser").classList.contains("eraser-active") && !env.el("dlgToolThing").classList.contains("thing-active"), "E takes the eraser back");
+      env.key("KeyT", "е");                                    // the same key with the Ukrainian layout
+      expect(env.state("sessState.tool") === "thing", "the key works with the Ukrainian layout («е»)");
+      env.key("KeyB", "b");
+      expect(env.state("sessState.tool") === "brush", "B takes the brush");
+      env.key("KeyT", "T");
+      env.key("KeyH", "h");
+      expect(env.state("sessState.tool") === "pan", "H takes the hand");
+      env.key("KeyT", "t", { ctrlKey: true });
+      expect(env.state("sessState.tool") === "pan", "Ctrl + T is not the tool");
+      env.click("dlgToolThing");
+      const panBefore = JSON.stringify(env.pan());
+      env.press("dlgViewport", 108, { clientY: 498, button: 2 });
+      env.move(160, { clientY: 520, button: 2 });
+      env.release({ button: 2 });
+      await env.settle(300);
+      expect(thingAsks(env).length === 0 && JSON.stringify(env.pan()) !== panBefore && env.state("sessState.tool") === "thing", "the right button drags the photo and asks nothing");
+      env.state("setView('mask')");
+      env.press("dlgViewport", 700, { clientY: 300 });         // inside the window, outside the photo
+      expect(env.state("sessState.peekingClean") === true, "a press outside the photo lifts the mask, as with every tool");
+      env.release();
+      await env.settle(200);
+      expect(thingAsks(env).length === 0, "...and asks nothing");
+      env.state("setView('result')");
+      clickPhoto(env, 108, 498);                               // the cake; the answer takes 250 ms
+      await sleep(60);
+      clickPhoto(env, 370, 300);                               // the stand, while the first click is with the server
+      await env.settle(1000);
+      expect(thingAsks(env).length === 1 && env.recomputes().length === 1 && flipsSent(env.recomputes()[0]) === "[[0.27,0.83]]",
+        "the click made while the first was with the server is dropped: one question, one recompute: " + thingAsks(env).length);
+      clickPhoto(env, 370, 300);
+      await env.settle(1000);
+      expect(thingAsks(env).length === 2 && flipsSent(env.recomputes()[1]) === "[[0.27,0.83],[0.925,0.5]]", "the next click is taken again");
+    });
+
+  await scenario("«Предмет»: the clicked things belong to their photo - the next window starts without them and with the eraser in hand; a closed window drops the answer of a click",
+    { recomputeDelay: 150, detail: false, things: THINGS, disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, autoPreset: false } } }, async (env, expect) => {
+      await sleep(400);
+      await env.open();
+      env.click("dlgToolThing");
+      clickPhoto(env, 108, 498);
+      await env.settle(700);
+      expect(env.state("sessState.thingFlips.length") === 1 && flipsSent(env.recomputes()[0]) === "[[0.27,0.83]]", "(a thing was clicked and kept)");
+      await applied(env);
+      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.27,0.83]]", "(the layer was made with it)");
+      const saved = env.server.disk["user_settings.json"];
+      expect(saved && !JSON.stringify(saved).includes("thingFlips") && !JSON.stringify(saved).includes("0.83"), "the settings on the PC hold no clicked point");
+      await openNext(env, 2);
+      const start = env.of("/session/start")[1];
+      expect(!("thingFlips" in start.body.params) && env.state("sessState.thingFlips.length") === 0, "the next photo is asked without any point");
+      expect(env.state("sessState.tool") === "eraser" && !env.el("dlgToolThing").classList.contains("thing-active"), "...and opens with the eraser, not with the tool of the photo before");
+      expect(env.badge().includes("Разом зі стійками прибрано й окрему річ"), "its opening says again that a thing went with the stands: " + env.badge());
+      env.check("dlgChkMix", true);
+      await env.settle(700);
+      expect(flipsSent(lastRecompute(env)) === "null", "a recompute of the new window carries none either");
+      env.server.thingDelay = 400;
+      env.click("dlgToolThing");
+      clickPhoto(env, 108, 498);
+      await sleep(80);
+      const before = env.recomputes().length;
+      env.el("retouchModal").close("cancel");                  // the window is closed while the click is with the server
+      await env.settle(900);
+      expect(thingAsks(env).length === 2 && env.recomputes().length === before && env.state("sessState.thingFlips.length") === 0,
+        "the answer that comes after the window was closed changes nothing and computes nothing");
+      expect(env.errors.length === 0, "no error is thrown: " + env.errors.join("; "));
+    });
+
+  await scenario("«Предмет»: a clicked thing that a recompute no longer finds at its place - its point is dropped, the window says so, nothing more is computed and Apply carries no dead point",
+    { recomputeDelay: 150, detail: false, things: THINGS }, async (env, expect) => {
+      env.check("dlgChkAutoPreset", false);
+      env.state("standsEnabled = true; updateSliderVisuals()");
+      await env.open();
+      env.click("dlgToolThing");
+      clickPhoto(env, 370, 300);                               // the stand
+      await env.settle(700);
+      clickPhoto(env, 108, 498);                               // the cake
+      await env.waitFor(() => thingAsks(env).length === 2 && thingAsks(env)[1].done, 2000);
+      env.server.things = [THINGS[1]];                         // ...whose outline is gone when the frame is computed
+      await env.settle(700);
+      let rc = env.recomputes();
+      expect(rc.length === 2 && flipsSent(rc[1]) === "[[0.925,0.5],[0.27,0.83]]", "(the recompute carried both points)");
+      expect(JSON.stringify(env.state("sessState.thingFlips")) === "[[0.925,0.5]]", "the point that hit nothing is dropped, the other stays: " + JSON.stringify(env.state("sessState.thingFlips")));
+      expect(env.hint().includes("не знайшла річ на місці клацання") && env.badge().includes("не знайшла річ") && !env.hint().includes("✓ Предмет лишається"),
+        "the window says that the thing was not found - not that it stays: " + env.hint());
+      expect(env.state("previewMatchesSettings()") === true, "the picture on screen is the one for the list that is left");
+      await env.settle(900);
+      expect(env.recomputes().length === 2 && env.exacts().length === 0, "nothing more is computed by itself");
+      env.click("dlgBtnApply");
+      await env.waitFor(() => env.of("/session/apply").length === 1, 3000);
+      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.925,0.5]]", "Apply carries the living point only: " + flipsSent(env.of("/session/apply")[0]));
+    });
+
+  await scenario("«Предмети» left on stays on: the next photo and a restart of Photoshop have it, every set of the automatic preset carries it, and the opening says how many things stay",
+    { scene: { kind: "wide", framing: "wide", dark: false }, disk: {}, detail: false, recomputeDelay: 150, things: THINGS }, async (env, expect) => {
+      await sleep(400);
+      await env.open();
+      expect(!env.el("dlgChkThings").checked && env.of("/session/start")[0].body.params.keepThings === false, "(a new PC: off)");
+      env.check("dlgChkStands", true);
+      await env.settle(600);
+      env.check("dlgChkThings", true);
+      await env.settle(600);
+      await applied(env);
+      const disk = env.server.disk["user_settings.json"];
+      expect(disk && disk.thingsOn === true && disk.standsOn === true, "the settings on the PC hold both ticks: " + JSON.stringify(disk && [disk.standsOn, disk.thingsOn]));
+      await openNext(env, 2);
+      const start = env.of("/session/start")[1];
+      const sets = start.body.scenePresets || {};
+      expect(start.body.params.keepThings === true && Object.keys(sets).length === 8 && Object.values(sets).every((p) => p.keepThings === true && p.removeStands === true),
+        "the next photo: the request and every set of the automatic preset carry both ticks: " + JSON.stringify(Object.values(sets).map((p) => [p.removeStands, p.keepThings])));
+      expect(start.used.keepThings === true && thingsLit(env), "the preset the server picked leaves the tick");
+      expect(env.badge().includes("Авто-пресет: «Дальній план»") && env.badge().includes("Стійки прибираються") && env.badge().includes("Предмети: 1 предмет лишаю в кадрі"),
+        "the opening names the preset, the stands and how many things stay: " + env.badge());
+      expect(!env.badge().includes("окрему річ"), "...and does not offer what is on already");
+      const again = await restarted(env, { scene: { kind: "wide", framing: "wide", dark: false }, things: THINGS, detail: false });
+      try {
+        expect(again.state("thingsEnabled") === true && again.el("dlgChkThings").checked, "after Photoshop is started again the tick is as it was left");
+        await again.open();
+        expect(again.of("/session/start")[0].body.params.keepThings === true && again.of("/session/start")[0].body.params.removeStands === true, "...and the first photo is asked with it");
+      } finally {
+        await again.close();
+      }
+    });
+
+  await scenario("«Предмети» in a backup and on a PC of 4.21.0: a file without the word leaves the things going with the stands; a backup made with the tick puts it",
+    { disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, autoPreset: false, mixOn: false, neutral: 0 } }, detail: false, things: THINGS }, async (env, expect) => {
+      await sleep(400);
+      expect(env.state("thingsEnabled") === false && env.state("standsEnabled") === true, "a PC of 4.21.0 with «Стійки» on: «Предмети» is off, the stands go as they did");
+      await env.open();
+      expect(env.of("/session/start")[0].body.params.keepThings === false && env.of("/session/start")[0].body.params.removeStands === true, "the first photo is asked as 4.21.0 asked it");
+      env.check("dlgChkThings", true);
+      await env.settle(700);
+      const snap = env.state("JSON.stringify(buildSettingsSnapshot())");
+      expect(JSON.parse(snap).thingsOn === true, "(the tick is in what a backup holds)");
+      env.check("dlgChkThings", false);
+      await env.settle(700);
+      env.state(`applySettingsSnapshot(${snap}); updateSliderVisuals()`);
+      expect(env.state("thingsEnabled") === true && thingsLit(env), "a backup made with the tick puts it back");
+      env.state("applySettingsSnapshot({ schemaVersion: 5, standsOn: true }); updateSliderVisuals()");
+      expect(env.state("thingsEnabled") === true, "a file that says nothing of it leaves the tick as it stands");
+      env.state("applySettingsSnapshot({ schemaVersion: 5, standsOn: true, thingsOn: false }); updateSliderVisuals()");
+      expect(env.state("thingsEnabled") === false && !env.el("dlgChkThings").checked, "a file made with the tick off takes it off");
+    });
+
   const failed = results.filter((r) => r.problems.length);
   if (!results.length) {
     console.log("plugin preview: no scenario has that text in its name");
@@ -4491,7 +4901,7 @@ async function main() {
   }
   console.log(failed.length
     ? `plugin preview: ${failed.length} of ${results.length} scenarios FAILED`
-    : `plugin preview: ${results.length} scenarios pass (the fast window; drag -> nothing; release -> one light refresh; Apply carries the settings; views, presets, automatic preset, remembered press, smoke notes, steps back and forward, preset reset, backup, one mode, soft and hard brush edge, the exact picture by itself, strokes on the cleaned photo, zoom keys, right-button drag, the hair slider, the keyboard of the window, depth, a new result leaves 'До', the stands tick stays as it was left, the version next to the name, the server started by a button)`);
+    : `plugin preview: ${results.length} scenarios pass (the fast window; drag -> nothing; release -> one light refresh; Apply carries the settings; views, presets, automatic preset, remembered press, smoke notes, steps back and forward, preset reset, backup, one mode, soft and hard brush edge, the exact picture by itself, strokes on the cleaned photo, zoom keys, right-button drag, the hair slider, the keyboard of the window, depth, a new result leaves 'До', the stands tick stays as it was left, the version next to the name, the server started by a button, the things of the scene by a tick or one click)`);
   process.exit(failed.length ? 1 : 0);
 }
 

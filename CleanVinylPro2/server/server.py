@@ -112,7 +112,7 @@ from engine import CleanVinylEngine, DEFAULT_IDLE_UNLOAD_SEC
 
 APP_ID = "cleanvinylpro2"  # tells this program apart from the original Clean Vinyl Pro (port 18745)
 APP_PORT = 18746
-APP_VERSION = "4.21.0"
+APP_VERSION = "4.22.0"
 # Settings written by plugin builds older than this schema still carry the former 30 s idle-unload default
 SETTINGS_SCHEMA_IDLE_120 = 5
 LEGACY_IDLE_UNLOAD_SEC = 30.0
@@ -1063,6 +1063,32 @@ async def session_mask_edit(request: Request):
             bool(body.get("dressSmooth", False)),
             float(body.get("dressStrength", 45.0)),
             None if softness is None else float(softness),
+        )
+        return JSONResponse(status_code=200, content=res)
+    except Exception as exc:
+        return JSONResponse(status_code=500, content={"ok": False, "error": str(exc)})
+
+
+@app.post("/session/thing")
+async def session_thing(request: Request):
+    """
+    The tool «Предмет» of the big window (4.22.0): a click on the photo. Body: {"session_id", "x", "y" - 0..1 of
+    the width and the height of the photo, "params" - the values of the window, with its "thingFlips"}. The answer
+    says whether one of the things that «Стійки» takes away lies there, and gives the "thingFlips" to send from
+    now on (see CleanVinylEngine.thing_click). Nothing is computed here: the window asks for a recompute next.
+    """
+    eng = get_engine()
+    if eng is None:
+        return JSONResponse(status_code=503, content={"ok": False, "error": ENGINE_ERROR or "Engine not ready"})
+    try:
+        body = await request.json()
+        params = body.get("params")
+        res = await run_in_threadpool(
+            eng.thing_click,
+            str(body.get("session_id", "")),
+            body.get("x"),
+            body.get("y"),
+            params if isinstance(params, dict) else None,
         )
         return JSONResponse(status_code=200, content=res)
     except Exception as exc:
