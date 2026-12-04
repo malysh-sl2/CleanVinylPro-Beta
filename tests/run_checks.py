@@ -4300,8 +4300,10 @@ def check_http():
         #  "layer_share" are new: the answer describes the frame, what was seen of smoke, and how much of the frame
         #  was found and repaired / is covered by the layer; "history" is new: how many mask edits can be taken
         #  back and made again; "rev" and "exact" are new: the number of the pictures in order, and whether the
-        #  real frame is behind them - see check_exact)
-        d = {k: v for k, v in d.items() if k not in ("session_id", "mask_png_b64", "quick", "scene", "smoke", "mask_share", "layer_share", "history", "rev", "exact")}
+        #  real frame is behind them - see check_exact; "things" is new: what "remove the stands" found of the
+        #  things of the scene, nothing without that tick - see check_click)
+        d = {k: v for k, v in d.items()
+             if k not in ("session_id", "mask_png_b64", "quick", "scene", "smoke", "mask_share", "layer_share", "history", "rev", "exact", "things")}
         if "stats" in d:
             d["stats"] = {k: v for k, v in d["stats"].items() if k not in ("elapsed_ms", "reused_stages", "smoke", "timing")}
         return d
