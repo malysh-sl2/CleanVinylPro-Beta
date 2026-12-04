@@ -4161,7 +4161,7 @@ class CleanVinylEngine:
     #     is finer than a width can show was judged at the widths before. And the blotches of the texture are no
     #     depth: they are taken out of the depth of the cloth before the folds are told from the creases.
     #     The two numbers were set on a drawn mottle with that frame's strengths and on the frame itself: at
-    #     3 / 2.25 the drawn mottle keeps 0.93 of its energy between 3 and 12 px (0.12 before) and the jeans 0.99
+    #     3 / 2.25 the drawn mottle keeps 0.93 of its energy between 3 and 12 px (0.12 before) and the jeans 0.98
     #     (0.48); a crease twice as strong as the mottle loses a third. Lower numbers iron more of the crease and
     #     more of the mottle with it (2.25 / 1.5: 0.56 of the crease left, 0.77 of the mottle).
     # What it cannot know: whether a crease of middling depth is wear or cut. The slider decides what counts as

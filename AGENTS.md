@@ -2290,7 +2290,7 @@ the things of the scene stay when the stands go - the tick «Предмети» 
      it stands out - lines against the lines the texture makes, blotches and colour against
      theirs, levels measured anew at each width; the blotches of the texture are taken out of
      the depth before folds are told from creases. Drawn mottle: 0.94 of its energy kept (0.12
-     before), a crease twice the mottle x0.66, a deep fold x0.99; his jeans keep 99 %.
+     before), a crease twice the mottle x0.66, a deep fold x0.99; his jeans keep 98 % (48 % before).
      WHAT IT DOES NOT DO: iron his jeans. Their folds are deep and lit from behind, the `deep`
      gate keeps them as it always did; the reply and the manual say so in plain words.
   3. **The tick is called «Лишати предмети»** (pill, tip, help, messages, manual, README): next
