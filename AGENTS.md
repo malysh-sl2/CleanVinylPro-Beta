@@ -2265,6 +2265,146 @@ second plugin next to the installed one and lose his presets.
     next photo of a series (a point is a place in one frame); a list of the pieces to pick from;
     keeping a thing the network did not draw from the ordinary cleaning (that is the eraser).
 
+- **4.23.0** — a dark softbox at the border goes with its stand, textured cloth keeps its texture,
+  the tick is called «Лишати предмети»; after his message of 2026-12-04 on reply #35 (section 1: the
+  frame `0Q5A0942` and his result of it). The engine and the words of the window; the server did not
+  change.
+  - **Why the softbox stayed.** On that frame (high key, the wall at L 255) the softbox with its
+    stand is ONE group of strong edges (x 0..132, y 103..881 of the 683 x 1024 copy, "may be
+    taken"). Taken were the folded grid, the leg and the foot: thin and dark, or black - 1.29 % of
+    the frame. The cloth of the softbox, seen from behind, is L 88..140: not under 72
+    (`dark_gear`), not thin, not black (`_whole_black_thing`) and not LIGHTER than the backdrop
+    around it (`_light_gear_of_thing` asked for 20 levels above its ring). No rule took a grey
+    thing on a white wall; and as more than `GEAR_KEPT_MAX` of its group was taken it was no
+    "gear that stays" either - every stage worked on it as on backdrop (his result: the cloth
+    smoothed).
+  - **The rule** (`GEAR_DARK_DEPTH` 0.25, `GEAR_DARK_LEAK` 0.05, `_dark_body_at_border`). For every
+    group of gear edges that may be taken, hangs together with a thing taken at the left or right
+    border and ends within `GEAR_LIGHT_REACH` of it - the loop of `_light_gear_of_thing` - the
+    body goes with that thing, whole, with the black that hangs together with it and a rim, when:
+    - it reaches that border BY ITS OWN EDGES (the two border columns of the group as it is: the
+      closing with `GEAR_BODY_K` joins a thing to a border it stands 15 px away from - a check
+      with a whole outline showed that);
+    - at least half of it (what is not taken already) has `GEAR_DARK_DEPTH` of the light of the
+      backdrop around it missing (that softbox: 0.44..0.64; L 200 on 255 has 0.21 and stays);
+    - the dark ends where the body ends: at most `GEAR_DARK_LEAK` of the ring around it is as dark
+      (a cast shadow has ONE hard edge, beyond the strip along it the shadow goes on);
+    - it does not touch the person (with the band).
+    The body is the group closed (`GEAR_BODY_K`), then closed ALONG THE BORDER from its first
+    row there to its last (a thing cut by the frame has no outline there, and nothing would be
+    enclosed), then filled. The rule is asked BEFORE the rule for light gear: with an outline cut
+    open the light rule measures "the backdrop around" inside the thing. (Seen on a drawn map
+    and left as it is, since 4.15.0: the light rule takes the strip along an outline that lies
+    in a dark region.)
+    On `0Q5A0942` (stand-in silhouette from a polygon): taken 2.13 % -> 9.73 % of the frame; the
+    place is clean wall (no pixel under L 240 in it; looked at with the levels 215..255 stretched).
+    `things`: found 1, free 0 - gear. One click of «Предмет» on the softbox or on the leg keeps it,
+    with its stand (one piece); the tick does not keep it.
+    On his eleven older frames the removal map is EQUAL (`np.array_equal`) with the rule and
+    without it, each with three silhouettes: none, `auto`, his own where a result exists.
+  - **Why the jeans were flattened.** At every width the stage pulled `cur - surface` onto the
+    surface - ALL structure finer than the window, down to 5 px of the frame - wherever the window
+    was calm; and the mottle of a stone wash (0.019 log units at 1.5 px of the 2000 px copy, 0.023
+    at 3, 0.032 at 6, 0.069 at 12; 10..40 px of the frame across) is of low contrast: calm. The
+    texture verdict of the mask (1024 px, 3 px) takes such cloth for smooth: mask mean 0.96 on the
+    woman's jeans. The documents said "denim is skipped" - true of denim in focus with a visible
+    weave only. The folds stayed because they are deep (`deep`). His «розмило і не доріняло».
+  - **The stage now** (`_smooth_dress_fabric`; the comment above `DRESS_SLIDER` tells it too):
+    - `_cloth_texture`, once per garment, before anything is ironed: the departure of the low
+      layer from its surface at `sig_ref` (fitted with `DRESS_EPS`, whatever the slider says), on a
+      copy reduced until that width is 5..10 px (`_cloth_copy`); the plain level first (most cloth
+      is calm all over and its lines need not be looked for), then the level of what is left
+      WITHOUT THE LINES (`_cloth_lines`: a crease is a line, a mottle has no direction). `textured`
+      = 0 under `DRESS_CALM` 0.006, 1 from twice that on. Returns None for a calm garment - and then
+      nothing below differs from 4.22.0: the same statements, the same bits.
+      Measured (the level of the rest, 10 / 50 / 90 % over the cloth): his jeans 0.016 / 0.019 /
+      0.021, the drawn mottle 0.029; calm: the white shirts of `1` 0.0014 (the top tenth is the
+      man's jeans), the blue dress of `2` 0.0046 (90 %: 0.0075 - its gathers), the drawn dress
+      0.0028.
+    - `_cloth_floor`: the level of a block is the mean of the departure in it (blocks 1.5 widths
+      across, 6..20 px); around a pixel THE CALM BLOCKS DECIDE (the mean of 1 / level^2 over about
+      0.75 half-widths of the garment): a crease or a stain does not hide itself, a dress with
+      gathers measures as the calm cloth between them, a cloth mottled all over has no calm block.
+    - `_cloth_lines`: the structure tensor of the brightness (smoothed over one width) gives the
+      way the departures run; the average along it over 4.5 widths to either side (13 taps).
+    - `_cloth_keeps_texture`, at every width, in the box of the textured cloth: the brightness is
+      taken apart into what runs as a line and the rest; of each part, and of the colour, what
+      does not stand out from its own level in the cloth around stays (`DRESS_FLOOR` 3 sigmas for
+      blotches and colour, `DRESS_FLOOR_LINE` 2.25 for lines; under that number all of it stays,
+      at twice the number a quarter: `(k sigma / x)^2`). Levels are measured anew at each width.
+      What is finer than the copy of that width can show stays in textured cloth: the widths
+      before judged it. The gates (`deep`, `keep`, the tint gate) are computed as before.
+    - The blotches of the texture are no depth: before `deep` is made, the same function takes
+      them out of the departure from the widest surface (`blotches_only=True`, at `sig_ref`:
+      lines and fine detail keep their depth - a narrow fold, a row of gathers). Without it the
+      darkest blotches came out deep by a hair, each took its flanks along, and a quarter of a
+      mottled garment was out of reach in patches.
+    Numbers. His jeans (box 1420,3700..1790,4500): the band 3..12 px keeps 98 % of its energy at
+    45 and 97 % at 100 (48 % and 42 % before); the frame moves by more than 1 level on 0.18 %
+    (1.95 % before). `1.jpg`, `2.jpg`: differ from 4.22.0 by more than 1 level on 0.06 % and 0.03 %
+    of the frame (the man's jeans; the gathers at the hip), largest 8 and 4. `0Q5A3384` (his own
+    silhouette): 0.12 %, largest 5 - the patches of faded jeans that are in the mask. `0Q5A2507`:
+    the dress is not textured (the stand-in mask there holds smoke, which is). The drawn mottle
+    keeps 0.94 / 0.93 (0.12 / 0.03 before), its colour 0.99, a crease twice the mottle x0.66, a
+    crease as strong as the mottle x0.92, a deep fold x0.99 / 0.98.
+    Time at 22 megapixels: 2.3..3.6 s before, 3.3..5.3 s now (the measurement about 0.4 s per
+    garment; the rest only where cloth is textured).
+  - **WHAT IT DOES NOT DO - and the reply says so.** It does not iron his jeans. The fan of folds
+    at the bottom of the right leg is lit from behind: against the widest surface it departs by
+    0.5..1.0 log units - `deep`, as a fold of a dress. Judged at the width of its own lines it
+    would lose the lines and stay a bright patch with a sharp V: not built. The soft V at the
+    knee is as weak as the mottle: nothing tells it from the cloth. So on such jeans the texture
+    is whole and little else changes. Other limits, all in the manual:
+    - a calm cloth crumpled densely all over IS a mottle to this measure: the drawn dress with
+      170 creases is ironed as before (x0.14), with 200 x0.19, with 800 x0.84 (4.22.0: x0.10);
+    - cloth whose texture is lines (ribs, corduroy) has no "rest": it counts as calm and is
+      ironed as before - not tried on a real frame;
+    - in a garment of ONE colour, textured cloth within reach of calm cloth is not recognised
+      (the calm blocks decide);
+    - a crease must stand out: twice the mottle loses a third at 45, more hardly at 100.
+  - **Tried and dropped** (do not repeat): one floor per width with everything judged like a
+    blotch on the reduced copy of the surface fit (narrow creases blurred: creases of the calm
+    dress x0.36..0.68 instead of x0.13); floors measured on calm cloth too (at wide widths its
+    broad unevenness is as strong as the mottle of denim: broad soft marks x0.64..0.75) - hence
+    "calm cloth takes the old path"; one reference width and a power law for the others (x1.68
+    per doubling fits his jeans, a drawn mottle with no blotch above 12 px stops growing: the wide
+    widths went blind); the geometric mean of the blocks (the dress of `2` measured 0.010,
+    textured); blocks half a width across (a mottle has blocks that are calm by chance: its level
+    a quarter low, a sixth of it pulled); the level of the lines taken from the average ACROSS
+    them (on a mottle the average along the chosen way is larger than across - the way is chosen
+    where the cloth is most coherent: 0.86 of the drawn mottle kept); pulling the core of a line
+    that stands out also where the copy cannot show it (no measurable effect); the depth shrunk
+    pixel by pixel by its own level (gathers lost their depth: the dress of `2` ironed by up to
+    22 levels); several rounds of taking lines out before the level is measured (dense crumple
+    and mottle stay alike: 0.014 and 0.016 after three); a depth gate per width.
+  - **The tick is called «Лишати предмети».** His «не зрозумів для чого галочка зверху»: next to
+    «Стійки» (ticked = taken away) the bare «Предмети» can be read the other way round, and he has
+    the cake button, which does the job. The pill, its tip ("the same thing as the cake button,
+    only by itself and on every photo"), the help, the messages that name the control («Лишати
+    предмети» вимкнено - not «Предмети знято», which reads as "things removed"), the manual,
+    README. The name of the feature in short status lines stays «Предмети». Nothing in what the
+    tick does changed; the pill is about 45 px wider - whether the top bar still fits in his
+    window is not seen.
+  - **Checks.** `dress`: a sixth result on a drawn mottled garment (`_mottled_frame`: the mottle by
+    his numbers, a crease twice as strong, one as strong, a deep fold) - mottle >= 0.85, its
+    colour >= 0.90, plain cloth <= 0.3 levels, the strong crease <= 0.71, the fold >= 0.90, at 45
+    and 100, and the frame must be one the former way flattens; a dress crumpled all over
+    (`CRUMPLED` 170 creases) <= 0.22 left; and in part 1 the calm dress with `DRESS_FLOOR` 0 gives
+    the same picture to the last bit. `border`: the rule on drawn maps (four cases that go, nine
+    that stay), a drawn high-key frame (`_highkey_frame`: softbox, grid, leg, foot; a flag with a
+    dark panel beside it and a cast shadow under it) by the map and by the result. 60 results now.
+    `tests/try_defects.py` holds the 20 defects of 4.23.0 (13 `dress`, 7 `border`): 20 of 20
+    caught (one `dress` run was killed for memory while another heavy job ran beside it - CRASHED,
+    caught when run alone). Two rules have no defect, because no drawn check falls without them:
+    `blotches_only` keeps lines and fine detail in the depth (shown only by the gathers of `2`),
+    and the dark rule is asked before the light one.
+  - **`tools/owner_frames.py run`**: `full=WHOLE.jpg` writes the result at full size, `take=X.jpg`
+    what «Стійки» takes away (listened for where the engine makes it: the stage cache is filled
+    only inside a session), and the silhouette may be `auto`.
+  - NOT built: ironing of deep folds on jeans; a verdict "this is a seam / a fold of the cut";
+    anything that tells dense crumple from a mottle; a name for the tick that was tried in his
+    Photoshop.
+
 ## 3. Current state — update this at the end of every session
 
 _Last updated: by the agent of the first session, after reply #35 (2026-12-04). The last release is 4.22.0:
@@ -2301,10 +2441,24 @@ the things of the scene stay when the stands go - the tick «Предмети» 
   `tests/try_defects.py` holds the 20 defects of 4.23.0 (13 `dress`, 7 `border`).
   Version numbers are bumped to 4.23.0 (`server.py`, three `.bat`, `manifest.json`, `main.js`, the
   manual, `README.md`).
-  STILL TO DO, in this order: `tests/README.md`; rebuild `.ccx` then ZIP (`tools/build_ccx.py`,
-  `tools/build_zip.py`, both then `--check`) - THE ZIP IN THE REPOSITORY IS STILL 4.22.0; the full
-  run of the checks in a copy of the tree and both panel tests; the tag and the pre-release
-  `cvp2-v4.23.0`; the title of PR #1; this section and the block «4.23.0» of section 2; reply #36.
+  The package is built: `.ccx` 146,663 bytes, ZIP 567,022 bytes, both `--check` OK, at `f98ce42`.
+  `tests/README.md` is done; the block «4.23.0» of section 2 is written (its time of the stage and a
+  few numbers of the paragraphs «Numbers» and «Tried and dropped» are still to be measured once
+  more on the final code).
+  **THE RELEASE RUN IS GOING** (started 2026-12-04 about 19:50 UTC in a copy of the tree of
+  `f98ce42`; 60 results expected, about 46 minutes). If you read this and the tag `cvp2-v4.23.0`
+  does not exist: run the checks in a copy of the tree (section 4) and both panel tests
+  (`node tests/plugin_settings.test.js`: 134; `node tests/plugin_preview.test.js`: 170), then
+  STILL TO DO, in this order: the tag and the pre-release `cvp2-v4.23.0` (notes in Ukrainian, the
+  ZIP proved through the contents API); the title of PR #1; this section (Released, Owner's
+  progress, Checks, the open questions, the limits) and section 4 (`owner_frames.py run` with
+  `auto`, `full=`, `take=`; `protected` fails on a high-key frame); reply #36 - the link; the
+  light at the side goes whole, one click of «Предмет» keeps it; jeans: mottle and colour stay,
+  and, said honestly, the deep folds are not ironed; the tick is «Лишати предмети» - the cake
+  button done by the program on every photo; ask for his result of this frame and for a frame
+  of any other cloth that is blurred or not ironed.
+  Deliberate defects: 20 of 20 caught (`border` 7 in one run; `dress` 12 of 13 in one run, the
+  thirteenth was killed for memory beside another job and was caught when run alone).
   Scratch files: `/tmp/w23`, `/tmp/own` (gone with the sandbox). Frames:
   `/tmp/arena-coding-uploads/0Q5A0942.jpg` and `… копия44.jpg`.
 
