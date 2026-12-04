@@ -2292,9 +2292,11 @@ second plugin next to the installed one and lose his presets.
       purpose: the softbox of `0Q5A0942` is taken the very same way (one group with its grid and
       its leg), and a softbox that stands clear of the border on a stand whose leg crosses the
       border goes with the stand. The price - a dark prop right against taken gear at the border
-      goes too - is told in the manual, the README and the release notes (one click of «Предмет»
-      keeps it). The first wording everywhere, and the comment in the engine, said such a prop
-      stays: found after the release run, by reading every failed line of every `border` defect;
+      goes too - is told in the manual, the README and the release notes. One click of «Предмет»
+      keeps such a prop TOGETHER WITH the gear it stands against (one piece; on the drawn frame a
+      click on the panel or on the flag kept both, the tick kept neither). The first wording
+      everywhere, and the comment in the engine, said such a prop stays: found after the release
+      run, by reading every failed line of every `border` defect;
     - at least half of it (what is not taken already) has `GEAR_DARK_DEPTH` of the light of the
       backdrop around it missing (that softbox: 0.44..0.64; L 200 on 255 has 0.21 and stays);
     - the dark ends where the body ends: at most `GEAR_DARK_LEAK` of the ring around it is as dark
@@ -2478,13 +2480,14 @@ the things of the scene stay when the stands go - the tick «Предмети» 
   `tests/try_defects.py` holds the 20 defects of 4.23.0 (13 `dress`, 7 `border`).
   Version numbers are bumped to 4.23.0 (`server.py`, three `.bat`, `manifest.json`, `main.js`, the
   manual, `README.md`).
-  The package is built: `.ccx` 146,663 bytes, ZIP 567,259 bytes, both `--check` OK, at `e774674`.
+  The package is built: `.ccx` 146,663 bytes, ZIP 567,310 bytes, both `--check` OK, at `e86585e`.
   THE CHECKS ARE DONE (2026-12-04 about 21:17 UTC): the quick run in a copy of `f98ce42` printed ALL
   CHECKS PASSED (60 results, 2300 s; the window test was skipped there - no `node_modules` in the
   copy - and passed in the working tree: 170 scenarios, 134 cases). After it the words about a dark
   thing right against taken gear were made true (section 2, «4.23.0»: manual, README, a comment of
   the engine - same syntax tree -, the drawn frame of `border`), the ZIP was rebuilt, and on the
-  final tree `border`, `server` and `plugin` passed again (6 results, 480 s; 170 and 134).
+  final tree (`e86585e`) `border`, `server` and `plugin` passed again (6 results, 484 s; 170 and
+  134).
   STILL TO DO, in this order: the tag and the pre-release `cvp2-v4.23.0` on the commit that holds
   this note (notes in Ukrainian: `_local/notes_423.md` if the sandbox still has it; the ZIP proved
   through the contents API); the title and a paragraph of PR #1; this section (Released, Owner's
