@@ -1589,7 +1589,9 @@ class CleanVinylEngine:
             return None
         k = int(self.GEAR_BODY_K)
         body = cv2.morphologyEx(group.view(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
-        rows = np.flatnonzero((body[:, -2:] if right else body[:, :2]).any(axis=1))
+        # (its edges as they are: closing joins a thing to a border it stands a few pixels away from)
+        edge = group[:, -2:] if right else group[:, :2]
+        rows = np.flatnonzero(edge.any(axis=1))
         if rows.size == 0:
             return None                                  # it does not reach the border itself
         # a thing cut by the frame has no outline at the border: closed there, from its first row to its last

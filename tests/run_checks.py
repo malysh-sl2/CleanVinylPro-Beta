@@ -1118,7 +1118,7 @@ def _mottled_frame(w=1400, h=2000, seed=21):
     cloth is lighter it is whiter as well, as a wash is. On it:
       clear   a crease twice as strong as the mottle (15% darker, 4 px wide, 370 px long);
       faint   a crease as strong as the mottle (7% lighter);
-      mark    a round dark mark (20% darker).
+      fold    a deep fold, as on the dress of _garment_frame (45% darker): a part of the shape.
     Returns (frame, silhouette, ingredients).
     """
     rng = np.random.default_rng(seed)
@@ -1145,15 +1145,17 @@ def _mottled_frame(w=1400, h=2000, seed=21):
 
     clear = line((cx - 180, int(h * 0.36)), (cx + 170, int(h * 0.47)), -0.15)
     faint = line((cx - 190, int(h * 0.62)), (cx + 150, int(h * 0.55)), 0.07)
-    mark = np.clip((0.10 * half - np.hypot(xx - (cx + 0.3 * half), yy - 0.76 * h)) / (0.05 * half) + 0.5, 0.0, 1.0) * -0.2
+    fold = np.zeros((h, w), np.float32)
+    cv2.line(fold, (cx - 200, int(h * 0.86)), (cx + 150, int(h * 0.70)), 1.0, 9, cv2.LINE_AA)
+    fold = cv2.GaussianBlur(fold, (0, 0), 4.0) * -0.45
     weave = rng.standard_normal((h, w)).astype(np.float32) * 0.012
     clean = np.float32([52, 76, 118])[None, None, :] * volume[..., None]
     wash = np.dstack([1.0 + 1.2 * mottle, 1.0 + 1.1 * mottle, 1.0 + 0.8 * mottle])
-    px = clean * wash * (1.0 + clear + faint + mark + weave)[..., None]
+    px = clean * wash * (1.0 + clear + faint + fold + weave)[..., None]
     img[cloth] = px[cloth]
     img[core.astype(bool) & (yy < h * 0.20)] = (205, 160, 135)
     img += rng.standard_normal((h, w, 3)).astype(np.float32) * 1.5
-    return np.clip(img, 0, 255).astype(np.uint8), core, dict(cloth=cloth, clear=clear, faint=faint, mark=mark, clean=clean)
+    return np.clip(img, 0, 255).astype(np.uint8), core, dict(cloth=cloth, clear=clear, faint=faint, fold=fold, clean=clean)
 
 
 def _garment_scene(seed=5):
@@ -1548,7 +1550,7 @@ def check_dress():
     tm_full = cv2.resize(tmask, (w, h), interpolation=cv2.INTER_LINEAR)
     t_inner = er(tg["cloth"] & (np.arange(h)[:, None] > int(h * 0.26)), 61)
     tf0 = timg.astype(np.float32) / 255.0
-    drawn_on = di(np.abs(tg["clear"]) > 0.004, 61) | di(np.abs(tg["faint"]) > 0.004, 61) | di(np.abs(tg["mark"]) > 0.004, 61)
+    drawn_on = di(np.abs(tg["clear"]) > 0.004, 61) | di(np.abs(tg["faint"]) > 0.004, 61) | di(np.abs(tg["fold"]) > 0.004, 61)
     t_plain = t_inner & ~drawn_on
 
     def band(x):
@@ -1580,8 +1582,11 @@ def check_dress():
         out, _ = ENG._smooth_dress_fabric(tf0.copy(), tmask, float(strength))
         kept, hue_kept, moved = texture_kept(out)
         clear_left = crease(out, tg["clear"]) / crease(tf0, tg["clear"])
+        fold_left = crease(out, tg["fold"]) / crease(tf0, tg["fold"])
         notes.append(f"{strength}: the mottle keeps {kept:.2f} of its energy, its colour x{hue_kept:.2f}, plain cloth moves {moved:.2f} levels, "
-                     f"a crease twice as strong as the mottle x{clear_left:.2f}")
+                     f"a crease twice as strong as the mottle x{clear_left:.2f}, a deep fold x{fold_left:.2f}")
+        if fold_left < 0.90:
+            bad.append(f"strength {strength}: a deep fold of textured cloth was flattened to {fold_left:.2f} - a fold of the garment must stay whole")
         if kept < 0.85:
             bad.append(f"strength {strength}: the mottle of textured cloth keeps {kept:.2f} of its energy between 3 and 12 px (at least 0.85): "
                        f"the cloth is blurred")
@@ -6192,8 +6197,9 @@ def check_border():
     def dark_of(x0=0, x1=70, panel_l=110.0, dark_to=None, upper_only=False, person=None, gear=True, stand=True, mirror=False, ask="panel"):
         """
         A stand taken at the left border of a white wall (250) and, over it, a dark panel from `x0` to `x1` with an
-        outline above, on its far side and below - none at the border, where the frame cuts it: how much of the
-        panel goes with the stand (ask: of a "rim" of 4 px beyond its far side; of what lies "beyond" 12 px from it).
+        outline above, on its far side and below - none at the border, where the frame cuts it; a panel that stands
+        away from the border (`x0` > 0) has its whole outline. How much of the panel goes with the stand (ask: of a
+        "rim" of 4 px beyond its far side; of what lies "beyond" 12 px from it).
         dark_to: the dark goes on to that column, beyond the outline (a shadow with a line in it); upper_only: only
         the upper third inside the outline is dark; person: the columns beyond the far side that are the person's;
         stand=False: nothing is taken at the border.
@@ -6206,7 +6212,7 @@ def check_border():
         if stand:
             taken[180:260, :30] = True
         edges = np.zeros((300, 400), np.uint8)
-        for p0, p1 in (((x0, 60), (x1 - 1, 60)), ((x1 - 1, 60), (x1 - 1, 179)), ((x0, 179), (x1 - 1, 179))):
+        for p0, p1 in (((x0, 60), (x1 - 1, 60)), ((x1 - 1, 60), (x1 - 1, 179)), ((x0, 179), (x1 - 1, 179))) + ((((x0, 60), (x0, 179)),) if x0 else ()):
             cv2.line(edges, p0, p1, 1, 3)
         who = np.zeros((300, 400), bool)
         if person:
