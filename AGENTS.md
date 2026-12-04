@@ -527,6 +527,25 @@ written here and in the repository.
   Read from this, not said by him: the wishes may come from the reviewer's own list of ideas (its
   second idea is the stop button) or from a third chat. He does not say which of the findings he
   cares about; he passes the whole report on and expects the engineer to deal with it.
+  **That turn never answered him.** It built 4.21.0, pushed six commits (the last at 13:16 UTC, while
+  the release run was going) and ended there: no release, no reply. Why is not known - the chat keeps
+  no trace of that turn; the next one saw his message and the commits, nothing else.
+- **2026-12-04** (about 06:07 UTC, five days later; no files): the same long message again, and at
+  its very end, on the line that closes the pasted report, a question of his own: «до тебе питання у
+  мене є плагін яки створив агент але він унього не запускається фотошоп тільки через бат твій на
+  кноку у фотошоп ти може написати йому як ти зробив запуск через фотошоп» - his other plugin
+  (Retouch Studio, built in another chat) starts its server only from a `.bat`; ours starts from a
+  button in Photoshop; can the agent write for that agent how it was done. Whether the question
+  stood in the message of 2026-11-29 too is not known: the entry above does not mention it.
+  The turn of 2026-12-04 found the six commits, read this file, ran the checks on that tree
+  (passed), released 4.21.0 and wrote `docs/LAUNCH_SERVER_FROM_PHOTOSHOP.md` for the other agent.
+  Reply #34: one sentence about the answer that broke off; the link; the two wishes, a few lines
+  each; the report - all twelve points checked against the code, what is mended, what is left and
+  why; what nobody has run (the start without a window above all), and that 4.20.0 stays at its old
+  link; a request for a screenshot of the help box; a short text to paste into the chat of the
+  other plugin, with the link to the full description.
+  Read from this, not said by him: five days without an answer and no complaint - he sends the
+  same words again and adds what came to his mind meanwhile.
 
 ## 2. What is in the repository
 
@@ -538,6 +557,7 @@ written here and in the repository.
 | `tests/` | self-checks that need no GPU, no models and no Photoshop; `tests/README.md` (Ukrainian) describes them | keep them passing |
 | `tools/` | `build_ccx.py`, `build_zip.py`, `serve_download.py`; `owner_frames.py` - a look at the owner's frames and results, his silhouette read from his own result (section 4) | |
 | `README.md` | the owner's own instruction (Ukrainian): download, install, how to continue with an agent | keep it true |
+| `docs/` | `LAUNCH_SERVER_FROM_PHOTOSHOP.md` (Ukrainian): how the panel starts the server - written on 2026-12-04 for the agent of the owner's other plugin, at his request; not in the ZIP | keep it true when the launcher changes |
 
 The original program (folder `CleanVinylPro/`, 7,812 files, 666 MB with a committed Windows `.venv`) was removed
 from the repository in 4.3.0 because the owner asked for it. It is still in the history (first commit
@@ -2024,21 +2044,39 @@ second plugin next to the installed one and lose his presets.
     records which photo each call touched, and can refuse to bring a photo to the front; the
     simulated server got `/shutdown`, real answers for `/process` and `/extend-canvas`, a cut-off
     answer and a path that hangs). `tests/try_defects.py`: the 66 defects of 4.21.0.
-    PROVISIONAL (written while the run of the release tree `2decb1c` was going): expected 57
-    results, 158 scenarios, 110 cases, 66 defects. If the release `cvp2-v4.21.0` exists, the run
-    passed and this paragraph should have been replaced by its numbers; if it does not exist, the
-    session ended before the release - run the checks and release (section 6).
+    The release run (2026-12-04, in a copy of the tree of `c84a16b`, whose program is that of
+    `2decb1c`): ALL CHECKS PASSED (57 results, 2401 s), 158 scenarios, 110 cases; 66 of 66
+    defects caught in 959 s. It was made five days after the tree: the turn of 2026-11-29 ended
+    while its own release run was going (section 1). Until 2026-12-04 a paragraph stood here that
+    said "provisional; if the release `cvp2-v4.21.0` does not exist, the session ended before the
+    release - run the checks and release". That is what the next turn did, and it is the reason
+    nothing was built twice: **write such a paragraph, and push it, before every release run.**
+  - **`docs/LAUNCH_SERVER_FROM_PHOTOSHOP.md`** (2026-12-04, after the release run; not in the ZIP):
+    how the button starts the server - the permission in the manifest, `openExternal`, the key in
+    the registry, the line of the VBS, the `.bat` - with what HAS run on his PC (the way through
+    the scheduled task, up to 4.20.0) and what has not (the direct start without a window of
+    4.21.0). He asked for it, for the agent of his other plugin (section 1, 2026-12-04). Read for
+    it in Adobe's documentation (`reference-js/modules/uxp/shell/shell.md`, `manifest-v5`):
+    `openExternal(url, developerText)` returns a `Promise<string>` - "" when it worked, the text of
+    the error when it did not (our `launchServerViaProtocol` only catches an exception: a refusal
+    that comes as a string is waited out for 150 s); "upon either function call, the user will get a
+    runtime consent dialog", and `developerText` is shown in it.
+    Found while writing it: the launcher needs VBScript, and Microsoft switches VBScript off by
+    default "around 2027" (section 3, ideas for the installer).
   - NOT built: the start of the server when the panel is opened (offered twice, not answered); a
     note in the window that the frame carries meant colour; a way to stop a server that hangs;
     `folders.ini` without his folders; the previews with a colour profile; a limit by memory.
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #34 (2026-11-29). The last release is 4.21.0:
+_Last updated: by the agent of the first session, after reply #34 (2026-12-04). The last release is 4.21.0:
 the neutral backdrop, the server without a window, and the findings of the first review mended._
 
-- **Released:** 4.20.0, tag `cvp2-v4.20.0`, as a pre-release. Direct download:
-  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.20.0/CleanVinylPro2.zip`
+- **Released:** 4.21.0, tag `cvp2-v4.21.0`, as a pre-release (2026-12-04). Direct download:
+  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.21.0/CleanVinylPro2.zip`
+  (4.20.0, the last version known to run in his Photoshop, stays at
+  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.20.0/CleanVinylPro2.zip` - reply
+  #34 named it as the way back if the panel of 4.21.0 cannot reach or start its server.)
 - **Owner's progress:** 4.2.0 to 4.12.0 have been installed and work on his PC (program in
   `D:\Plugin Photoshop\CleanVinylPro2`, models in `D:\model AI fotoshop`, LaMa on `CUDAExecutionProvider`,
   Python 3.12.10). So the `.bat` files, the installer, the GPU, the real models and the panel HAVE run on
@@ -2104,6 +2142,11 @@ the neutral backdrop, the server without a window, and the findings of the first
   status «Вимк.», the note, no server). What he complains of is the panel coming up by itself; the
   plugin cannot fold it; reply #31 says how to fold it and how to make Photoshop fold it.
   The same day, after reply #31: «все ок не виштрикає» - it no longer comes up. Closed.
+  On 2026-11-29 and again on 2026-12-04 (section 1): two wishes, the report of the reviewing agent,
+  and a question for the agent of his other plugin - 4.21.0, `docs/LAUNCH_SERVER_FROM_PHOTOSHOP.md`
+  and reply #34 answer them. **Nothing of 4.21.0 has run on his PC yet**, and its launcher (no
+  window, no scheduled task, no Administrator rights) is the first change of the start of the
+  server since 4.2.0 that nobody has seen work.
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -2111,20 +2154,35 @@ the neutral backdrop, the server without a window, and the findings of the first
   dots → Uninstall; the same list opens from Photoshop with Plugins → Manage Plugins) is in section 6 of
   the manual since 4.8.0. Whether his Creative Cloud shows these names in English or in Ukrainian is not
   known.
-- **Checks:** the quick run of `tests/run_checks.py` ended with ALL CHECKS PASSED (54 results in
-  2324 s; 137 scenarios of the panel test and 110 cases of the settings test among them) on
-  2026-11-28 (the clock of the sandbox), with NumPy 2.4.6 and OpenCV 5.1.0, set up as in section 4, in a
-  copy of the tree of the commit that holds the ZIP (`c6a93d2`). What came after that commit: this
-  file, a command more in `tools/owner_frames.py`, numbers in `tests/README.md` and the wording of one
-  comment in `tests/run_checks.py` (the group `dress` was run once more after it: 5 results, passed).
-  Deliberate defects for what is new in 4.20.0 (`tests/try_defects.py`), put in one by one: 12. Eleven
+- **Checks:** the quick run of `tests/run_checks.py` ended with ALL CHECKS PASSED (57 results in
+  2401 s; 158 scenarios of the panel test and 110 cases of the settings test among them) on
+  2026-12-04 (the clock of the sandbox), with NumPy 2.4.6 and OpenCV 5.1.0, set up as in section 4, in a
+  copy of the tree of `c84a16b` - the program, the checks and the ZIP are those of `2decb1c`. What came
+  after: `docs/LAUNCH_SERVER_FROM_PHOTOSHOP.md` and this file.
+  Deliberate defects for what is new in 4.21.0 (`tests/try_defects.py`), put in one by one: 66.
+  Eighteen in the server (asked of `guard`; one of `http` as well): the four ways a web page is told
+  taken away one by one, the documentation pages back; a selection that did not arrive, a strip, a
+  channel count, a header past the data; the engine's failure final, retried at every request,
+  retried inside the request; the settings file not tried again, one temporary file for two
+  writers; a backup folder without a limit; the stop before the answer, the stop that does not stop.
+  Nine in the download (`download`): each rule of `download_problem` broken alone, an address that
+  names `main`, any file taken for a model, the engine's own download at every start, the quiet
+  server fetching a library. One in `quick` (the key of the proxy seed). Ten in `neutral` (the cast
+  read next to the person, strong colour and the rim going grey, the brightness moving, half the
+  slider being all of it, the stage and its cache, Apply, the layer's cover, the dark backdrop).
+  Twenty-eight in the panel: seven about which photo gets the result, five about «Скасувати» during
+  «Застосувати» and a cut-off answer, the orphan session, the limit, the grey buttons, five about
+  the stop and the restart, the line for the developer, seven about the new slider.
+  66 of 66 were caught by the checks as they are now, in a copy of the same tree, with nothing
+  next to them, in one run of 959 s.
+  The defects of 4.20.0 (the list is in the history, at `cc117e2`), put in one by one: 12. Eleven
   in the panel: the server started by the load of the panel, by any click inside it, by the mouse
   over it, by a click on the status; «Очистити фон» waiting for a server that nothing starts; the
   status left at «Перевірка...»; no note; the note staying while the server is started, and next to
   a server that answers; the note shown although only the models are missing; a server without its
   models looking switched off. One in the engine: the cap of `_cloth_surface` taken away (asked of
-  `dress`). All are caught by the checks as they are now, each by the line of the rule it breaks.
-  They ran in a copy of the same tree, with nothing next to them: 12 in one run of 117 s.
+  `dress`). All were caught by the checks of 4.20.0, each by the line of the rule it breaks.
+  They ran in a copy of the tree of `c6a93d2`, with nothing next to them: 12 in one run of 117 s.
   NOT closed: the second cap (`g_col` in `_smooth_dress_fabric`) has no check that fails without it -
   no drawn frame was found that makes NumPy warn there, only his `0Q5A3522` does.
   The defects of 4.19.0 (the list is in the history, at `384fee5`), put in one by one: 15, all in
@@ -2731,7 +2789,10 @@ the neutral backdrop, the server without a window, and the findings of the first
 
 ### Open questions (ask when he reports on 4.21.0)
 
-- **New with 4.21.0, all asked in reply #34 or in the manual:**
+- **New with 4.21.0.** Reply #34 asked for two things only - the screenshot of the help box, and,
+  if the server does not start from the panel, a screenshot of the window of `start_gpu_server.bat`
+  started by a double click. The rest stands in the release notes and in the manual; he will say
+  what he sees:
   - does the server start from the panel with no window and without rights, and do «Зупинити
     сервер» and «Перезапустити» work? Nothing of the launcher ever ran on Windows here: the `.bat`
     files and the VBS line are read, not run. If it does not start: `server\server.log`, or a
@@ -2855,6 +2916,20 @@ the neutral backdrop, the server without a window, and the findings of the first
 
 - Write the install log as `install_log.txt` instead of `install.log`: Arena accepts `.txt` uploads and
   rejects `.log`, so today he has to paste the text.
+- **The launcher needs VBScript, and Microsoft is taking VBScript away.** The address `cleanvinyl2://`
+  runs `wscript.exe "…\launch_server_quiet.vbs"` (so did every version before, with another script).
+  Since Windows 11 24H2 VBScript is a "feature on demand", switched on by default; "around 2027" it
+  will be switched off by default, later removed (Windows IT Pro Blog, «VBScript deprecation:
+  Timelines and next steps», read 2026-12-04). On a PC where it is off, the button of the panel
+  starts nothing, and the panel shows its error card after 150 s; the `.bat` by a double click
+  still works. **If he writes that the button stopped working after an update of Windows, look
+  here first** (Settings → System → Optional features → VBSCRIPT switches it back on).
+  The replacement, not built and not tried: register
+  `"<server>\.venv\Scripts\pythonw.exe" "<server>\launch_quiet.pyw"` for the address, and let that
+  file start the `.bat` with `subprocess.Popen(..., creationflags=subprocess.CREATE_NO_WINDOW)` -
+  `pythonw.exe` has no window, and nothing of Windows Script Host is needed. Build it with the next
+  change of the launcher - but not before he has said that 4.21.0 starts its server: one unseen
+  change of the start at a time.
 
 ### Known limits of the automatic preset
 
@@ -3123,6 +3198,22 @@ rm -rf CleanVinylPro        # the stray copy of the original program; never comm
 
 Then build the environment below again. Push work in progress after every finished step for that reason.
 
+**A turn can end without a word, and the next one does not remember it.** On 2026-12-04 a turn began
+with the branch on GitHub six commits ahead of everything it knew: the turn of 2026-11-29 had built
+and pushed 4.21.0 and ended during its release run - no release, no reply, no trace in the chat. The
+working tree was that of the last turn that had ENDED, so `git reset --mixed` to the remote branch
+listed the pushed work as 28 "modified" files. What to do, in this order:
+`git ls-remote origin` and `git log` of the remote branch BEFORE believing your own memory of it;
+`git diff --stat <the last commit you know>` against the working tree - when that is empty the tree
+holds nothing of its own, and only then is `git checkout -- .` right (it brings the pushed files in;
+in every other case it destroys work, see below); then read this file. Section 2 said in so many
+words that the release run was going and what to do if the tag did not exist - so nothing was
+built twice. Therefore: **before a release run starts, this file is committed and pushed with the
+state "the run is going; if the release does not exist, run the checks and release"**, and the texts
+of the release (notes, the paragraph for the pull request) are not kept in `/tmp` alone longer than
+they must be. And read his message to its last line: the second copy of 2026-12-04 carried a
+question glued to the fence that closes the pasted report.
+
 On 2026-11-26 the sandbox was replaced in the middle of a turn and came back with HEAD at the BASE commit
 but with the working tree as it was last saved - the uncommitted edits of the interrupted turn
 included. `git reset --mixed` (above) keeps such a tree: read `git status` and `git diff --stat` BEFORE
@@ -3143,10 +3234,12 @@ npm install --prefix tests jsdom@24      # for the panel test; the folder is git
 /tmp/cvenv/bin/python tests/run_checks.py install bat    # only the groups named
 /tmp/cvenv/bin/python tests/run_checks.py --full         # more random cases
 
-# the deliberate defects of the latest version: 2 minutes for the 12 of 4.20.0 (11 in the panel, 1 to 8 s
-# each; the one of the engine runs the group dress, 85 s). A defect of the engine patches the file in
-# place: run in a copy of the tree (below). For comparison: 20 minutes for the 15 of 4.19.0 (all in the
-# engine), 14 for the 34 of 4.18.0 (all in the panel), 6 for the 18 of 4.17.0, 22 for the 26 of 4.16.0
+# the deliberate defects of the latest version: 16 minutes for the 66 of 4.21.0 (28 in the panel, 18 in
+# the server, 9 in the download, 11 in the engine). A defect of the engine or the server patches the file
+# in place: run in a copy of the tree (below). For comparison: 2 minutes for the 12 of 4.20.0 (11 in the
+# panel, 1 to 8 s each; the one of the engine runs the group dress, 85 s), 20 minutes for the 15 of
+# 4.19.0 (all in the engine), 14 for the 34 of 4.18.0 (all in the panel), 6 for the 18 of 4.17.0, 22 for
+# the 26 of 4.16.0
 /tmp/cvenv/bin/python tests/try_defects.py               # ends with "N of N defects caught"
 /tmp/cvenv/bin/python tests/try_defects.py "called a line" "the slider"   # only the defects whose name or group has these words
 /tmp/cvenv/bin/python tests/try_defects.py panel:        # only the defects of the panel (they go into a copy
