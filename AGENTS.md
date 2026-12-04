@@ -2214,7 +2214,7 @@ second plugin next to the installed one and lose his presets.
     draw is not removed by the tick and cannot be clicked. NOT seen: the real network on a frame
     with a cake - none is here. If on his frame the cake goes by the GEAR rules (dark and thin, or
     at a border), the tick will not keep it and the click will; if the network draws the cake
-    joined to the child, nothing was ever removed.
+    joined to the person, nothing was ever removed.
   - **Checks.** New groups: `things` (the label map, the three conditions of the tick, the click
     with its three ways to find a piece, the leaning cake, the boom stand, the rule of the rim on
     bare maps, the points as they are read and what they say, the tone stages, the mask of the
