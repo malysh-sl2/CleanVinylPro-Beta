@@ -2096,7 +2096,7 @@ second plugin next to the installed one and lose his presets.
     the tick at all (checked), and one that touches the person in the picture belongs to the core.
     Nothing in a frame says which drawn thing is meant to be in the picture.
   - **Two ways to say it, neither a brush** (he asked for «однією кнопкою без пензля»):
-    `keepThings` (bool) and `thingFlips` ([[x, y], ...] in shares of the frame, at most
+    `keepThings` (bool) and `thingFlips` ([[x, y, 1 or 0], ...] in shares of the frame, at most
     `THINGS_FLIPS_MAX` 64) - both read only with `removeStands`. Without both, every stage key and
     every pixel is that of 4.21.0 (run beside the engine of the tag: equal to the last bit, with
     the tick and without).
@@ -2111,13 +2111,23 @@ second plugin next to the installed one and lose his presets.
     with it); and has no thin dark part (thinner than `THINGS_POLE_K` 17 px, `GEAR_TAKE_DEPTH` of
     the light missing, inside what the network drew) longer than `THINGS_POLE_LEN` 8 % of the
     long side - a lamp on a stand that the network drew whole is gear.
-    *A point* changes the side of the piece under it (`_thing_at`): the piece itself; else the
-    nearest within `THINGS_REACH` 1.2 % of the long side; else the smallest convex outline that
-    holds the point, among outlines of at most `THINGS_HULL_MAX` 6 % of the frame (a click between
-    the legs of a stool counts; the empty wall inside the angle of a boom stand, a curtain, the
-    parquet do not). A point that hits nothing changes nothing and is told (`missed`). A piece the
-    tick keeps is taken away by a point, a piece that goes is kept by one - gear too, so the same
-    click keeps a stand he wants in the picture.
+    *A point* says what becomes of the piece under it: `[x, y, 1]` (or no third value) - it stays,
+    `[x, y, 0]` - it goes, whatever the tick says; of several points on one piece the last counts.
+    The piece under a point (`_thing_at`): the piece itself; else the nearest within `THINGS_REACH`
+    1.2 % of the long side; else the smallest convex outline that holds the point, among outlines
+    of at most `THINGS_HULL_MAX` 6 % of the frame (a click between the legs of a stool counts; the
+    empty wall inside the angle of a boom stand, a large curtain, the parquet do not). A point that
+    hits nothing changes nothing and is told (`missed`). Gear can be kept by a point as well - a
+    stand he wants in the picture.
+    THE TRAP THAT NO CHECK SHOWED (found by reading the window once more, after the first full
+    run of the defects had passed): in the first draft a point CHANGED THE SIDE of its piece
+    relative to the tick, and the window kept the points when the tick was put. So: click the cake
+    (it stays), then tick «Предмети» so that it always stays - and the cake went, while the note
+    said "1 thing stays". No check put the tick AFTER a click, and no deliberate defect can show a
+    rule that is wrong by design. The name `thingFlips` is what is left of that draft (kept: it is
+    in the engine, the server, the window and three tests). A CLICK still changes the side of its
+    piece - `thing_click` does that - but what travels afterwards is the state. Before a release,
+    walk through what he will do with two controls in BOTH orders.
     *A thing that stays* is treated as with the tick off (`_things_kept`, `_stands_with_things`):
     what the network drew of it is a figure again for every later stage (within `THINGS_BAND` 12
     px around the piece, never inside a piece that goes), gear is protected like gear, the tight
@@ -2144,9 +2154,12 @@ second plugin next to the installed one and lose his presets.
   - **The server:** `POST /session/thing` `{session_id, x, y, params}` -> `engine.thing_click`:
     `{ok, hit, reason: "" | "none" | "stands_off" | "unknown" | "full", kept, kind: "drawn" |
     "gear", flips}`. It computes nothing: it reads the label map of the last scan and says what
-    lies under the point and which points the window has to send from now on (a click on a piece
-    that was clicked before takes those points out again). It judges by the values the window
-    sends with the click, not by those of the last recompute: a tick put a moment ago counts.
+    lies under the point and which points the window has to send from now on. The clicked piece
+    changes sides (by the tick and the points sent with the click); its earlier points are taken
+    out, and one point saying what it is now is put in - unless the click leaves the piece as the
+    tick alone makes it: then no point is left, and a thing clicked twice is as if never clicked.
+    It judges by the values the window sends with the click, not by those of the last recompute:
+    a tick put a moment ago counts.
   - **The window.** The pill «Предмети» right of «Стійки» (`dlgWrapThings` / `dlgChkThings`,
     `thingsEnabled`): the user's own switch like «Стійки» - saved as `thingsOn`, in no preset
     (`normalizedPresetConfig` gives the switch, `presetConfigToSave` drops `keepThings`), carried
@@ -2158,8 +2171,9 @@ second plugin next to the installed one and lose his presets.
     one exact recompute (`recomputeExactNow`) and the new picture takes the original away, as
     every new result does since 4.16.0; T shows the original again for the next thing. The point
     comes from `getNormalizedStagePoint`, the function of a brush point. The points live in
-    `sessState.thingFlips`, belong to the photo and are never saved; `sessionParams()` puts them
-    into every request (the recompute, the background recompute, Apply). A point that a recompute
+    `sessState.thingFlips` as the server gave them, belong to the photo and are never saved;
+    `sessionParams()` puts them into every request (the recompute, the background recompute,
+    Apply); the tick does not touch them. A point that a recompute
     reports as `missed` (the maps changed under it) is dropped, and the window says so
     (`dropMissedThings`). The opening note says that a free-standing thing went with the stands
     (`thingsOffHintText`), or how many stay. A server of 4.21.0 answers 404: named in words.
@@ -2180,9 +2194,10 @@ second plugin next to the installed one and lose his presets.
   - **Seen** (stand-in networks). The drawn frame 1500 x 2000 - a person, a stand that stands
     free, a black curtain at the border, a dark stool, a cake in the matte: the tick alone moves
     the cake by 24.9 levels, the stand 71.1, the stool 80.4, the person 0.0; with `keepThings` the
-    cake 0.00 and the gear as before; a click on the cake gives the very frame of `keepThings`;
-    `keepThings` and that click give the frame of the plain tick; a click on the stool, the stand
-    or the curtain keeps that piece alone; the wall and the person hit nothing. A cake cut by the
+    cake 0.00 and the gear as before; a click on the cake gives the very frame of `keepThings`,
+    and so does that click with the tick put after it; `keepThings` with the cake told to go
+    gives the frame of the plain tick; a click on the stool, the stand or the curtain keeps that
+    piece alone; the wall and the person hit nothing. A cake cut by the
     lower border, or touching the curtain or the stand: not kept by the tick, kept by a click,
     and the gear beside it still goes. A second figure standing apart: kept by the tick. A session
     of 1800 x 2600: the light preview differs from the exact frame by 0.21-0.23 levels in the
@@ -2202,10 +2217,11 @@ second plugin next to the installed one and lose his presets.
     joined to the child, nothing was ever removed.
   - **Checks.** New groups: `things` (the label map, the three conditions of the tick, the click
     with its three ways to find a piece, the leaning cake, the boom stand, the rule of the rim on
-    bare maps, the points as they are read, the tone stages, the mask of the panel) and `click`
-    (what the window is told, `thing_click` and `/session/thing`, the light preview, Apply, the
-    cost of a click) - 59 results in all. The settings test: 134 cases (24 new). The window test:
-    169 scenarios (11 new: nine named «Предмет…», two about the answer to the launch request; the
+    bare maps, the points as they are read and what they say, the tone stages, the mask of the
+    panel) and `click` (what the window is told, `thing_click` and `/session/thing`, the light
+    preview, Apply, the cost of a click) - 59 results in all. The settings test: 134 cases (24
+    new). The window test: 170 scenarios (12 new: ten named «Предмет…» - one of them clicks the
+    cake, puts the tick, clicks again and takes the tick off -, two about the launch request; the
     scripted server knows `things`, `thingAware`, `thingDelay`, `launchAnswer`, `launchThrows`
     and `/session/thing`). `tests/try_defects.py`: the defects of 4.22.0.
     PROVISIONAL while the note at the top of section 3 stands: the release run of the final tree is not
@@ -2221,7 +2237,7 @@ second plugin next to the installed one and lose his presets.
 > checks, the list of deliberate defects, the manual, both README files, the `.ccx` and the ZIP,
 > this file but for the numbers of the release run. What may be missing while this note stands: the
 > full run of the checks on the final tree (`python tests/run_checks.py`, about 45 minutes; expect
-> 59 results, 169 scenarios, 134 cases), the release (`gh release create cvp2-v4.22.0
+> 59 results, 170 scenarios, 134 cases), the release (`gh release create cvp2-v4.22.0
 > --prerelease`, Ukrainian notes, the ZIP link at the tag; then prove the ZIP through the API and
 > PATCH pull request #1), and reply #35 to the owner. Look at `gh release list` first: if the
 > release exists, only the reply and this note are left. Nothing of 4.22.0 has been told to the
@@ -2446,6 +2462,9 @@ the neutral backdrop, the server without a window, and the findings of the first
     mistake;
   - the click changes sides (it keeps what goes and takes what stays) instead of only keeping: one
     tool for both mistakes of the tick, and it can keep a stand he wants in the picture;
+  - a click is stronger than the tick, and stays so: a thing kept by a click stays when the tick
+    is put or taken off afterwards, a thing clicked away with the tick on stays away (section 2,
+    the trap). A thing clicked twice is as if never clicked - the tick decides about it again;
   - the clicks belong to one photo and are never saved: a point is a place in THAT frame;
   - the tool shows the original when it is taken, and the new result takes the original away again
     (his wish of 4.16.0 for every new result); the note after a click says that T shows it again;
@@ -3172,7 +3191,7 @@ the neutral backdrop, the server without a window, and the findings of the first
   stays with the thing (a dark bit at the contact; on the drawn frame 19 px of the 1024 copy), and
   the outline of the thing towards the stand is repainted up to the matte. A point is a place in
   the frame: when a slider changes the maps so that no piece lies there any more, the point is
-  dropped and the thing goes again - the window says so. A thing the network does not draw is not
+  dropped and the thing is left to the tick again - the window says so. A thing the network does not draw is not
   taken by the tick and cannot be clicked; the ordinary cleaning can still touch it (the eraser).
   Outlines larger than 6 % of the frame (a curtain, the parquet, a boom stand) must be clicked on
   the thing itself, not inside its outline.
