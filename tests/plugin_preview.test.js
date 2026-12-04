@@ -4601,7 +4601,10 @@ async function main() {
       const pill = env.el("dlgWrapThings");
       expect(pill.parentNode === env.el("dlgWrapStands").parentNode && pill.previousElementSibling === env.el("dlgWrapStands"), "the tick stands on the top bar, right after «Стійки»");
       const tip = pill.getAttribute("data-tip") || "";
-      expect(pill.textContent.trim() === "Предмети" && tip.includes("разом зі «Стійками»") && tip.includes("«Предмет»") && tip.includes("запам’ятовується"),
+      // (4.23.0: the pill says what the tick does - the owner did not see what «Предмети» next to «Стійки» was for -
+      //  and its tip names the cake button as the same thing done by hand)
+      expect(pill.textContent.trim() === "Лишати предмети" && tip.includes("разом зі «Стійками»") && tip.includes("«Предмет»") && tip.includes("запам’ятовується")
+        && tip.includes("на кожному фото") && tip.includes("кнопка з тортом"),
         "it has a word and a hint that names «Стійки», the tool and that it is remembered");
       const start = env.of("/session/start")[0];
       expect(start.body.params.keepThings === false && start.body.params.removeStands === false && !("thingFlips" in start.body.params), "off until it is ticked, and no clicked thing is sent");
@@ -4619,13 +4622,13 @@ async function main() {
         "«Стійки» ticked: one full recompute that carries both ticks: " + JSON.stringify(rc.map((r) => [r.body.quick, r.body.params.removeStands, r.body.params.keepThings])));
       expect(thingsLit(env), "the pill is lit now");
       env.check("dlgChkThings", false);
-      expect(env.hint().includes("Предмети знято") && env.hint().includes("перераховую"), "unticked: said at once: " + env.hint());
+      expect(env.hint().includes("«Лишати предмети» вимкнено") && env.hint().includes("перераховую"), "unticked: said at once: " + env.hint());
       await sleep(60);
       expect(env.progressCardVisible(), "the progress card comes at once");
       await env.settle(600);
       rc = env.recomputes();
       expect(rc.length === 2 && rc[1].body.quick === undefined && rc[1].body.params.keepThings === false && rc[1].body.params.removeStands === true, "one full recompute without it");
-      expect(env.hint().includes("Предмети знято: разом зі стійками прибирається все") && env.badge().includes("Предмети знято") && env.hint().includes("«Предмет»"),
+      expect(env.hint().includes("«Лишати предмети» вимкнено: разом зі стійками прибирається все") && env.badge().includes("«Лишати предмети» вимкнено") && env.hint().includes("«Предмет»"),
         "when the picture is there the strip and the corner say what happened, and name the tool: " + env.hint());
       env.check("dlgChkThings", true);
       await env.settle(600);
@@ -4663,7 +4666,7 @@ async function main() {
     { recomputeDelay: 150, detail: false, things: THINGS, disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, autoPreset: false } } }, async (env, expect) => {
       await sleep(400);
       await env.open();
-      expect(env.badge().includes("Разом зі стійками прибрано й окрему річ") && env.badge().includes("галочку «Предмети»") && env.badge().includes("«Предмет»"),
+      expect(env.badge().includes("Разом зі стійками прибрано й окрему річ") && env.badge().includes("галочку «Лишати предмети»") && env.badge().includes("«Предмет»"),
         "the opening says that a thing went with the stands and names both ways to keep it: " + env.badge());
       expect(env.hint().includes("Разом зі стійками прибрано й окрему річ"), "...also in the strip, which stays: " + env.hint());
       const btn = env.el("dlgToolThing");

@@ -2271,29 +2271,42 @@ _Last updated: by the agent of the first session, after reply #35 (2026-12-04). 
 the things of the scene stay when the stands go - the tick «Предмети» and the tool «Предмет»._
 
 - **IN PROGRESS (2026-12-04, after reply #35): version 4.23.0 - NOT released, the owner is NOT answered.**
-  His message is in section 1 (the last entry). What is to be built, and what was found before any
-  line of code changed:
-  1. **The softbox at the border goes whole.** On `0Q5A0942` the softbox with its stand is ONE group
-     of strong edges (x 0..132, y 103..881 of the 683 x 1024 copy, 46,769 px, "may be taken"). Taken:
-     the grid, the leg, the foot (thin and dark, or black) - 1.29 % of the frame. The cloth of the
-     softbox is L 88..140 (0..255) on a backdrop of 255: not under 72 (`dark_gear`), not thin, not
-     black (`_whole_black_thing`), and not LIGHTER than the backdrop around it
-     (`_light_gear_of_thing` asks for 20 levels above the ring). No rule takes a grey thing on a
-     white wall. And because more than `GEAR_KEPT_MAX` of its group is taken, it is not kept as gear
-     either: every stage works on it as on backdrop.
-     Plan: in `_light_gear_of_thing`, a body that is clearly DARKER than the ring counts too - when
-     the dark ends where the edges of the group are (a shadow goes on beyond them) and does not
-     touch the person. Clean his eleven older frames with it and look.
-  2. **«Рівняти одяг» keeps the texture.** Why the jeans were flattened: at every width the stage
-     pulls `cur - surface` onto the surface - that is ALL structure finer than the window, down to
-     5 px of the frame, wherever the window is calm; low departures count as calm, and the mottle of
-     denim is low (0.02..0.04 log units). The texture verdict of the mask (1024 px) did not see
-     these jeans as denim. Plan: at every width only what stands out from what the cloth around has
-     everywhere (its own texture at that width) is pulled, and the pull is as smooth as the width;
-     the colour is moved only with a crease.
-  3. **The tick «Предмети» in plain words** (the pill's tip, the help, the manual, the reply).
-  Nothing of it is in the repository yet when this note is first pushed. Scratch files: `/tmp/w23`
-  (gone with the sandbox). Frames: `/tmp/arena-coding-uploads/0Q5A0942.jpg` and `… копия44.jpg`.
+  His message is in section 1 (the last entry). BUILT AND PUSHED (branch head; nothing is tagged):
+  1. **A dark softbox at the border goes with its stand** (`engine.py`: `GEAR_DARK_DEPTH`,
+     `GEAR_DARK_LEAK`, `_dark_body_at_border`, asked first in `_light_gear_of_thing`). The body of a
+     group of gear edges that hangs together with a thing taken at the left or right border goes
+     with it when it reaches that border by its own edges, at least half of it has a quarter of the
+     light of the backdrop around it missing, the dark ends where the body ends (a cast shadow goes
+     on), and it does not touch the person. A thing cut by the frame is closed along the border
+     first. On `0Q5A0942` the softbox goes (+7.6 % of the frame taken), its place is clean wall; on
+     his eleven older frames the removal map does not change with any of three silhouettes (none,
+     `auto`, his own). One click of «Предмет» keeps the softbox; the tick does not (it is gear).
+  2. **«Рівняти одяг» keeps the texture of textured cloth** (`DRESS_FLOOR` 3.0, `DRESS_FLOOR_LINE`
+     2.25, `DRESS_CALM` 0.006; `_cloth_floor`, `_cloth_lines`, `_cloth_copy`, `_cloth_texture`,
+     `_cloth_keeps_texture`; the comment above `DRESS_SLIDER` tells the story). Once per garment
+     the stage measures how uneven the cloth is by itself, lines taken out first (a crease is a
+     line, a mottle has no direction), the calm blocks around deciding. Calm cloth: the code path
+     of 4.22.0, bit for bit. Textured cloth: at every width a departure is pulled only as far as
+     it stands out - lines against the lines the texture makes, blotches and colour against
+     theirs, levels measured anew at each width; the blotches of the texture are taken out of
+     the depth before folds are told from creases. Drawn mottle: 0.94 of its energy kept (0.12
+     before), a crease twice the mottle x0.66, a deep fold x0.99; his jeans keep 99 %.
+     WHAT IT DOES NOT DO: iron his jeans. Their folds are deep and lit from behind, the `deep`
+     gate keeps them as it always did; the reply and the manual say so in plain words.
+  3. **The tick is called «Лишати предмети»** (pill, tip, help, messages, manual, README): next
+     to «Стійки» the bare «Предмети» could be read the other way round. Nothing in what it does
+     changed.
+  Checks written: `dress` part 6 (textured cloth, a dress crumpled all over, calm cloth to the last
+  bit) and `border` (the dark rule on drawn maps, a drawn high-key frame, its result).
+  `tests/try_defects.py` holds the 20 defects of 4.23.0 (13 `dress`, 7 `border`).
+  Version numbers are bumped to 4.23.0 (`server.py`, three `.bat`, `manifest.json`, `main.js`, the
+  manual, `README.md`).
+  STILL TO DO, in this order: `tests/README.md`; rebuild `.ccx` then ZIP (`tools/build_ccx.py`,
+  `tools/build_zip.py`, both then `--check`) - THE ZIP IN THE REPOSITORY IS STILL 4.22.0; the full
+  run of the checks in a copy of the tree and both panel tests; the tag and the pre-release
+  `cvp2-v4.23.0`; the title of PR #1; this section and the block «4.23.0» of section 2; reply #36.
+  Scratch files: `/tmp/w23`, `/tmp/own` (gone with the sandbox). Frames:
+  `/tmp/arena-coding-uploads/0Q5A0942.jpg` and `… копия44.jpg`.
 
 - **Released:** 4.22.0, tag `cvp2-v4.22.0`, as a pre-release (2026-12-04). Direct download:
   `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.22.0/CleanVinylPro2.zip` (558,022 bytes).

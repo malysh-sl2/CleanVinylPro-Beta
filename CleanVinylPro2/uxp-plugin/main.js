@@ -6,7 +6,7 @@ const uxpShell = uxp.shell;
 const CANDIDATE_URLS = ["http://127.0.0.1:18746", "http://localhost:18746"];
 // The same number as in manifest.json and server.py. A server of another version still answers (for example the
 // previous one that was left running after an update) - the panel then says how to restart it.
-const PLUGIN_VERSION = "4.22.0";
+const PLUGIN_VERSION = "4.23.0";
 // The name as a person reads it. Since 4.18.0 the version stands next to it wherever the plugin is named: in the
 // Plugins menu and on the tab of the panel (manifest.json - "name" and the label of the panel, written there by
 // hand), in the header of the panel and in the title of the big window (below). The owner: «у назві плагіна пиши
@@ -3161,20 +3161,20 @@ function thingsNoteText(why, th) {
   // (the new picture replaces the original the tool showed: T shows it again for the next thing)
   if (why === "kept") return "✓ Предмет лишається в кадрі. Ще одна річ — натисніть T (вікно знову покаже оригінал) і клацніть по ній. Клацання по цій самій речі знову її прибере.";
   if (why === "gone") return "✓ Предмет прибрано з кадру. Клацання по тому самому місцю ще раз його поверне (T покаже оригінал).";
-  if (why === "off") return "Предмети знято: разом зі стійками прибирається все, що стоїть окремо від людини. Одну річ можна лишити клацанням — інструмент «Предмет» ліворуч (T).";
+  if (why === "off") return "«Лишати предмети» вимкнено: разом зі стійками прибирається все, що стоїть окремо від людини. Одну річ можна лишити клацанням — інструмент «Предмет» ліворуч (T).";
   if (why !== "on") return "";
-  if (!known) return "✓ Предмети: речі, що стоять у кадрі окремо й не схожі на стійку, лишаються.";
+  if (!known) return "✓ Предмети лишаються: речі, що стоять у кадрі окремо й не схожі на стійку, програма не прибирає.";
   if (th.free > 0) {
     return `✓ Предмети: ${thingsCountText(th.free)} лишаю в кадрі — те, що стоїть окремо й не схоже на стійку. Зайве прибере одне клацання інструментом «Предмет» ліворуч (T).`;
   }
-  return "Предмети: окремих речей у цьому кадрі програма не знайшла — нічого не змінилося. Якщо зникла потрібна річ, клацніть по ній інструментом «Предмет» ліворуч (T).";
+  return "«Лишати предмети»: окремих речей у цьому кадрі програма не знайшла — нічого не змінилося. Якщо зникла потрібна річ, покажіть її самі: інструмент «Предмет» ліворуч (T), одне клацання по речі.";
 }
 
 // The window has just opened with «Стійки» on and the frame has a thing of the scene that went with the stands:
 // without these words it would be gone silently (the owner's cake).
 function thingsOffHintText(th) {
   const what = th.free === 1 ? "окрему річ" : `окремі речі (${th.free})`;
-  return `Разом зі стійками прибрано й ${what}, що стоїть у кадрі. Потрібна? Поставте галочку «Предмети» або клацніть по ній інструментом «Предмет» ліворуч (T).`;
+  return `Разом зі стійками прибрано й ${what}, що стоїть у кадрі. Потрібна? Поставте галочку «Лишати предмети» вгорі або клацніть по ній інструментом «Предмет» ліворуч (T).`;
 }
 
 // A recompute answers that a clicked point hits nothing any more ("missed": the outlines of the things moved with
@@ -3741,7 +3741,7 @@ async function openInteractiveWorkspace() {
       let thingsNote = "";
       if (untouched && standsEnabled && things && things.free > 0) {
         thingsNote = thingsEnabled
-          ? `Предмети: ${thingsCountText(things.free)} лишаю в кадрі (галочка «Предмети»); зайве прибере клацання інструментом «Предмет» ліворуч (T).`
+          ? `Предмети: ${thingsCountText(things.free)} лишаю в кадрі (галочка «Лишати предмети»); зайве прибере клацання інструментом «Предмет» ліворуч (T).`
           : thingsOffHintText(things);
       }
       const openNote = [autoNote, standsNote, thingsNote, smokeNote].filter(Boolean).join(" ");
@@ -4725,14 +4725,14 @@ function initEvents() {
     if (!standsEnabled) {
       sessState.thingsNote = "";
       sayInWindow(thingsEnabled
-        ? "Предмети: галочку запам’ятано, але вона діє лише разом зі «Стійками» — зараз програма нічого не прибирає з кадру."
-        : "Предмети знято. (Галочка діє лише разом зі «Стійками».)");
+        ? "«Лишати предмети»: галочку запам’ятано, але вона діє лише разом зі «Стійками» — зараз програма нічого не прибирає з кадру."
+        : "«Лишати предмети» вимкнено. (Галочка діє лише разом зі «Стійками».)");
       return;
     }
     sessState.thingsNote = thingsEnabled ? "on" : "off";
     sayInWindow(thingsEnabled
       ? "✓ Предмети: те, що стоїть у кадрі окремо й не схоже на стійку (торт, стілець, іграшка), лишається — перераховую…"
-      : "Предмети знято: разом зі стійками прибирається все, що стоїть окремо від людини, — перераховую…");
+      : "«Лишати предмети» вимкнено: разом зі стійками прибирається все, що стоїть окремо від людини, — перераховую…");
     recomputeExactNow();
   });
 
