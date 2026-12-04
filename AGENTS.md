@@ -563,7 +563,10 @@ written here and in the repository.
   frame, and «Стійки» is ticked for all of it (section 3 knew that); bringing a thing back with the
   eraser of the window is what he does NOT want - slow, and never exact at the outline. A second
   chat can be helped from here by a text for him to paste: it worked.
-  No frame with a cake came; reply #35 asks for one in case neither way keeps it.
+  No frame with a cake came. Reply #35: the link; where the tick is and what it keeps; where the
+  tool is and that one click keeps a thing or takes it away; which of the two for what; what was
+  not seen - no frame with a cake and no real network here, so the frame is asked for if neither
+  way keeps the cake; and the two requests of reply #34 once more.
 
 ## 2. What is in the repository
 
@@ -2224,33 +2227,26 @@ second plugin next to the installed one and lose his presets.
     cake, puts the tick, clicks again and takes the tick off -, two about the launch request; the
     scripted server knows `things`, `thingAware`, `thingDelay`, `launchAnswer`, `launchThrows`
     and `/session/thing`). `tests/try_defects.py`: the defects of 4.22.0.
-    PROVISIONAL while the note at the top of section 3 stands: the release run of the final tree is not
-    made yet, and the numbers above are what it is expected to give.
+    The release run (2026-12-04, in a copy of the tree of `e655742`): 58 of 59 results passed in
+    2745 s, 170 scenarios and 134 cases among them; `http` failed on the new word "things" in the
+    answers, which its comparison with v3.2.1 did not know, and passed after one line of the
+    check (the commit of the tag, `eb68e6b`). 76 of 76 defects caught - at the second run of the
+    list. Section 3, «Checks», tells both stories.
   - NOT built: a way to mark a thing BEFORE the window opens; remembering the kept things for the
     next photo of a series (a point is a place in one frame); a list of the pieces to pick from;
     keeping a thing the network did not draw from the ordinary cleaning (that is the eraser).
 
 ## 3. Current state — update this at the end of every session
 
-> **IN PROGRESS, 2026-12-04 - read this first if the release `cvp2-v4.22.0` does not exist.**
-> 4.22.0 (the tick «Предмети», the tool «Предмет»: section 2) is BUILT and pushed - the program, the
-> checks, the list of deliberate defects, the manual, both README files, the `.ccx` and the ZIP,
-> this file but for the numbers of the release run. What may be missing while this note stands: the
-> full run of the checks on the final tree (`python tests/run_checks.py`, about 45 minutes; expect
-> 59 results, 170 scenarios, 134 cases), the release (`gh release create cvp2-v4.22.0
-> --prerelease`, Ukrainian notes, the ZIP link at the tag; then prove the ZIP through the API and
-> PATCH pull request #1), and reply #35 to the owner. Look at `gh release list` first: if the
-> release exists, only the reply and this note are left. Nothing of 4.22.0 has been told to the
-> owner while this note stands. It is removed by the commit that follows the release.
+_Last updated: by the agent of the first session, after reply #35 (2026-12-04). The last release is 4.22.0:
+the things of the scene stay when the stands go - the tick «Предмети» and the tool «Предмет»._
 
-_Last updated: by the agent of the first session, after reply #34 (2026-12-04). The last release is 4.21.0:
-the neutral backdrop, the server without a window, and the findings of the first review mended._
-
-- **Released:** 4.21.0, tag `cvp2-v4.21.0`, as a pre-release (2026-12-04). Direct download:
-  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.21.0/CleanVinylPro2.zip`
+- **Released:** 4.22.0, tag `cvp2-v4.22.0`, as a pre-release (2026-12-04). Direct download:
+  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.22.0/CleanVinylPro2.zip` (558,022 bytes).
   (4.20.0, the last version known to run in his Photoshop, stays at
   `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.20.0/CleanVinylPro2.zip` - reply
-  #34 named it as the way back if the panel of 4.21.0 cannot reach or start its server.)
+  #34 named it as the way back if the panel of 4.21.0 cannot reach or start its server. That holds
+  for 4.22.0 too: its launcher and its guard are those of 4.21.0, which nobody has seen run.)
 - **Owner's progress:** 4.2.0 to 4.12.0 have been installed and work on his PC (program in
   `D:\Plugin Photoshop\CleanVinylPro2`, models in `D:\model AI fotoshop`, LaMa on `CUDAExecutionProvider`,
   Python 3.12.10). So the `.bat` files, the installer, the GPU, the real models and the panel HAVE run on
@@ -2331,12 +2327,64 @@ the neutral backdrop, the server without a window, and the findings of the first
   dots → Uninstall; the same list opens from Photoshop with Plugins → Manage Plugins) is in section 6 of
   the manual since 4.8.0. Whether his Creative Cloud shows these names in English or in Ukrainian is not
   known.
-- **Checks:** the quick run of `tests/run_checks.py` ended with ALL CHECKS PASSED (57 results in
-  2401 s; 158 scenarios of the panel test and 110 cases of the settings test among them) on
-  2026-12-04 (the clock of the sandbox), with NumPy 2.4.6 and OpenCV 5.1.0, set up as in section 4, in a
-  copy of the tree of `c84a16b` - the program, the checks and the ZIP are those of `2decb1c`. What came
-  after: `docs/LAUNCH_SERVER_FROM_PHOTOSHOP.md` and this file.
-  Deliberate defects for what is new in 4.21.0 (`tests/try_defects.py`), put in one by one: 66.
+- **Checks:** the quick run of `tests/run_checks.py` on 2026-12-04 (the clock of the sandbox), with
+  NumPy 2.4.6 and OpenCV 5.1.0, set up as in section 4, in a copy of the tree of `e655742`: 58 of 59
+  results passed in 2745 s - 170 scenarios of the panel test and 134 cases of the settings test
+  among them - and `http` said DIFFERENT for `/session/start`. The answers carry `"things"` now
+  (nothing without the stands tick), and the list of the words that are new since v3.2.1 (`norm`
+  in `check_http`) did not have it: nobody had run `http` since the engine changed. One line of
+  the check was added (`eb68e6b`, the commit of the tag), and `http` passed by itself (108
+  requests, 64 s). The whole run was NOT made again: nothing but that list changed after it, and
+  `check_http` alone reads it. So no run printed "ALL CHECKS PASSED (59 results)" for this
+  version: 58 in one run and one after it.
+  Deliberate defects for what is new in 4.22.0 (`tests/try_defects.py`), put in one by one: 76.
+  Twenty-two in the engine about the pieces (asked of `things`; one of `click` as well): the three
+  conditions of the tick taken away one by one; the rim between a thing and gear given to the
+  thing, every mark of gear taken for gear in its own right, the marks not told to the search; what
+  the network drew not told from gear; the tick and the points not read; the reach of a click
+  without a limit, and none; no outline rule, and no limit of it; the points read as they come,
+  what a point says not read, a point changing the side of its piece; a kept thing no figure, kept
+  gear unprotected, a kept piece left in the removal map, the tight matte without the thing, the
+  mask of the panel; nothing told. Eighteen about the window (`click`): the stage keys, the tight
+  matte of the plain tick taken ready, the quick preview drawn without the pieces (twice), the two
+  entries of the signature and the one that must not count without «Стійки», the two answers that
+  tell of the things, seven about `thing_click` (the earlier points, the piece judged by the tick
+  alone, a point left for a piece that is as the tick has it, the point that always says "stays",
+  the answer, the tick «Стійки», the limit), the address of the server, whose values a click is
+  judged by. Thirty-six in the panel: thirteen about the tick (sent, in no preset, saved and read,
+  the signature, pale and idle without «Стійки», the word of the pill, the three notes), nineteen
+  about the tool (the click, the recompute, the list of points, what a point says, where the list
+  travels, the closed window, the original, the key in two layouts and with Ctrl, the button, the
+  pointer, the old server, the dead point), four about the answer to the launch request.
+  The first run (70 defects then; in a copy of the tree of `b0665c4`, 3820 s) caught 67. What it
+  showed, all closed:
+  - «the marks of the gear rules are not told to the search for the pieces» passed: the rule of the
+    rim was proved on bare maps, its CALL by nothing - the drawn frame allowed 5 % of the stand to
+    stay with the leaning cake, and the fault left 2.9 %. Now the bare pole kept beside the cake is
+    counted where the network drew nothing: 0 px against 73;
+  - «a click right beside a thin stand does not count» passed: the check clicked beside the pole,
+    where the outline of the stand (its foot is wider) holds the point anyway. Now it clicks above
+    the top of the stand, 7 px and 18 px off;
+  - «the tight matte of the plain tick is taken ready when a thing stays» passed: both windows of
+    the check walk the same way and take the same stale matte. Now the layer of the window that
+    first showed the plain tick is compared with that of a window OPENED with the thing kept, every
+    tone stage on (with the defect: 38,385 px, by up to 6 levels). Two windows with one history
+    prove nothing about what the history left behind;
+  - the two entries of the signature were caught only by the question put to `_clean_signature`:
+    every step of the walk refreshes the preview first, so the signature decided nothing there. Now
+    Apply is pressed right after the tick and right after a click, before any recompute;
+  - four defects were "caught" by the check falling over (`KeyError`, and a `TypeError` in the
+    window test): the checks say it in words now. The limit of the outline rule was caught first by
+    a line «the frame of this check must be…» that switched the rule off by that very limit: moved
+    behind the rule's own question. «The tight matte forgets the kept thing» is caught first by
+    0.035 levels against a limit of 0.011 and decided by the tone line: 0.64 against 0.30 (0.00
+    without the defect).
+  What NO defect showed: the rule of the points itself was wrong (section 2, «the trap») - a cake
+  kept by a click went when the tick was put after it. Found by reading; mended; six defects more.
+  Then the whole list ran again on the checks as they are now, in three copies of the tree of
+  `f37c4f6`, side by side (each run changes `engine.py` in its own tree): 76 of 76 - the twenty-two
+  of `things` in 1967 s, the eighteen of `click` in 2478 s, the thirty-six of the panel in 1207 s.
+  The defects of 4.21.0 (the list is in the history, at `3d96e2e`), put in one by one: 66.
   Eighteen in the server (asked of `guard`; one of `http` as well): the four ways a web page is told
   taken away one by one, the documentation pages back; a selection that did not arrive, a strip, a
   channel count, a header past the data; the engine's failure final, retried at every request,
@@ -2350,8 +2398,8 @@ the neutral backdrop, the server without a window, and the findings of the first
   Twenty-eight in the panel: seven about which photo gets the result, five about «Скасувати» during
   «Застосувати» and a cut-off answer, the orphan session, the limit, the grey buttons, five about
   the stop and the restart, the line for the developer, seven about the new slider.
-  66 of 66 were caught by the checks as they are now, in a copy of the same tree, with nothing
-  next to them, in one run of 959 s.
+  66 of 66 were caught by the checks of 4.21.0, in a copy of its tree, with nothing next to them,
+  in one run of 959 s.
   The defects of 4.20.0 (the list is in the history, at `cc117e2`), put in one by one: 12. Eleven
   in the panel: the server started by the load of the panel, by any click inside it, by the mouse
   over it, by a click on the status; «Очистити фон» waiting for a server that nothing starts; the
@@ -2442,6 +2490,10 @@ the neutral backdrop, the server without a window, and the findings of the first
   is not told what the gear rules marked" passed every check, because the drawn frame allowed 5 %
   of the stand to stay with the cake and the fault left 2.9 %. Measure what the fault leaves (the
   bare pole kept beside the cake: 0 px against 73), not a share of the whole part.
+  And: a group that compares answers with the old server (`http`, `session`) is run after the FIRST
+  change that gives an answer a new word, not at the release run - `http` failed there on "things".
+  And: no defect shows a rule that is wrong by design. Walk through what he will do with two
+  controls in both orders, on paper, before the checks are written (section 2, «4.22.0», the trap).
   The runners of earlier versions are gone or replaced (4.21.0: 66 defects, in the history at `3d96e2e`;
   4.20.0: 12, at `cc117e2`; 4.19.0: 15, at `384fee5`;
   4.18.0: 34, at `0edc70e`; 4.17.0: 18, at `ab97249`;
@@ -2972,9 +3024,9 @@ the neutral backdrop, the server without a window, and the findings of the first
   the manifest, not CORS" as a fact; Adobe's documentation does not say so (section 4). Answer
   point by point: true and mended / true, and why it waits / not true, and why. Mend here, never in
   the other chat: two chats that edit make two programs.
-- **How to see that a reviewer changed nothing.** The repository after 4.21.0: two branches (`main`
-  at `daae6ed`, `arena/33f1ced8-cleanvinylpro-beta`), 20 tags and 20 releases (`cvp2-v4.2.0` …
-  `cvp2-v4.21.0`), one pull request (#1), no issue. Look with
+- **How to see that a reviewer changed nothing.** The repository after 4.22.0: two branches (`main`
+  at `daae6ed`, `arena/33f1ced8-cleanvinylpro-beta`), 21 tags and 21 releases (`cvp2-v4.2.0` …
+  `cvp2-v4.22.0`), one pull request (#1), no issue. Look with
   `gh api repos/malysh-sl2/CleanVinylPro-Beta/branches --jq '.[].name'`, `git ls-remote --tags origin`,
   `gh pr list --state all`, `gh release list`. A new branch `arena/<other id>-cleanvinylpro-beta` is
   the reviewer's own copy and harms nothing; a pull request from it is not to be merged unasked.
@@ -3475,9 +3527,14 @@ npm install --prefix tests jsdom@24      # for the panel test; the folder is git
 /tmp/cvenv/bin/python tests/run_checks.py install bat    # only the groups named
 /tmp/cvenv/bin/python tests/run_checks.py --full         # more random cases
 
-# the deliberate defects of the latest version: 16 minutes for the 66 of 4.21.0 (28 in the panel, 18 in
-# the server, 9 in the download, 11 in the engine). A defect of the engine or the server patches the file
-# in place: run in a copy of the tree (below). For comparison: 2 minutes for the 12 of 4.20.0 (11 in the
+# the deliberate defects of the latest version: about 80 minutes for the 76 of 4.22.0 in one run (22 of
+# `things` at 75 s, 18 of `click` at 115 s, 36 in the panel at 33 s) - or 41 minutes in three runs side by
+# side, each in its OWN copy of the tree: `try_defects.py things:`, `... click:`, and
+# `... "(panel)" "thing tool:" "launch:"` (the groups `things` and `click` take 0.85 GB each; the word
+# `panel` alone also matches a defect of the engine that has it in its name). A defect of the engine or the
+# server patches the file in place: run in a copy of the tree (below). For comparison: 16 minutes for the
+# 66 of 4.21.0 (28 in the panel, 18 in the server, 9 in the download, 11 in the engine), 2 minutes for the
+# 12 of 4.20.0 (11 in the
 # panel, 1 to 8 s each; the one of the engine runs the group dress, 85 s), 20 minutes for the 15 of
 # 4.19.0 (all in the engine), 14 for the 34 of 4.18.0 (all in the panel), 6 for the 18 of 4.17.0, 22 for
 # the 26 of 4.16.0
@@ -3512,7 +3569,11 @@ python3 tools/build_ccx.py --check && python3 tools/build_zip.py --check
   measurement, a second check run or the panel test next to a running check. (Paid for twice. In 4.9.0
   a full run next to a run of the hair defects was killed in its group `exact`, which takes 2.4 GB by
   itself; `dmesg | tail` names the killed process. The single groups `hair`, `edge` and `line` are
-  small enough to run next to a defect run; the full run is not.)
+  small enough to run next to a defect run; the full run is not. 4.22.0: three defect runs of the
+  groups `things` / `click` / the panel ran side by side in three copies without harm, each check
+  about a third slower; the release run was made alone.)
+  A background job outlives the turn that started it when the sandbox is not replaced: its clock
+  stands still between the turns (a defect run started in one turn went on in the next).
 - The comparisons with v3.2.1 (`process`, `session`, `http`) load the old engine and server from
   `tests/baseline_v321/`. If that folder is missing they are skipped and the group `server` fails.
 - No real AI models here, so what the person-matting model returns is faked (`FakeMatting`). To try something

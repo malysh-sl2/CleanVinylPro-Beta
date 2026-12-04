@@ -375,7 +375,7 @@ node tests/plugin_preview.test.js "the fast window" "after Apply"   # лише �
 наприклад через брак пам’яті), скрипт пише «CRASHED»: це не спійманий дефект, його треба запустити ще раз.
 
 ```
-python tests/try_defects.py           # усі дефекти зі списку (близько 75 хвилин)
+python tests/try_defects.py           # усі дефекти зі списку (близько 80 хвилин)
 python tests/try_defects.py launch:   # лише ті, у назві чи групі яких є це слово (4 дефекти, пів хвилини)
 python tests/try_defects.py --list    # показати список, нічого не змінюючи
 ```
