@@ -1549,6 +1549,13 @@ class CleanVinylEngine:
                 if (x0 < sw - reach) if right else (x0 + bw > reach):
                     continue                             # it reaches into the frame: not a thing at the border
                 ya, yb, xa, xb = max(0, y0 - 2 * k), min(sh, y0 + bh + 2 * k), max(0, x0 - 2 * k), min(sw, x0 + bw + 2 * k)
+                # a dark thing that comes in over this border (see GEAR_DARK_DEPTH): asked first - the frame cuts its
+                # outline open, and the rule for light gear below would measure "the backdrop around" inside it
+                dark = self._dark_body_at_border(labels[ya:yb, xa:xb] == i, L[ya:yb, xa:xb], take[ya:yb, xa:xb], person[ya:yb, xa:xb],
+                                                 labels[ya:yb, xa:xb] == 0, (xb >= sw) if right else (xa <= 0), right, sh * sw)
+                if dark is not None:
+                    out[ya:yb, xa:xb] |= dark > 0
+                    continue
                 # the group with what its edges enclose
                 body = cv2.morphologyEx((labels[ya:yb, xa:xb] == i).view(np.uint8), cv2.MORPH_CLOSE, k_body)
                 outline, _ = cv2.findContours(body, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -1559,15 +1566,9 @@ class CleanVinylEngine:
                 if int(ring.sum()) < 30:
                     continue
                 l_here = L[ya:yb, xa:xb]
-                around = float(np.median(l_here[ring]))
-                lit = (body > 0) & (l_here > around + self.GEAR_LIGHT_OVER)
+                lit = (body > 0) & (l_here > float(np.median(l_here[ring])) + self.GEAR_LIGHT_OVER)
                 if int(lit.sum()) < self.GEAR_LIGHT_MIN * sh * sw:
-                    # nothing light in it: the edge of a shadow - or a dark thing (see GEAR_DARK_DEPTH)
-                    body = self._dark_body_at_border(labels[ya:yb, xa:xb] == i, l_here, around, take[ya:yb, xa:xb],
-                                                     person[ya:yb, xa:xb], labels[ya:yb, xa:xb] == 0,
-                                                     (xb >= sw) if right else (xa <= 0), right, sh * sw)
-                    if body is None:
-                        continue
+                    continue                             # nothing light in it: the edge of a shadow, a dark thing
                 out[ya:yb, xa:xb] |= body > 0
         if bool(out.any()):
             # ...with the black that hangs together with it (the black end of a softbox), and a rim
@@ -1575,40 +1576,39 @@ class CleanVinylEngine:
             out = (cv2.dilate(grown, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) > 0) & ~person
         return out
 
-    def _dark_body_at_border(self, group: np.ndarray, l_here: np.ndarray, around: float, take: np.ndarray,
-                             person: np.ndarray, plain: np.ndarray, at_border: bool, right: bool, frame_px: int):
+    def _dark_body_at_border(self, group: np.ndarray, l_here: np.ndarray, take: np.ndarray, person: np.ndarray,
+                             plain: np.ndarray, at_border: bool, right: bool, frame_px: int):
         """
         The body of a group of gear edges when it is a dark thing that comes in over the left or right border of
         the frame (see GEAR_DARK_DEPTH): uint8, 0/1 - or None when it is not. All maps are the window around the
-        group, the 1024 copy: `group` - its edges; l_here - L, 0..255; around - the L of the backdrop around it;
-        take - what is taken already; person - the person with the band around it; plain - where no group of
-        strong edges lies; at_border: the window begins at that border of the frame (`right`: the right one).
+        group, the 1024 copy: `group` - its edges; l_here - L, 0..255; take - what is taken already; person - the
+        person with the band around it; plain - where no group of strong edges lies; at_border: the window begins
+        at that border of the frame (`right`: the right one); frame_px: the pixels of the whole copy.
         """
         if self.GEAR_DARK_DEPTH <= 0.0 or not at_border:
             return None
         k = int(self.GEAR_BODY_K)
         body = cv2.morphologyEx(group.view(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
-        col = body[:, -2:] if right else body[:, :2]
-        rows = np.flatnonzero(col.any(axis=1))
+        rows = np.flatnonzero((body[:, -2:] if right else body[:, :2]).any(axis=1))
         if rows.size == 0:
             return None                                  # it does not reach the border itself
         # a thing cut by the frame has no outline at the border: closed there, from its first row to its last
-        if right:
-            body[int(rows[0]):int(rows[-1]) + 1, -1] = 1
-        else:
-            body[int(rows[0]):int(rows[-1]) + 1, 0] = 1
+        body[int(rows[0]):int(rows[-1]) + 1, -1 if right else 0] = 1
         outline, _ = cv2.findContours(body, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         cv2.drawContours(body, outline, -1, 1, thickness=cv2.FILLED)
         wide = cv2.dilate(body, np.ones((5, 5), np.uint8)) > 0
         if bool((person & wide).any()):
             return None                                  # it touches the person
+        ring = (cv2.dilate(body, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0) & ~wide & ~take & ~person & plain
+        if int(ring.sum()) < 30:
+            return None
+        around = float(np.median(l_here[ring]))
         dark = (around - l_here) >= self.GEAR_DARK_DEPTH * (around + 6.0)
         own = (body > 0) & ~take
         n_dark = int((dark & own).sum())
         if n_dark < self.GEAR_LIGHT_MIN * frame_px or n_dark < 0.5 * int(own.sum()):
             return None                                  # not dark: the edge of a shadow, a thing as light as the wall
-        ring = (cv2.dilate(body, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0) & ~wide & ~take & ~person & plain
-        if int(ring.sum()) < 30 or int((dark & ring).sum()) > self.GEAR_DARK_LEAK * int(ring.sum()):
+        if int((dark & ring).sum()) > self.GEAR_DARK_LEAK * int(ring.sum()):
             return None                                  # the dark goes on beyond it: a shadow
         return body
 

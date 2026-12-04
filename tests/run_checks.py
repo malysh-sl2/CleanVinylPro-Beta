@@ -144,6 +144,7 @@ The comparisons with v3.2.1 use the files of the original program kept in tests/
 and a few more, exactly as they were; the program itself is no longer in the repository).
 """
 import base64
+import contextlib
 import json
 import os
 import re
@@ -1066,11 +1067,12 @@ def check_depth():
            f"without the corner tool; the reduced copy within {off:.1f} levels" if not bad else "wrong:\n  " + "\n  ".join(bad))
 
 
-def _garment_frame(w=1400, h=2000, seed=5, coarse=1.0):
+def _garment_frame(w=1400, h=2000, seed=5, coarse=1.0, creases=70):
     """
     A 'person' in a smooth blue dress with a pair of jeans-like trousers under it. Returns the frame and the
     separate ingredients, so that every promise of the ironing can be measured on its own.
     `coarse`: how many times wider the creases are drawn (1 = as always; the same creases in the same places).
+    `creases`: how many of them (70 = as always; more: a dress crumpled all over).
     """
     rng = np.random.default_rng(seed)
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -1085,7 +1087,7 @@ def _garment_frame(w=1400, h=2000, seed=5, coarse=1.0):
     denim[int(h * 0.66):int(h * 0.93), cx - int(w * 0.22):cx + int(w * 0.22)] = True
     volume = 0.55 + 0.45 * np.cos((xx - cx) / (w * 0.22) * 1.35)            # the roundness of the body
     wrinkles = np.zeros((h, w), np.float32)
-    for _ in range(70):                                                         # many shallow creases
+    for _ in range(creases):                                                    # many shallow creases
         x0, y0 = rng.integers(cx - int(w * 0.20), cx + int(w * 0.20)), rng.integers(int(h * 0.24), int(h * 0.63))
         ang, length = rng.uniform(0, np.pi), rng.uniform(60, 220)
         x1, y1 = int(x0 + np.cos(ang) * length), int(y0 + np.sin(ang) * length)
@@ -1106,6 +1108,52 @@ def _garment_frame(w=1400, h=2000, seed=5, coarse=1.0):
     img += rng.standard_normal((h, w, 3)).astype(np.float32) * 1.5
     img_u8 = np.clip(img, 0, 255).astype(np.uint8)
     return img_u8, core, dict(dress=dress, denim=denim, head=head, wrinkles=wrinkles, fold=fold, clean=clean_dress)
+
+
+def _mottled_frame(w=1400, h=2000, seed=21):
+    """
+    A 'person' in a garment of TEXTURED cloth (4.23.0) - the owner's 0Q5A0942 drawn: soft jeans with the mottle of
+    a stone wash. The mottle has the strengths measured on his frame (log units, on the 2000 px copy the clothing
+    stage works on: 0.019 at 1.5 px, 0.023 at 3 px, 0.032 at 6 px, 0.069 at 12 px) and no direction; where the
+    cloth is lighter it is whiter as well, as a wash is. On it:
+      clear   a crease twice as strong as the mottle (15% darker, 4 px wide, 370 px long);
+      faint   a crease as strong as the mottle (7% lighter);
+      mark    a round dark mark (20% darker).
+    Returns (frame, silhouette, ingredients).
+    """
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    img = np.full((h, w, 3), 118.0, np.float32)
+    core = np.zeros((h, w), np.uint8)
+    cx = w // 2
+    half = 0.22 * w
+    cv2.ellipse(core, (cx, int(h * 0.15)), (int(w * 0.07), int(h * 0.055)), 0, 0, 360, 255, -1)   # head
+    cv2.rectangle(core, (cx - int(half), int(h * 0.20)), (cx + int(half), int(h * 0.93)), 255, -1)
+    cloth = np.zeros((h, w), bool)
+    cloth[int(h * 0.20):int(h * 0.93), cx - int(half):cx + int(half)] = True
+    volume = 0.55 + 0.45 * np.cos((xx - cx) / half * 1.35)
+    mottle = np.zeros((h, w), np.float32)
+    for sig, amp in ((1.5, 0.019), (3.0, 0.023), (6.0, 0.032), (12.0, 0.069)):
+        n = cv2.GaussianBlur(rng.standard_normal((h, w)).astype(np.float32), (0, 0), sig)
+        mottle += n / float(n.std()) * amp
+
+    def line(p0, p1, amp):
+        layer = np.zeros((h, w), np.float32)
+        cv2.line(layer, p0, p1, 1.0, 1, cv2.LINE_AA)
+        layer = cv2.GaussianBlur(layer, (0, 0), 4.0)
+        return layer / float(layer.max()) * amp
+
+    clear = line((cx - 180, int(h * 0.36)), (cx + 170, int(h * 0.47)), -0.15)
+    faint = line((cx - 190, int(h * 0.62)), (cx + 150, int(h * 0.55)), 0.07)
+    mark = np.clip((0.10 * half - np.hypot(xx - (cx + 0.3 * half), yy - 0.76 * h)) / (0.05 * half) + 0.5, 0.0, 1.0) * -0.2
+    weave = rng.standard_normal((h, w)).astype(np.float32) * 0.012
+    clean = np.float32([52, 76, 118])[None, None, :] * volume[..., None]
+    wash = np.dstack([1.0 + 1.2 * mottle, 1.0 + 1.1 * mottle, 1.0 + 0.8 * mottle])
+    px = clean * wash * (1.0 + clear + faint + mark + weave)[..., None]
+    img[cloth] = px[cloth]
+    img[core.astype(bool) & (yy < h * 0.20)] = (205, 160, 135)
+    img += rng.standard_normal((h, w, 3)).astype(np.float32) * 1.5
+    return np.clip(img, 0, 255).astype(np.uint8), core, dict(cloth=cloth, clear=clear, faint=faint, mark=mark, clean=clean)
 
 
 def _garment_scene(seed=5):
@@ -1159,6 +1207,23 @@ def _garment_scene(seed=5):
     core[scrap] = 255
     return np.clip(f, 0, 255).astype(np.uint8), core, dict(g, panel=panel, stains=stains, emblem=emblem > 0.5, hand=hand,
                                                          ruddy=ruddy, scrap=scrap)
+
+
+CRUMPLED = 170     # creases of the dress that is crumpled all over (check_dress, part 6); the usual dress has 70. (With 200
+                   # the creases cross so densely that the rule for textured cloth begins to see a mottle: x0.19 left.)
+
+
+@contextlib.contextmanager
+def _engine_const(**consts):
+    """The engine class with some of its constants changed for a while (a rule switched off, to see what it is for)."""
+    was = {name: getattr(ENG, name) for name in consts}
+    try:
+        for name, value in consts.items():
+            setattr(ENG, name, value)
+        yield
+    finally:
+        for name, value in was.items():
+            setattr(ENG, name, value)
 
 
 def _dress_mask(img, core):
@@ -1269,8 +1334,15 @@ def check_dress():
     corr = float(np.corrcoef(d_small[sel], d_full[sel])[0, 1])
     if corr < 0.75:
         bad.append(f"preview and full-size ironing disagree (correlation {corr:.2f})")
+    # calm cloth is ironed as it always was: the rule for textured cloth (4.23.0, part 6 below) must not see this dress
+    with _engine_const(DRESS_FLOOR=0.0):
+        plain_way, _ = ENG._smooth_dress_fabric(f0.copy(), mask, 60.0)
+    if not np.array_equal(plain_way, outs[60]):
+        bad.append(f"a calm dress is ironed differently with the rule for textured cloth than without it (by up to "
+                   f"{float(np.abs(plain_way - outs[60]).max()) * 255.0:.1f} levels at strength 60): the dress counts as textured")
     report("dress", not bad, "ironing: " + "; ".join(notes) + f"; the broad tone, the hue, the weave, denim, head and backdrop kept; the layer covers the "
-           f"garment evenly at every strength; preview~final {corr:.2f}" if not bad else "wrong:\n  " + "\n  ".join(bad))
+           f"garment evenly at every strength; preview~final {corr:.2f}; the rule for textured cloth leaves this dress as it was, to the last bit"
+           if not bad else "wrong:\n  " + "\n  ".join(bad))
 
     # ---- 2. the mask: what is clothing to iron ------------------------------------------------------------------
     bad = []
@@ -1465,6 +1537,89 @@ def check_dress():
                        f"smooth cloth (its grain is 0.004)")
     report("dress", not bad, f"single precision holds: a small garment with a soft rim far from the middle of the frame raises no warning, and its "
            f"surface lies within {worst:.3f} log units of the smooth cloth" if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+    # ---- 6. textured cloth keeps its texture (4.23.0) ---------------------------------------------------------------
+    # (The owner's 0Q5A0942: «штани розмило і не доріняло. має тільки помяте заберати у той же час не ромивати а
+    # лешаити і колір і текстуру» - soft jeans with the mottle of a stone wash. The mask takes such cloth for
+    # smooth, every window of it is calm, and each width pulled all of it onto the surface.)
+    bad = []
+    timg, tcore, tg = _mottled_frame()
+    tmask = _dress_mask(timg, tcore)
+    tm_full = cv2.resize(tmask, (w, h), interpolation=cv2.INTER_LINEAR)
+    t_inner = er(tg["cloth"] & (np.arange(h)[:, None] > int(h * 0.26)), 61)
+    tf0 = timg.astype(np.float32) / 255.0
+    drawn_on = di(np.abs(tg["clear"]) > 0.004, 61) | di(np.abs(tg["faint"]) > 0.004, 61) | di(np.abs(tg["mark"]) > 0.004, 61)
+    t_plain = t_inner & ~drawn_on
+
+    def band(x):
+        """the mottle: what lies between 3 and 12 px"""
+        gl = np.log(x[:, :, 1] + 0.02)
+        return cv2.GaussianBlur(gl, (0, 0), 3.0) - cv2.GaussianBlur(gl, (0, 0), 12.0)
+
+    def wash(x):
+        """the colour of the wash: blue against red, grain averaged out"""
+        x = cv2.GaussianBlur(x, (0, 0), 3.0) + 0.02
+        return np.log(x[..., 2] / x[..., 0])
+
+    def crease(image, field):
+        """how much of a drawn crease is in the picture (1 = as drawn)"""
+        zone = t_inner & (np.abs(field) > 0.07 * float(np.abs(field).max()))
+        resid = np.log(image[:, :, 1] + 0.02) - np.log(tg["clean"][:, :, 1] / 255.0 + 0.02)
+        f = np.log1p(field)
+        resid = resid - cv2.GaussianBlur(resid, (0, 0), 25)
+        f = f - cv2.GaussianBlur(f, (0, 0), 25)
+        return float((resid[zone] * f[zone]).sum() / (f[zone] * f[zone]).sum())
+
+    def texture_kept(image):
+        return (float((band(image)[t_plain] ** 2).mean() / (band(tf0)[t_plain] ** 2).mean()),
+                float(wash(image)[t_plain].std() / wash(tf0)[t_plain].std()),
+                float(np.abs(image - tf0)[t_plain].mean() * 255.0))
+
+    notes = []
+    for strength in (45, 100):
+        out, _ = ENG._smooth_dress_fabric(tf0.copy(), tmask, float(strength))
+        kept, hue_kept, moved = texture_kept(out)
+        clear_left = crease(out, tg["clear"]) / crease(tf0, tg["clear"])
+        notes.append(f"{strength}: the mottle keeps {kept:.2f} of its energy, its colour x{hue_kept:.2f}, plain cloth moves {moved:.2f} levels, "
+                     f"a crease twice as strong as the mottle x{clear_left:.2f}")
+        if kept < 0.85:
+            bad.append(f"strength {strength}: the mottle of textured cloth keeps {kept:.2f} of its energy between 3 and 12 px (at least 0.85): "
+                       f"the cloth is blurred")
+        if hue_kept < 0.90:
+            bad.append(f"strength {strength}: the colour of the wash is evened to x{hue_kept:.2f} (at least 0.90)")
+        if moved > 0.30:
+            bad.append(f"strength {strength}: plain textured cloth moves by {moved:.2f} levels on average (at most 0.30)")
+        if clear_left > 0.71:
+            bad.append(f"strength {strength}: {clear_left:.2f} of a crease twice as strong as the mottle is left (at most 0.71): what runs as a "
+                       f"line must be told from the blotches of the texture")
+    with _engine_const(DRESS_FLOOR=0.0):
+        former, _ = ENG._smooth_dress_fabric(tf0.copy(), tmask, 45.0)
+    former_kept = texture_kept(former)[0]
+    if float(tm_full[t_inner].mean()) < 0.9 or former_kept > 0.4:
+        bad.append(f"the frame of this check must be mottled cloth that the mask takes for clothing ({tm_full[t_inner].mean():.2f} of it) and "
+                   f"that the former way flattens (it keeps {former_kept:.2f} of the mottle at strength 45)")
+    # A dress crumpled all over is no textured cloth: creases run as lines, and they are left out when the texture is
+    # measured (two and a half times the creases of the dress of part 1, on the same cloth).
+    kimg, kcore, kg = _garment_frame(creases=CRUMPLED)
+    kmask = _dress_mask(kimg, kcore)
+    kf0 = kimg.astype(np.float32) / 255.0
+    k_zone = er(kg["dress"] & (np.arange(h)[:, None] > int(h * 0.26)), 61) & ~di(np.abs(kg["fold"]) > 0.02, 41)
+
+    def k_amount(image):
+        resid = np.log(image[:, :, 1] + 0.02) - np.log(kg["clean"][:, :, 1] / 255.0 + 0.02)
+        f = np.log1p(kg["wrinkles"])
+        resid = resid - cv2.GaussianBlur(resid, (0, 0), 25)
+        f = f - cv2.GaussianBlur(f, (0, 0), 25)
+        return float((resid[k_zone] * f[k_zone]).sum() / (f[k_zone] * f[k_zone]).sum())
+
+    kout, _ = ENG._smooth_dress_fabric(kf0.copy(), kmask, 60.0)
+    k_left = k_amount(kout) / k_amount(kf0)
+    if k_left > 0.22:
+        bad.append(f"a calm dress crumpled all over ({CRUMPLED} creases): {k_left:.2f} of them left at strength 60 (at most 0.22) - the creases "
+                   f"themselves were taken for the texture of the cloth")
+    report("dress", not bad, "textured cloth (soft jeans with the mottle of a wash): " + "; ".join(notes) + f"; the former way kept {former_kept:.2f} "
+           f"of the mottle; a calm dress crumpled all over is still ironed (x{k_left:.2f} of {CRUMPLED} creases)"
+           if not bad else "wrong:\n  " + "\n  ".join(bad))
 
 
 def check_speed():
@@ -5838,6 +5993,69 @@ def _foot_frame(w=1500, h=2000):
     return np.clip(f, 0, 255).astype(np.uint8), sil, parts
 
 
+def _highkey_frame(w=1500, h=2000):
+    """
+    A lamp at the side of a high-key frame (4.23.0) - the owner's 0Q5A0942 drawn: wall and floor at L 250, the
+    person of the drawn studio frame, and
+      softbox  at the left border a strip softbox seen from behind - dark grey cloth (95..125 of 255), slanted, cut
+               by the frame - with a light
+      logo     on it;
+      grid     under it, at the border, the folded honeycomb grid of the lamp - black - and from it
+      leg      the black leg of the stand, running out over the floor, and its
+      foot;
+      flag     a black flag at the right border;
+      free     a dark grey panel that stands right beside the flag, on the side of the frame: it does not reach
+               the border itself (a stool, a box - a thing of the scene);
+      shade    a cast shadow under the flag that runs to the right border: as dark as the cloth of the softbox,
+               ONE hard edge (above), fading downwards.
+    The silhouette is that of _border_frame (the same drawn person). Returns (frame, parts: bool maps).
+    """
+    img, sil = H.make_studio_image(w, h, n_dust=0, n_hair=0, seed=43)
+    person = cv2.resize(sil, (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    f = img.astype(np.float32)
+    back = cv2.dilate(person.astype(np.uint8), np.ones((5, 5), np.uint8)) == 0
+    f[back] = 235.0 + 0.1 * f[back]                       # the backdrop: 150..172 of the drawn frame -> 250..252
+
+    def poly(pts):
+        m = np.zeros((h, w), np.float32)
+        cv2.fillPoly(m, [np.array([(int(round(x * w)), int(round(y * h))) for x, y in pts], np.int32)], 1.0, cv2.LINE_AA)
+        return m
+
+    def line(p0, p1, thick):
+        m = np.zeros((h, w), np.float32)
+        cv2.line(m, (int(p0[0] * w), int(p0[1] * h)), (int(p1[0] * w), int(p1[1] * h)), 1.0, thick, cv2.LINE_AA)
+        return m
+
+    hard = lambda m: cv2.GaussianBlur(m, (0, 0), 1.5)  # noqa: E731
+    maps = dict(
+        softbox=hard(poly([(0.0, 0.10), (0.17, 0.11), (0.06, 0.60), (0.0, 0.61)])),
+        logo=hard(poly([(0.045, 0.30), (0.065, 0.30), (0.055, 0.38), (0.035, 0.38)])),
+        grid=hard(poly([(0.0, 0.612), (0.055, 0.605), (0.045, 0.70), (0.0, 0.71)])),
+        leg=hard(line((0.03, 0.66), (0.17, 0.86), 10)),
+        foot=hard(poly([(0.0, 0.77), (0.05, 0.77), (0.06, 0.81), (0.0, 0.82)])),
+        flag=hard(poly([(0.965, 0.28), (1.0, 0.28), (1.0, 0.553), (0.965, 0.553)])),
+        free=hard(poly([(0.885, 0.31), (0.955, 0.31), (0.955, 0.51), (0.885, 0.51)])),
+    )
+    # the shadow: a hard edge above (y = 0.56 h), fading away over 7% of the height below it
+    shade = np.clip((yy - 0.56 * h) / 3.0, 0.0, 1.0) * np.clip(1.0 - (yy - 0.56 * h) / (0.07 * h), 0.0, 1.0) * (xx > 0.80 * w)
+    f *= (1.0 - 0.55 * shade)[..., None]
+    cloth = 110.0 + 15.0 * np.sin(xx / (0.02 * w)) * np.sin(yy / (0.05 * h))       # the folds of the cloth, soft
+    f = f * (1.0 - maps["softbox"])[..., None] + (cloth * maps["softbox"])[..., None] * np.float32([1.01, 1.0, 0.98])
+    f = f * (1.0 - maps["logo"])[..., None] + 215.0 * maps["logo"][..., None]
+    f = f * (1.0 - maps["free"])[..., None] + np.float32([112.0, 110.0, 108.0]) * maps["free"][..., None]
+    for name in ("grid", "leg", "foot", "flag"):
+        f = f * (1.0 - maps[name])[..., None] + np.float32([9.0, 9.0, 10.0]) * maps[name][..., None]
+    f += np.random.default_rng(47).normal(0.0, 1.0, (h, w, 1)).astype(np.float32)
+    parts = {k: cv2.erode((v > 0.9).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0 for k, v in maps.items() if k not in ("leg", "logo")}
+    parts["leg"] = maps["leg"] > 0.9
+    parts["softbox"] &= ~(maps["logo"] > 0.02)
+    parts["shade"] = (shade > 0.5) & (xx > 0.82 * w) & (xx < 0.94 * w)
+    parts["wall"] = (xx > 0.22 * w) & (xx < 0.28 * w) & (yy > 0.15 * h) & (yy < 0.55 * h)
+    parts["person"] = cv2.erode(person.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0
+    return np.clip(f, 0, 255).astype(np.uint8), parts
+
+
 def check_border():
     """
     At the border the whole of a thing goes, the floor beyond the sheet goes, and what lies along the person is
@@ -5847,6 +6065,8 @@ def check_border():
     stayed, and the dark rim of a sheer skirt, outside the silhouette, was repainted with the tone of the floor.
     Found on his older frames while that was cured: the end of a lit strip softbox stayed in the air when the
     black flag it crosses went (0Q5A3413), and the black foot of a stand stayed on a dark floor (0Q5A3411).
+    4.23.0, his 0Q5A0942: on a high-key frame the grid and the stand of a softbox went and the softbox itself - dark
+    grey cloth on a white wall, neither thin nor black nor lighter than the wall - stayed whole (GEAR_DARK_DEPTH).
     """
     bad = []
     w, h = 1500, 2000
@@ -5968,6 +6188,81 @@ def check_border():
         bad.append("light gear goes with a taken thing at the border when it hangs together with it, has something lighter than the "
                    "backdrop by GEAR_LIGHT_OVER (at least GEAR_LIGHT_MIN of the frame), ends within GEAR_LIGHT_REACH of the border and "
                    f"may be taken - then whole, with its black end and a rim, otherwise not at all: {said(lights)}")
+
+    def dark_of(x0=0, x1=70, panel_l=110.0, dark_to=None, upper_only=False, person=None, gear=True, stand=True, mirror=False, ask="panel"):
+        """
+        A stand taken at the left border of a white wall (250) and, over it, a dark panel from `x0` to `x1` with an
+        outline above, on its far side and below - none at the border, where the frame cuts it: how much of the
+        panel goes with the stand (ask: of a "rim" of 4 px beyond its far side; of what lies "beyond" 12 px from it).
+        dark_to: the dark goes on to that column, beyond the outline (a shadow with a line in it); upper_only: only
+        the upper third inside the outline is dark; person: the columns beyond the far side that are the person's;
+        stand=False: nothing is taken at the border.
+        """
+        L = np.full((300, 400), 250.0, np.float32)
+        L[60:180, x0:(dark_to or x1)] = panel_l
+        if upper_only:
+            L[100:180, x0:x1] = 240.0
+        taken = np.zeros((300, 400), bool)
+        if stand:
+            taken[180:260, :30] = True
+        edges = np.zeros((300, 400), np.uint8)
+        for p0, p1 in (((x0, 60), (x1 - 1, 60)), ((x1 - 1, 60), (x1 - 1, 179)), ((x0, 179), (x1 - 1, 179))):
+            cv2.line(edges, p0, p1, 1, 3)
+        who = np.zeros((300, 400), bool)
+        if person:
+            who[80:160, x1 + person[0]:x1 + person[1]] = True
+        if mirror:
+            L, taken, edges, who = (np.ascontiguousarray(m[:, ::-1]) for m in (L, taken, edges, who))
+        n_e, lbl_e, st_e, _ = cv2.connectedComponentsWithStats(edges, connectivity=8)
+        lut = np.zeros(n_e, np.float32)
+        lut[1:] = 1.0 if gear else 0.0
+        z = np.zeros((300, 400), np.float32)
+        got = eng0._light_gear_of_thing(taken, lbl_e, st_e, lut, np.ascontiguousarray(L), who, np.full((300, 1), 250.0, np.float32), z, z)
+        got = got[:, ::-1] if mirror else got
+        # (the middle of the panel: the rule for light gear may take the strip along an outline that lies in the dark)
+        where = {"panel": got[75:165, x0 + 10:x1 - 12], "rim": got[75:165, x1 + 1:x1 + 5], "beyond": got[75:165, x1 + 12:x1 + 40]}
+        return float(where[ask].mean())
+
+    darks = {"a dark grey panel that comes in over the border, on a taken stand": dark_of(), "the same at the right border": dark_of(mirror=True),
+             "a rim of 4 px beyond it": dark_of(ask="rim"), "a black one (L 30)": dark_of(panel_l=30.0),
+             "a panel that does not reach the border": dark_of(x0=12, x1=82), "a light grey panel (L 200 on 250)": dark_of(panel_l=200.0),
+             "a shadow with a line in it (the dark goes on beyond the outline)": dark_of(dark_to=140),
+             "an outline with its upper third dark": dark_of(upper_only=True), "a panel that touches the person": dark_of(person=(1, 40)),
+             "gear that may not be taken": dark_of(gear=False), "a panel with nothing taken at the border": dark_of(stand=False),
+             "a panel that reaches into the frame": dark_of(x1=140), "12 px beyond the panel": dark_of(ask="beyond")}
+    if min(list(darks.values())[:4]) < 0.99 or max(list(darks.values())[4:]) > 0.01:
+        bad.append("dark gear goes with a taken thing at the border when it hangs together with it, comes in over that border itself, has "
+                   "GEAR_DARK_DEPTH of the light of the backdrop missing on at least half of it, ends where its outline ends "
+                   "(GEAR_DARK_LEAK), does not touch the person, ends within GEAR_LIGHT_REACH of the border and may be taken - then "
+                   f"whole, with a rim, otherwise not at all: {said(darks)}")
+
+    # ...and in a frame: a lamp at the side of a high-key frame (the owner's 0Q5A0942)
+    hk, hk_parts = _highkey_frame(w, h)
+
+    def hk_marked(**consts):
+        eng = H.make_engine(E, sil)
+        for name_c, value_c in consts.items():
+            setattr(eng, name_c, value_c)
+        fg, core = eng._clean_fg_mask(np.clip(sil * 255, 0, 255).astype(np.uint8), w, h, 70.0)
+        lines = {}
+        _, rem, _, _ = eng._compute_protection_maps_small(hk, fg, core, 80.0, False, True, smoke_auto=True, gear_body=True,
+                                                          smoke_faint=True, lines_out=lines)
+        up = cv2.resize(rem, (w, h), interpolation=cv2.INTER_LINEAR) > 100
+        got = {k: float(up[v].mean()) for k, v in hk_parts.items() if k != "wall"}
+        got["kept"] = float((cv2.resize(lines["gear_kept"], (w, h), interpolation=cv2.INTER_LINEAR) > 100)[hk_parts["softbox"]].mean())
+        return got
+
+    hk_now, hk_was = hk_marked(), hk_marked(GEAR_DARK_DEPTH=0.0)
+    if min(hk_now[k] for k in ("softbox", "grid", "leg", "foot", "flag")) < 0.97:
+        bad.append(f"a dark grey softbox at the border of a high-key frame must go whole, with its stand: {said(hk_now)}")
+    if max(hk_now[k] for k in ("free", "shade", "person")) > 0.02:
+        bad.append("a dark panel that stands beside a taken flag without reaching the border, a cast shadow that runs to the border and the "
+                   f"person must not be marked: {said(hk_now)}")
+    if hk_now["kept"] > 0.02:
+        bad.append(f"the softbox that is taken away is not gear that stays: {hk_now['kept'] * 100:.0f}% of it is still protected as gear")
+    if hk_was["softbox"] > 0.3 or hk_was["leg"] < 0.9:
+        bad.append("the high-key frame of this check must be one where the former way takes the stand and leaves the softbox: "
+                   f"{said(hk_was)}")
 
     # the black end of a thin thing: the foot of a stand on a floor too dark for "thin and dark" (the owner's 0Q5A3411)
     foot, foot_sil, foot_parts = _foot_frame()
@@ -6276,7 +6571,28 @@ def check_border():
     if strap_s > 1.5 or abs(wood_s) > 3.0 or (st_s.get("big_fill") or {}).get("pieces") != 3:
         bad.append(f"a reduced copy of the frame must decide as the frame does: the strap moved by {strap_s:.1f} levels, the place of the parquet "
                    f"is {wood_s:+.1f} warmer than the sheet, big_fill {st_s.get('big_fill')}")
+    # the lamp at the side of the high-key frame: where it stood the wall is the wall beside it, and what stays is as shot
+    c_hk, _, _ = run(src=hk)
+    g_hk, g_hk0 = gray(c_hk), gray(hk)
+    hk_wall = float(np.median(g_hk[hk_parts["wall"]]))
+    hk_place = float(np.median(g_hk[hk_parts["softbox"]])) - hk_wall
+    hk_worst = float(np.percentile(np.abs(g_hk - hk_wall)[hk_parts["softbox"]], 99))
+    if abs(hk_place) > 3.0 or hk_worst > 8.0:
+        bad.append(f"where the dark softbox of the high-key frame stood the wall must be the wall beside it: {hk_place:+.1f} levels against it, "
+                   f"{hk_worst:.1f} in the worst hundredth of the place")
+    # ...and the rule takes nothing else: the panel that stands free is what it is without the rule, the person as shot
+    c_hk0, _, _ = run(dict(GEAR_DARK_DEPTH=0.0), src=hk)
+    hk_free = float(np.abs(g_hk - gray(c_hk0))[hk_parts["free"]].max())
+    hk_person = float(np.abs(g_hk - g_hk0)[hk_parts["person"]].max())
+    if hk_free > 1.5 or hk_person > 0.0:
+        bad.append(f"the rule for dark gear must leave the dark panel that stands free as it is without the rule (it differs by up to "
+                   f"{hk_free:.1f} levels) and the person as shot (moved by up to {hk_person:.1f})")
+    if abs(float(np.median(gray(c_hk0)[hk_parts["softbox"]])) - hk_wall) < 60.0:
+        bad.append("the high-key frame of this check must be one where the former way leaves the softbox in the result")
     report("border", not bad,
+           f"a dark grey softbox at the border of a high-key frame goes whole with its stand (the former way marked {hk_was['softbox'] * 100:.0f}% "
+           f"of it) and its place is the wall beside it ({hk_place:+.1f} levels); a dark panel that only stands beside a taken flag and a cast "
+           f"shadow that runs to the border stay; "
            f"a softbox at the border goes whole - with its lit side between the body and the border and the far edge of its black base on a dark "
            f"wall (the former way marked {was['face'] * 100:.0f}% and {was['far'] * 100:.0f}% of them) - and its place is the wall beside it "
            f"({m_now['softbox']:+.1f} levels); a flag goes, and the light panel that stands right beside it goes with it, whole (without that rule: "
