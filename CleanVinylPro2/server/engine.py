@@ -1175,7 +1175,9 @@ class CleanVinylEngine:
     #   - "thingFlips": points of the frame (0..1 of its width and height). The piece under a point changes
     #     sides: one that was taken away stays, one that stayed goes. A piece is what the network drew apart
     #     (with the rim it is taken with), or the gear that hangs together - so a cake that stands against a stand
-    #     comes back alone. A point within THINGS_REACH of the long side of a piece counts as on it, and so does
+    #     comes back alone, and the stand goes whole (of the rim between them a pixel belongs to the nearer one;
+    #     gear marks that lie mostly inside the rim of a drawn thing - a dark line under it - are that thing's).
+    #     A point within THINGS_REACH of the long side of a piece counts as on it, and so does
     #     one inside its outline (between the legs of a stool: the convex hull; of several pieces the smallest;
     #     not of a piece whose outline covers more than THINGS_HULL_MAX of the frame - a curtain, the parquet);
     #     one that hits nothing is reported back ("missed") and changes nothing. No more than THINGS_FLIPS_MAX
@@ -1192,14 +1194,15 @@ class CleanVinylEngine:
     THINGS_FLIPS_MAX = 64
     THING_GEAR, THING_DRAWN, THING_FREE = 1, 2, 128   # what `_taken_things` writes (the last one is a flag)
 
-    def _taken_things(self, take: np.ndarray, drawn: np.ndarray, L: np.ndarray) -> np.ndarray:
+    def _taken_things(self, take: np.ndarray, drawn: np.ndarray, L: np.ndarray, gear: np.ndarray | None = None) -> np.ndarray:
         """
         What "remove the stands" takes away, piece by piece (see THINGS_GEAR_MAX): uint8, the 1024 copy.
           0                          not taken away;
           THING_GEAR                 taken away by the rules for gear;
           THING_DRAWN                taken away because the matting network drew it apart from the main figure;
           THING_DRAWN | THING_FREE   ...and a thing of the scene: it stays with "keepThings".
-        `take` (bool): the removal map; `drawn` (bool): what the network drew apart (`separate_fg`); L in 0..255.
+        `take` (bool): the removal map; `drawn` (bool): what the network drew apart (`separate_fg`); L in 0..255;
+        `gear` (bool): what the rules for gear marked themselves, before the rim it is taken with (None: not known).
         """
         sh, sw = take.shape
         out = np.zeros((sh, sw), dtype=np.uint8)
@@ -1209,7 +1212,24 @@ class CleanVinylEngine:
         if not bool(drawn.any()):
             return out
         # (a drawn piece is taken with this rim: see `stand_remove` of _compute_protection_maps_small)
-        by_net = (cv2.dilate(drawn.view(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) > 0) & take
+        rim = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
+        near = (cv2.dilate(drawn.view(np.uint8), rim) > 0) & take
+        by_net = near
+        marks = (gear & take & ~drawn) if gear is not None else None
+        if marks is not None and bool(marks.any()):
+            # ...and so is gear. Where gear passes by a drawn thing, a pixel of the rim between them belongs to
+            # the nearer of the two: the pole that a cake leans on stays one piece and goes whole when the cake
+            # is kept. Only gear in its own right counts - a part of which most lies beyond the rim of the
+            # thing; a dark line right under a cake, the dark outline of a drawn stool are the thing's.
+            n_m, lbl_m, st_m, _ = cv2.connectedComponentsWithStats(marks.view(np.uint8), connectivity=8)
+            inside = np.bincount(lbl_m.ravel(), weights=near.ravel().astype(np.float32), minlength=n_m)
+            own = inside * 2.0 < st_m[:, cv2.CC_STAT_AREA]
+            own[0] = False
+            if bool(own.any()):
+                seeds = own[lbl_m]
+                d_net = cv2.distanceTransform((~drawn).view(np.uint8), cv2.DIST_L2, 3)
+                d_gear = cv2.distanceTransform((~seeds).view(np.uint8), cv2.DIST_L2, 3)
+                by_net = near & (d_net <= d_gear)
         out[by_net] = self.THING_DRAWN
         n, lbl, st, _ = cv2.connectedComponentsWithStats(take.view(np.uint8), connectivity=8)
         if n <= 1:
@@ -1218,7 +1238,8 @@ class CleanVinylEngine:
         x1, y1 = x0 + st[:, cv2.CC_STAT_WIDTH], y0 + st[:, cv2.CC_STAT_HEIGHT]
         area = st[:, cv2.CC_STAT_AREA].astype(np.float32)
         flat = lbl.ravel()
-        net_px = np.bincount(flat, weights=by_net.ravel().astype(np.float32), minlength=n)
+        # (the tick judges by the whole rim: what lies beyond it was marked by the rules for gear)
+        net_px = np.bincount(flat, weights=near.ravel().astype(np.float32), minlength=n)
         free = (x0 > 1) & (y0 > 1) & (x1 < sw - 1) & (y1 < sh - 1)
         thing = free & (net_px > 0) & ((area - net_px) <= self.THINGS_GEAR_MAX * area)
         thing[0] = False
@@ -1782,7 +1803,9 @@ class CleanVinylEngine:
         # Include bottom-corner caster feet / equipment edges touching frame left/right borders even if slightly above L=24
         edge_gear = ((grad > 18.0) | (L < 38.0)) & (edge_strip > 0) & (take_mask > 0.25) & (core_s < 0.15)
         stand_remove = np.maximum(separate_fg, np.maximum(dark_gear, edge_gear.astype(np.float32)))
+        gear_marks = (dark_gear > 0.5) | edge_gear       # (what the rules for gear mark themselves: see _taken_things)
         stand_remove = cv2.dilate(stand_remove, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+        with_rim = stand_remove > 0.5
         if gear_body:
             # at the border, the whole of it (see GEAR_HULL_MAX): the floor beyond the sheet, and what a taken thing
             # cuts off from the frame
@@ -1799,8 +1822,10 @@ class CleanVinylEngine:
             stand_remove = self._whole_to_border(taken, gear=(stand_mask > 0.5) & ~taken).astype(np.float32)
         stand_remove[core_s > 0.35] = 0.0
         if lines_out is not None:
-            # of what is taken away, which pieces are things of the scene (see THINGS_GEAR_MAX)
-            lines_out["things"] = self._taken_things(stand_remove > 0.5, separate_fg > 0.5, L)
+            # of what is taken away, which pieces are things of the scene (see THINGS_GEAR_MAX); gear is what the
+            # rules marked themselves, and all that the rules for whole things added after the rim
+            taken_all = stand_remove > 0.5
+            lines_out["things"] = self._taken_things(taken_all, separate_fg > 0.5, L, gear_marks | (taken_all & ~with_rim))
         if lines_out is not None and gear_body:
             # the gear that stays when the stands are taken away (see GEAR_KEPT_MAX), shaped like `stand_protect`
             kept_lut = edge_lut.copy()
