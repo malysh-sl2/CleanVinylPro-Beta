@@ -139,7 +139,9 @@ const STANDS_PRESET_IDS = ["clean_stands"];
 //     changed by no preset. It means something only while «Стійки» is ticked.
 //   - the tool «Предмет» of the left bar (key T): one click on a thing changes its side - one that was taken away
 //     stays, one that stayed goes; the same thing clicked twice is as it was. The server says what lies under a
-//     click and gives the list of points to send from then on (POST /session/thing; see clickThing). The points
+//     click and gives the list of points to send from then on (POST /session/thing; see clickThing). Each point
+//     says outright what becomes of its thing - [x, y, 1] it stays, [x, y, 0] it goes - so a cake kept by a click
+//     stays when the tick «Предмети» is put afterwards; the window passes the list on as it got it. The points
 //     belong to the photo in the window (sessState.thingFlips): a new window starts without any, nothing saves them.
 let thingsEnabled = false;
 let cleanPasses = 1;
@@ -284,7 +286,7 @@ let sessState = {
   applyCancelled: false,   // ...and «Скасувати» was pressed meanwhile: the layer that comes back is not wanted
   presetNote: null,        // a preset was just clicked: say what it changed when the refresh comes back
   smokeNote: false,        // a smoke control was just used: say what the server saw of smoke when the refresh comes back
-  thingFlips: [],          // the things of this photo that were clicked with the tool «Предмет»: [[x, y], ...], 0..1
+  thingFlips: [],          // the things of this photo that were clicked with the tool «Предмет»: [[x, y, stays], ...]
   thingBusy: false,        // a click of that tool is with the server
   thingsNote: "",          // ...or the tick «Предмети» was used: what to say when the new picture is there (thingsNoteText)
   note: "",                // short message in the corner of the photo (which preset was picked and why)
@@ -2792,7 +2794,7 @@ function previewSettingsSignature() {
 function sessionParams() {
   const params = readCurrentConfig();
   params.autoFractions = fracAuto;
-  if (sessState.thingFlips.length > 0) params.thingFlips = sessState.thingFlips.map((p) => [p[0], p[1]]);
+  if (sessState.thingFlips.length > 0) params.thingFlips = sessState.thingFlips.map((p) => p.slice());
   return params;
 }
 
@@ -3184,7 +3186,7 @@ function dropMissedThings(th, params) {
   const missed = th && Array.isArray(th.missed) ? th.missed : [];
   if (missed.length === 0 || sent.length === 0) return 0;
   if (JSON.stringify(sent) !== JSON.stringify(sessState.thingFlips)) return 0;
-  const left = sent.filter((p, j) => !missed.includes(j)).map((p) => [p[0], p[1]]);
+  const left = sent.filter((p, j) => !missed.includes(j)).map((p) => p.slice());
   const dropped = sent.length - left.length;
   if (dropped > 0) sessState.thingFlips = left;
   return dropped;
@@ -3255,7 +3257,7 @@ async function clickThing(pt) {
   if (Array.isArray(d.flips)) {
     sessState.thingFlips = d.flips
       .filter((p) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
-      .map((p) => [Number(p[0]), Number(p[1])]);
+      .map((p) => [Number(p[0]), Number(p[1]), p.length > 2 && Number(p[2]) === 0 ? 0 : 1]);  // (x, y, it stays / it goes)
   }
   sessState.thingsNote = d.kept ? "kept" : "gone";
   sayInWindow(d.kept ? "Предмет лишається в кадрі — перераховую…" : "Предмет прибирається з кадру — перераховую…");

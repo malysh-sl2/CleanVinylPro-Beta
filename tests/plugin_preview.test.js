@@ -178,7 +178,7 @@ function makeEnv(serverOpts = {}) {
     flipsOf(p).forEach((pt, j) => {
       const i = thingAt(pt[0], pt[1]);
       if (i < 0) missed.push(j);
-      else keep[i] = !keep[i];
+      else keep[i] = !(pt.length > 2 && Number(pt[2]) === 0);   // (a point says outright: it stays / it goes)
     });
     return {
       found: server.things.length, free: server.things.filter((t) => t.free).length, kept: keep.filter(Boolean).length,
@@ -400,7 +400,7 @@ function makeEnv(serverOpts = {}) {
           if (!server.thingAware) return reply({ detail: "Not Found" }, 404);
           if (server.thingDelay) await waitOrAbort(server.thingDelay, init.signal);
           const p = body.params || {};
-          const flips = flipsOf(p).map((pt) => [pt[0], pt[1]]);
+          const flips = flipsOf(p).map((pt) => [pt[0], pt[1], pt.length > 2 && Number(pt[2]) === 0 ? 0 : 1]);
           const out = { ok: true, session_id: body.session_id, hit: false, reason: "none", flips };
           if (!p.removeStands) return reply(Object.assign(out, { reason: "stands_off" }));
           const x = Math.round(Number(body.x) * 10000) / 10000;
@@ -408,11 +408,13 @@ function makeEnv(serverOpts = {}) {
           const i = thingAt(x, y);
           if (i < 0) return reply(out);
           const before = flips.map((pt) => thingAt(pt[0], pt[1]));
-          const changed = before.filter((k) => k === i).length % 2 === 1;   // (it is on the other side already)
+          const byTick = !!p.keepThings && !!server.things[i].free;       // what the tick alone makes of it
+          let now = byTick;
+          flips.forEach((pt, j) => { if (before[j] === i) now = pt[2] !== 0; });
+          const stays = !now;                                             // a click changes the side of its thing
           const rest = flips.filter((pt, j) => before[j] !== i);
-          if (!changed) rest.push([x, y]);
-          const byItself = !!p.keepThings && !!server.things[i].free;
-          return reply(Object.assign(out, { hit: true, reason: "", kept: byItself !== !changed, kind: server.things[i].kind || "drawn", flips: rest }));
+          if (stays !== byTick) rest.push([x, y, stays ? 1 : 0]);         // (...and the list says what it is now)
+          return reply(Object.assign(out, { hit: true, reason: "", kept: stays, kind: server.things[i].kind || "drawn", flips: rest }));
         }
         case "/session/close":
           stopBackground();   // closing the window stops a background run
@@ -4688,7 +4690,7 @@ async function main() {
       expect(env.progressCardVisible() && env.hint().includes("Предмет лишається в кадрі"), "the exact picture is asked for at once, and it is said why: " + env.hint());
       await env.settle(600);
       let rc = env.recomputes();
-      expect(rc.length === 1 && rc[0].body.quick === undefined && typeof rc[0].body.jobId === "string" && flipsSent(rc[0]) === "[[0.27,0.83]]" && rc[0].body.params.keepThings === false,
+      expect(rc.length === 1 && rc[0].body.quick === undefined && typeof rc[0].body.jobId === "string" && flipsSent(rc[0]) === "[[0.27,0.83,1]]" && rc[0].body.params.keepThings === false,
         "one full recompute with the clicked point: " + JSON.stringify(rc.map((r) => [r.body.quick, flipsSent(r)])));
       expect(env.edits().length === 0 && env.state("sessState.isDrawing") === false && env.doc.querySelectorAll("#dlgStrokeDots .stroke-dot").length === 0, "the click made no stroke and left no trace");
       expect(env.view() === "result" && env.hint().includes("✓ Предмет лишається в кадрі") && env.badge().includes("✓ Предмет лишається в кадрі"),
@@ -4697,7 +4699,7 @@ async function main() {
       clickPhoto(env, 100, 480);                               // the same cake, another point of it
       await env.settle(700);
       rc = env.recomputes();
-      expect(thingAsks(env).length === 2 && flipsSent(thingAsks(env)[1]) === "[[0.27,0.83]]", "the second question carries the point made before");
+      expect(thingAsks(env).length === 2 && flipsSent(thingAsks(env)[1]) === "[[0.27,0.83,1]]", "the second question carries the point made before");
       expect(rc.length === 2 && rc[1].body.quick === undefined && flipsSent(rc[1]) === "null" && env.state("sessState.thingFlips.length") === 0,
         "the thing is as it was: one full recompute without any point: " + flipsSent(rc[1]));
       expect(env.hint().includes("✓ Предмет прибрано з кадру") && env.badge().includes("Предмет прибрано"), "...and that is said: " + env.hint());
@@ -4706,15 +4708,47 @@ async function main() {
       clickPhoto(env, 108, 498);                               // ...and the cake again
       await env.settle(700);
       rc = env.recomputes();
-      expect(rc.length === 4 && flipsSent(rc[2]) === "[[0.925,0.5]]" && flipsSent(rc[3]) === "[[0.925,0.5],[0.27,0.83]]", "two things: two points, in the order of the clicks: " + flipsSent(rc[3]));
+      expect(rc.length === 4 && flipsSent(rc[2]) === "[[0.925,0.5,1]]" && flipsSent(rc[3]) === "[[0.925,0.5,1],[0.27,0.83,1]]", "two things: two points, in the order of the clicks: " + flipsSent(rc[3]));
       env.click("dlgToolPan");
       await env.drag("gSlSpots", 60);
       await env.settle(900);
       rc = env.recomputes();
-      expect(rc.length === 5 && rc[4].body.quick === true && flipsSent(rc[4]) === "[[0.925,0.5],[0.27,0.83]]" && rc[4].body.params.spots === 60, "a slider moved afterwards: its light refresh carries the points");
+      expect(rc.length === 5 && rc[4].body.quick === true && flipsSent(rc[4]) === "[[0.925,0.5,1],[0.27,0.83,1]]" && rc[4].body.params.spots === 60, "a slider moved afterwards: its light refresh carries the points");
       env.click("dlgBtnApply");
       await env.waitFor(() => env.of("/session/apply").length === 1, 3000);
-      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.925,0.5],[0.27,0.83]]", "Apply carries them: " + flipsSent(env.of("/session/apply")[0]));
+      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.925,0.5,1],[0.27,0.83,1]]", "Apply carries them: " + flipsSent(env.of("/session/apply")[0]));
+    });
+
+  await scenario("«Предмет» and «Предмети» together: a cake kept by a click stays when the tick is put afterwards - the point travels as it is, saying 'it stays'; a click with the tick on says 'it goes', and that holds when the tick is taken off",
+    { recomputeDelay: 150, detail: false, things: THINGS, disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, autoPreset: false } } }, async (env, expect) => {
+      await sleep(400);
+      await env.open();
+      env.click("dlgToolThing");
+      clickPhoto(env, 108, 498);                               // the cake
+      await env.settle(700);
+      let rc = env.recomputes();
+      expect(rc.length === 1 && flipsSent(rc[0]) === "[[0.27,0.83,1]]" && rc[0].body.params.keepThings === false, "(a click kept the cake: one point that says 'it stays')");
+      env.check("dlgChkThings", true);                         // ...and now the tick, so that it always stays
+      await env.settle(700);
+      rc = env.recomputes();
+      expect(rc.length === 2 && rc[1].body.quick === undefined && rc[1].body.params.keepThings === true && flipsSent(rc[1]) === "[[0.27,0.83,1]]",
+        "the tick: one full recompute with 'keepThings' and the very same point: " + flipsSent(rc[1]));
+      expect(env.state("sessState.thingFlips.length") === 1 && thingAsks(env).length === 1, "the tick asks nobody about the clicked things and leaves their list alone");
+      expect(env.hint().includes("лишаю в кадрі") && !env.hint().includes("не знайшла"), "the cake stays, and the strip says that things stay: " + env.hint());
+      clickPhoto(env, 100, 480);                               // the cake once more, with the tick on: it has to go
+      await env.settle(700);
+      rc = env.recomputes();
+      expect(thingAsks(env).length === 2 && thingAsks(env)[1].body.params.keepThings === true && flipsSent(thingAsks(env)[1]) === "[[0.27,0.83,1]]",
+        "the click is asked with the tick and the point of before");
+      expect(rc.length === 3 && flipsSent(rc[2]) === "[[0.25,0.8,0]]" && rc[2].body.params.keepThings === true, "one point that says 'it goes', against the tick: " + flipsSent(rc[2]));
+      expect(env.hint().includes("✓ Предмет прибрано з кадру"), "...and that is said: " + env.hint());
+      env.check("dlgChkThings", false);
+      await env.settle(700);
+      rc = env.recomputes();
+      expect(rc.length === 4 && rc[3].body.params.keepThings === false && flipsSent(rc[3]) === "[[0.25,0.8,0]]", "the tick taken off: the cake is still told to go: " + flipsSent(rc[3]));
+      env.click("dlgBtnApply");
+      await env.waitFor(() => env.of("/session/apply").length === 1, 3000);
+      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.25,0.8,0]]" && env.of("/session/apply")[0].body.params.keepThings === false, "Apply carries the point with what it says");
     });
 
   await scenario("«Предмет»: a click where nothing is taken away computes nothing and says so; without «Стійки» the tool explains itself and asks nobody; a server of 4.21.0 is named",
@@ -4780,11 +4814,11 @@ async function main() {
       await sleep(60);
       clickPhoto(env, 370, 300);                               // the stand, while the first click is with the server
       await env.settle(1000);
-      expect(thingAsks(env).length === 1 && env.recomputes().length === 1 && flipsSent(env.recomputes()[0]) === "[[0.27,0.83]]",
+      expect(thingAsks(env).length === 1 && env.recomputes().length === 1 && flipsSent(env.recomputes()[0]) === "[[0.27,0.83,1]]",
         "the click made while the first was with the server is dropped: one question, one recompute: " + thingAsks(env).length);
       clickPhoto(env, 370, 300);
       await env.settle(1000);
-      expect(thingAsks(env).length === 2 && flipsSent(env.recomputes()[1]) === "[[0.27,0.83],[0.925,0.5]]", "the next click is taken again");
+      expect(thingAsks(env).length === 2 && flipsSent(env.recomputes()[1]) === "[[0.27,0.83,1],[0.925,0.5,1]]", "the next click is taken again");
     });
 
   await scenario("«Предмет»: the clicked things belong to their photo - the next window starts without them and with the eraser in hand; a closed window drops the answer of a click",
@@ -4794,9 +4828,9 @@ async function main() {
       env.click("dlgToolThing");
       clickPhoto(env, 108, 498);
       await env.settle(700);
-      expect(env.state("sessState.thingFlips.length") === 1 && flipsSent(env.recomputes()[0]) === "[[0.27,0.83]]", "(a thing was clicked and kept)");
+      expect(env.state("sessState.thingFlips.length") === 1 && flipsSent(env.recomputes()[0]) === "[[0.27,0.83,1]]", "(a thing was clicked and kept)");
       await applied(env);
-      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.27,0.83]]", "(the layer was made with it)");
+      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.27,0.83,1]]", "(the layer was made with it)");
       const saved = env.server.disk["user_settings.json"];
       expect(saved && !JSON.stringify(saved).includes("thingFlips") && !JSON.stringify(saved).includes("0.83"), "the settings on the PC hold no clicked point");
       await openNext(env, 2);
@@ -4832,8 +4866,8 @@ async function main() {
       env.server.things = [THINGS[1]];                         // ...whose outline is gone when the frame is computed
       await env.settle(700);
       let rc = env.recomputes();
-      expect(rc.length === 2 && flipsSent(rc[1]) === "[[0.925,0.5],[0.27,0.83]]", "(the recompute carried both points)");
-      expect(JSON.stringify(env.state("sessState.thingFlips")) === "[[0.925,0.5]]", "the point that hit nothing is dropped, the other stays: " + JSON.stringify(env.state("sessState.thingFlips")));
+      expect(rc.length === 2 && flipsSent(rc[1]) === "[[0.925,0.5,1],[0.27,0.83,1]]", "(the recompute carried both points)");
+      expect(JSON.stringify(env.state("sessState.thingFlips")) === "[[0.925,0.5,1]]", "the point that hit nothing is dropped, the other stays: " + JSON.stringify(env.state("sessState.thingFlips")));
       expect(env.hint().includes("не знайшла річ на місці клацання") && env.badge().includes("не знайшла річ") && !env.hint().includes("✓ Предмет лишається"),
         "the window says that the thing was not found - not that it stays: " + env.hint());
       expect(env.state("previewMatchesSettings()") === true, "the picture on screen is the one for the list that is left");
@@ -4841,7 +4875,7 @@ async function main() {
       expect(env.recomputes().length === 2 && env.exacts().length === 0, "nothing more is computed by itself");
       env.click("dlgBtnApply");
       await env.waitFor(() => env.of("/session/apply").length === 1, 3000);
-      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.925,0.5]]", "Apply carries the living point only: " + flipsSent(env.of("/session/apply")[0]));
+      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.925,0.5,1]]", "Apply carries the living point only: " + flipsSent(env.of("/session/apply")[0]));
     });
 
   await scenario("«Предмети» left on stays on: the next photo and a restart of Photoshop have it, every set of the automatic preset carries it, and the opening says how many things stay",

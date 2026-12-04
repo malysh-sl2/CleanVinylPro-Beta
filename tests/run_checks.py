@@ -5060,12 +5060,19 @@ def check_things():
         got = {k: share(th, parts[k], k2) for k in names}
         if i2["missed"] or i2["kept"] != 1 or got[name] < 0.95 or max(v for k, v in got.items() if k != name) > 0.0:
             bad.append(f"a click on {label} must leave that piece - whole, and alone - in the frame: {said(got)}; {i2}")
-    k3, i3 = kept(th, True, (_CAKE_AT,))
-    if k3 is not None or i3["kept"] != 0:
-        bad.append(f"with 'keepThings' a click on the cake takes it away again: {i3}")
-    k4, i4 = kept(th, False, (_CAKE_AT, (0.27, 0.80)))
-    if k4 is not None or i4["kept"] != 0 or i4["missed"]:
-        bad.append(f"two clicks on the same thing leave it as it was: {i4}")
+    # a point says outright what becomes of its piece - (x, y, 1): it stays, (x, y, 0): it goes - whatever the tick says.
+    # (In the first draft a point changed the side of its piece: a cake kept by a click WENT when «Предмети» was ticked.)
+    k3, i3 = kept(th, True, (_CAKE_AT + (1,),))
+    if k3 is None or i3["kept"] != 1 or share(th, parts["cake"], k3) < 0.95:
+        bad.append(f"a cake kept by a click stays when the tick 'keepThings' is put as well: {i3}")
+    k3b, i3b = kept(th, True, (_CAKE_AT + (0,),))
+    k3c, i3c = kept(th, False, (_CAKE_AT + (0,),))
+    if k3b is not None or i3b["kept"] != 0 or i3b["missed"] or k3c is not None or i3c["missed"]:
+        bad.append(f"a point that says 'it goes' takes the cake away, with 'keepThings' and without: {i3b} / {i3c}")
+    k4, i4 = kept(th, False, (_CAKE_AT + (1,), (0.27, 0.80, 0)))
+    k4b, i4b = kept(th, False, ((0.27, 0.80, 0), _CAKE_AT + (1,)))
+    if k4 is not None or i4["kept"] != 0 or i4["missed"] or k4b is None or i4b["kept"] != 1:
+        bad.append(f"of two points on the same thing the last counts: {i4} / {i4b}")
     for label, at in (("the empty wall", _WALL_AT), ("the person", (0.50, 0.50)), ("the floor far from everything", (0.50, 0.97))):
         k5, i5 = kept(th, False, (at,))
         if k5 is not None or i5["missed"] != [0]:
@@ -5178,10 +5185,13 @@ def check_things():
     if kept(th_hull, False, (_STOOL_AT,), engine=eng_h)[1]["missed"] != [0]:
         bad.append("the frame of this check must be one where the click between the legs of the stool needs the outline rule")
     # the points as they are read
-    pts = ENG._thing_flips({"thingFlips": [[0.25, 0.5], {"x": 2, "y": -1}, "x", [0.1], [float("nan"), 0.2], (0.123456, 0.9)]})
-    if pts != ((0.25, 0.5), (1.0, 0.0), (0.1235, 0.9)) or ENG._thing_flips({"thingFlips": "no"}) != () or ENG._thing_flips({}) != () \
+    pts = ENG._thing_flips({"thingFlips": [[0.25, 0.5], {"x": 2, "y": -1}, "x", [0.1], [float("nan"), 0.2], (0.123456, 0.9),
+                                           [0.3, 0.4, 0], [0.5, 0.6, 1], [0.5, 0.7, False], {"x": 0.7, "y": 0.8, "stays": 0}, [0.1, 0.2, "x"]]})
+    want = ((0.25, 0.5, 1), (1.0, 0.0, 1), (0.1235, 0.9, 1), (0.3, 0.4, 0), (0.5, 0.6, 1), (0.5, 0.7, 0), (0.7, 0.8, 0))
+    if pts != want or ENG._thing_flips({"thingFlips": "no"}) != () or ENG._thing_flips({}) != () \
             or len(ENG._thing_flips({"thingFlips": [[0.5, 0.5]] * 500})) != ENG.THINGS_FLIPS_MAX:
-        bad.append(f"the points of 'thingFlips' are read as pairs inside the frame, broken ones dropped, no more than {ENG.THINGS_FLIPS_MAX}: {pts}")
+        bad.append(f"the points of 'thingFlips' are read as places inside the frame with what they say (1: it stays - also when nothing is "
+                   f"said; 0: it goes), broken ones dropped, no more than {ENG.THINGS_FLIPS_MAX}: {pts}")
 
     # ---- 3. the result
     base = dict(H.STD, speedMode="fast", scuffs=40, blur=0, cycCurve=0, seamOn=True, smokeOn=False)
@@ -5213,13 +5223,17 @@ def check_things():
     if st_tick.get("things") != {"found": 4, "free": 1, "kept": 0, "missed": [], "keep": False, "flips": 0} \
             or st_keep.get("things") != {"found": 4, "free": 1, "kept": 1, "missed": [], "keep": True, "flips": 0} or "things" in st_off:
         bad.append(f"what is told about the things: {st_tick.get('things')} / {st_keep.get('things')} / without the tick {st_off.get('things')}")
-    # one click on the cake is the same frame as the tick; a click on the kept cake is the plain tick again
-    out_click, st_click = run(removeStands=True, thingFlips=[list(_CAKE_AT)])
-    out_back, st_back = run(removeStands=True, keepThings=True, thingFlips=[list(_CAKE_AT)])
+    # one click on the cake is the same frame as the tick - and stays that frame when the tick is put after the click;
+    # with the tick, the cake told to go is the plain tick again
+    out_click, st_click = run(removeStands=True, thingFlips=[list(_CAKE_AT) + [1]])
+    out_both, st_both = run(removeStands=True, keepThings=True, thingFlips=[list(_CAKE_AT) + [1]])
+    out_back, st_back = run(removeStands=True, keepThings=True, thingFlips=[list(_CAKE_AT) + [0]])
     if not np.array_equal(out_click, out_keep):
         bad.append("one click on the cake must give exactly the frame of 'keepThings' (here the cake is the only thing of the scene)")
+    if not np.array_equal(out_both, out_keep) or (st_both.get("things") or {}).get("kept") != 1:
+        bad.append(f"the tick put after a click that kept the cake: the cake stays - exactly the frame of 'keepThings': {st_both.get('things')}")
     if not np.array_equal(out_back, out_tick) or (st_back.get("things") or {}).get("kept") != 0:
-        bad.append(f"'keepThings' and a click on the cake must give exactly the frame of the plain tick: {st_back.get('things')}")
+        bad.append(f"'keepThings' and the cake told to go must give exactly the frame of the plain tick: {st_back.get('things')}")
     # a click on gear keeps gear: the stool stays as shot, the stand still goes
     out_stool, st_stool = run(removeStands=True, thingFlips=[list(_STOOL_AT)])
     m_stool = moved(out_stool)
@@ -5263,7 +5277,8 @@ def check_things():
            f"«Предмети»: with the tick «Стійки» alone the cake goes with the stand and the stool ({levels({k: m_tick[k] for k in ('cake', 'stand', 'stool')})} levels); "
            f"with 'keepThings' the cake stays as shot ({m_keep['cake']:.2f}) and the gear still goes; a softbox on a stand, a thing cut by "
            f"the border or standing against gear are not kept by the tick; one click keeps or takes away exactly the piece under it (the cake, the stool, "
-           f"the stand - also from right beside it, the curtain), a second click takes it back, a click on nothing is told; a cake that leans "
+           f"the stand - also from right beside it, the curtain), a second click takes it back, a click on nothing is told; a point says outright that its thing stays or goes, "
+           f"so the tick put after a click does not undo it; a cake that leans "
            f"on a stand comes back alone and the stand goes whole; the tone stages leave a kept thing alone "
            f"({m_tone['cake']:.2f}); the green mask of the panel shows the cake only while it goes; without «Стійки» nothing changes"
            if not bad else "wrong:\n  " + "\n  ".join(bad))
@@ -5312,16 +5327,24 @@ def check_click():
     c5 = A.thing_click(sa, _CAKE_AT[0], _CAKE_AT[1], dict(p, keepThings=True))
     c6 = A.thing_click(sa, _CAKE_AT[0], _CAKE_AT[1], dict(p, removeStands=False))
     c7 = A.thing_click(sa, "x", None, dict(p))
-    if not (c1["hit"] and c1["kept"] is True and c1["kind"] == "drawn" and c1["flips"] == [list(_CAKE_AT)]):
-        bad.append(f"a click on the cake: it is hit, it stays, the list holds its point: {c1}")
+    cake_stays, cake_goes = list(_CAKE_AT) + [1], list(_CAKE_AT) + [0]
+    if not (c1["hit"] and c1["kept"] is True and c1["kind"] == "drawn" and c1["flips"] == [cake_stays]):
+        bad.append(f"a click on the cake: it is hit, it stays, the list holds its point, which says 'it stays': {c1}")
     if not (c2["hit"] and c2["kept"] is False and c2["flips"] == []):
         bad.append(f"a second click on the cake (another point of it): it goes again and the list is empty: {c2}")
     if c3["hit"] or c3["reason"] != "none" or c3["flips"] != []:
         bad.append(f"a click on the empty wall hits nothing: {c3}")
-    if not (c4["hit"] and c4["kept"] is True and c4["kind"] == "gear" and c4["flips"] == [list(_CAKE_AT), list(_STOOL_AT)]):
+    if not (c4["hit"] and c4["kept"] is True and c4["kind"] == "gear" and c4["flips"] == [cake_stays, list(_STOOL_AT) + [1]]):
         bad.append(f"a click on the stool after the cake: gear, it stays, two points: {c4}")
-    if not (c5["hit"] and c5["kept"] is False and c5["flips"] == [list(_CAKE_AT)]):
-        bad.append(f"with 'keepThings' a click on the cake takes it away: {c5}")
+    if not (c5["hit"] and c5["kept"] is False and c5["flips"] == [cake_goes]):
+        bad.append(f"with 'keepThings' a click on the cake takes it away, and its point says 'it goes': {c5}")
+    # the tick put after the click: the cake is kept by both, the next click on it takes it away - and one more is as never clicked
+    c9 = A.thing_click(sa, 0.27, 0.80, dict(p, keepThings=True, thingFlips=[cake_stays]))
+    c10 = A.thing_click(sa, _CAKE_AT[0], _CAKE_AT[1], dict(p, keepThings=True, thingFlips=c9.get("flips")))
+    if not (c9["hit"] and c9["kept"] is False and c9["flips"] == [[0.27, 0.8, 0]]):
+        bad.append(f"a cake kept by a click, then the tick: the next click on it takes it away (one point, 'it goes'): {c9}")
+    if not (c10["hit"] and c10["kept"] is True and c10["flips"] == []):
+        bad.append(f"...and a click more leaves it to the tick again (no point): {c10}")
     if c6["hit"] or c6["reason"] != "stands_off" or c7["hit"]:
         bad.append(f"without the tick «Стійки» a click is answered 'stands_off'; a broken point hits nothing: {c6} / {c7}")
     if A._active_session.get("base_stale") or full_a["n"] != 1:
@@ -5341,6 +5364,7 @@ def check_click():
              ("a click on the cake", dict(p, thingFlips=[list(_CAKE_AT)])),
              # (only a tone slider moved: the search is taken ready, the things with it)
              ("the stains slider moved after the click on the cake", dict(p, thingFlips=[list(_CAKE_AT)], scuffs=80)),
+             ("the tick put after that click", dict(p, keepThings=True, thingFlips=[list(_CAKE_AT) + [1]])),
              ("a click on the empty wall", dict(p, thingFlips=[list(_WALL_AT)])))
     worst = 0.0
     layers = {}
@@ -5407,8 +5431,9 @@ def check_click():
                        f"(recomputed: {std['recomputed']}, the same layer: {bool(np.array_equal(od, layers[label][0]))})")
     sig = ENG._clean_signature
     if sig(dict(p)) == sig(dict(p, keepThings=True)) or sig(dict(p)) == sig(dict(p, thingFlips=[[0.2, 0.3]])) \
-            or sig(dict(p, thingFlips=[[0.2, 0.3]])) == sig(dict(p, thingFlips=[[0.2, 0.31]])):
-        bad.append("the tick 'keepThings' and every clicked point must make the frame out of date")
+            or sig(dict(p, thingFlips=[[0.2, 0.3]])) == sig(dict(p, thingFlips=[[0.2, 0.31]])) \
+            or sig(dict(p, thingFlips=[[0.2, 0.3, 1]])) == sig(dict(p, thingFlips=[[0.2, 0.3, 0]])):
+        bad.append("the tick 'keepThings', every clicked point and what it says must make the frame out of date")
     off = dict(p, removeStands=False)
     if sig(off) != sig(dict(off, keepThings=True)) or sig(off) != sig(dict(off, thingFlips=[[0.2, 0.3]])):
         bad.append("without 'removeStands' the things must not make the frame out of date")
@@ -5438,7 +5463,7 @@ def check_click():
                 j2 = ask(_WALL_AT, params).json()
                 j3 = ask(_CAKE_AT, params, sid="gone")
                 j4 = ask(_CAKE_AT, dict(params, keepThings=True)).json()    # (the tick was put and no recompute came yet)
-                if (j0.get("things") or {}).get("free") != 1 or not (j1.get("ok") and j1.get("hit") and j1.get("kept") is True and j1.get("flips") == [list(_CAKE_AT)]):
+                if (j0.get("things") or {}).get("free") != 1 or not (j1.get("ok") and j1.get("hit") and j1.get("kept") is True and j1.get("flips") == [list(_CAKE_AT) + [1]]):
                     bad.append(f"HTTP: /session/start tells of the things, /session/thing answers a click on the cake: {j0.get('things')} / {j1}")
                 if not (j4.get("hit") and j4.get("kept") is False):
                     bad.append(f"HTTP: a click is judged by the values the window sends with it - with the tick «Предмети» a click on the cake takes it away: {j4}")
@@ -5455,6 +5480,7 @@ def check_click():
     report("click", not bad,
            f"the window is told about the things when it opens; a click of the tool «Предмет» names the piece under it and gives the points to send "
            f"(the cake stays, a second click takes that back, the stool is gear, the wall is nothing, without «Стійки» nothing is asked, "
+           f"a cake kept by a click stays when the tick is put after it, "
            f"{ENG.THINGS_FLIPS_MAX} changed things are the limit) and computes nothing; the light preview shows the thing kept or gone "
            f"(mean {worst:.2f} from the exact one), Apply gives the layer of a full recompute and computes the frame once; a clicked thing "
            f"costs the search again, never the person or the maps, and the window that showed the plain tick first gives the layer of one "

@@ -1172,11 +1172,16 @@ class CleanVinylEngine:
     #         1024 copy, GEAR_TAKE_DEPTH of the light missing) is longer than THINGS_POLE_LEN of the long side -
     #         a lamp on a stand that the network drew whole is gear, and so is a black chair on thin legs
     #         (a click keeps it); a candle, a ribbon, the legs of a light chair are not dark enough to count.
-    #   - "thingFlips": points of the frame (0..1 of its width and height). The piece under a point changes
-    #     sides: one that was taken away stays, one that stayed goes. A piece is what the network drew apart
-    #     (with the rim it is taken with), or the gear that hangs together - so a cake that stands against a stand
-    #     comes back alone, and the stand goes whole (of the rim between them a pixel belongs to the nearer one;
-    #     gear marks that lie mostly inside the rim of a drawn thing - a dark line under it - are that thing's).
+    #   - "thingFlips": points of the frame, [x, y, 1] or [x, y, 0] (0..1 of its width and height). A point
+    #     says what becomes of the piece under it - 1 (or no third value): it stays, 0: it goes - whatever the
+    #     tick says; of several points on one piece the last counts. (The name is of the first draft, where a
+    #     point changed the side of its piece: a thing kept by a click then WENT when the tick was put
+    #     afterwards. thing_click still answers a click that way - by the opposite of what the piece is now -
+    #     but what it hands back for the next requests is the state, not the change.)
+    #     A piece is what the network drew apart (with the rim it is taken with), or the gear that hangs
+    #     together - so a cake that stands against a stand comes back alone, and the stand goes whole (of the
+    #     rim between them a pixel belongs to the nearer one; gear marks that lie mostly inside the rim of a
+    #     drawn thing - a dark line under it - are that thing's).
     #     A point within THINGS_REACH of the long side of a piece counts as on it, and so does
     #     one inside its outline (between the legs of a stool: the convex hull; of several pieces the smallest;
     #     not of a piece whose outline covers more than THINGS_HULL_MAX of the frame - a curtain, the parquet);
@@ -1261,7 +1266,10 @@ class CleanVinylEngine:
 
     @classmethod
     def _thing_flips(cls, params: dict) -> tuple:
-        """The points of "thingFlips" as process() reads them: ((x, y), ...), 0..1, in the order they were made."""
+        """
+        The points of "thingFlips" as process() reads them: ((x, y, stays), ...) - x and y in 0..1, stays 1 or 0 -
+        in the order they were made. A point without a third value says that its piece stays.
+        """
         raw = (params or {}).get("thingFlips")
         if not isinstance(raw, (list, tuple)):
             return ()
@@ -1269,14 +1277,15 @@ class CleanVinylEngine:
         for pt in raw:
             try:
                 if isinstance(pt, dict):
-                    x, y = float(pt["x"]), float(pt["y"])
+                    x, y, stays = float(pt["x"]), float(pt["y"]), pt.get("stays", 1)
                 else:
-                    x, y = float(pt[0]), float(pt[1])
+                    x, y, stays = float(pt[0]), float(pt[1]), (pt[2] if len(pt) > 2 else 1)
+                stays = 0 if float(stays) == 0.0 else 1
             except (TypeError, ValueError, KeyError, IndexError):
                 continue
             if not (np.isfinite(x) and np.isfinite(y)):
                 continue
-            out.append((round(min(1.0, max(0.0, x)), 4), round(min(1.0, max(0.0, y)), 4)))
+            out.append((round(min(1.0, max(0.0, x)), 4), round(min(1.0, max(0.0, y)), 4), stays))
             if len(out) >= cls.THINGS_FLIPS_MAX:
                 break
         return tuple(out)
@@ -1346,7 +1355,8 @@ class CleanVinylEngine:
     def _things_kept(self, things_s: np.ndarray | None, keep_free: bool, flips: tuple) -> tuple:
         """
         Which of the pieces "remove the stands" takes away stay (see THINGS_GEAR_MAX). `things_s`: the map of
-        _taken_things; keep_free: "keepThings"; flips: the points of "thingFlips".
+        _taken_things; keep_free: "keepThings"; flips: the points of "thingFlips", (x, y, stays) - a point
+        decides for its piece whatever the tick says, the last point on a piece counts.
         Returns (their map - uint8 0 / 255, the size of `things_s` - or None when nothing stays, what to tell):
           "found"   pieces that are taken away without any of this,
           "free"    how many of them are things of the scene,
@@ -1361,12 +1371,12 @@ class CleanVinylEngine:
         n, lbl, free, _ = pieces
         keep = free.copy() if keep_free else np.zeros(n, dtype=bool)
         memo: dict = {}
-        for j, (fx, fy) in enumerate(flips):
-            i = self._thing_at(pieces, fx, fy, memo)
+        for j, pt in enumerate(flips):
+            i = self._thing_at(pieces, pt[0], pt[1], memo)
             if i == 0:
                 info["missed"].append(j)
                 continue
-            keep[i] = not keep[i]
+            keep[i] = bool(pt[2]) if len(pt) > 2 else True
         info.update(found=int(n - 1), free=int(free.sum()), kept=int(keep.sum()))
         if not bool(keep.any()):
             return None, info
@@ -6160,7 +6170,7 @@ class CleanVinylEngine:
             keep_shadow = bool(params.get("shadow", True))
             remove_stands = bool(params.get("removeStands", False))
             # «Предмети» (4.22.0): of what the tick takes away, the things of the scene stay ("keepThings"), and the
-            # piece under each point of "thingFlips" changes sides - see THINGS_GEAR_MAX. Without the tick neither
+            # piece under each point of "thingFlips" stays or goes as the point says - see THINGS_GEAR_MAX. Without the tick neither
             # is read; without both of them every key below is the one of 4.21.0.
             keep_things = bool(remove_stands and params.get("keepThings", False))
             thing_flips = self._thing_flips(params) if remove_stands else ()
@@ -8910,14 +8920,17 @@ class CleanVinylEngine:
         """
         The tool «Предмет» of the big window: a click on the photo at (x, y), 0..1 of its width and height.
         Tells which piece of what "remove the stands" takes away lies there and gives the "thingFlips" to send
-        from now on - the points of `params` with that piece changed: a first click adds its point, a click on a
-        piece that was clicked before takes those points out (so the list holds one point for every piece that
-        was changed, and the same piece clicked twice is as it was). Nothing is computed and nothing of the
-        session is changed: the window asks for a recompute with the new list.
+        from now on. A click changes the side of its piece: one that goes now (by the tick and the points of
+        `params`) stays, one that stays goes. The list gets the earlier points of that piece taken out and, when
+        the piece is no longer what the tick alone makes of it, one point that says what it is now - so the list
+        holds one point for every piece that differs from the tick, each saying "stays" or "goes" outright, and
+        the same piece clicked twice is as if it had never been clicked. (Outright, because the tick can change
+        later: a cake kept by a click must stay when «Предмети» is ticked after it.) Nothing is computed and
+        nothing of the session is changed: the window asks for a recompute with the new list.
           "hit"     a piece lies under the point;
           "kept"    (with "hit") it stays in the frame after this click;
           "kind"    (with "hit") "drawn": the matting network drew it apart; "gear": the rules for gear found it;
-          "flips"   the list to send, [[x, y], ...];
+          "flips"   the list to send, [[x, y, 1 or 0], ...];
           "reason"  (without "hit") "stands_off": the tick «Стійки» is off, so nothing is taken away;
                     "unknown": the frame was not searched yet; "full": THINGS_FLIPS_MAX pieces are changed already;
                     "none": nothing that is taken away lies there.
@@ -8930,7 +8943,7 @@ class CleanVinylEngine:
                 p = dict(params) if isinstance(params, dict) else dict(sess.get("params") or {})
                 flips = list(self._thing_flips(p))
                 out = {"ok": True, "session_id": sess["id"], "hit": False, "reason": "none",
-                       "flips": [[fx, fy] for fx, fy in flips]}
+                       "flips": [[ax, ay, stays] for ax, ay, stays in flips]}
                 if not bool(p.get("removeStands", False)):
                     out["reason"] = "stands_off"
                     return out
@@ -8950,18 +8963,22 @@ class CleanVinylEngine:
                 i = self._thing_at(pieces, fx, fy, memo)
                 if i == 0:
                     return out
-                before = [self._thing_at(pieces, ax, ay, memo) for ax, ay in flips]
-                changed = (before.count(i) % 2) == 1          # (it is on the other side already)
-                rest = [f for f, k in zip(flips, before) if k != i]
-                if not changed:
+                before = [self._thing_at(pieces, a[0], a[1], memo) for a in flips]
+                by_tick = bool(p.get("keepThings", False)) and bool(pieces[2][i])   # what the tick alone makes of it
+                now = by_tick
+                for a, k in zip(flips, before):
+                    if k == i:
+                        now = bool(a[2])                      # (the last point on a piece counts)
+                stays = not now
+                rest = [a for a, k in zip(flips, before) if k != i]
+                if stays != by_tick:
                     if len(rest) >= self.THINGS_FLIPS_MAX:
                         out["reason"] = "full"
                         return out
-                    rest.append((fx, fy))
-                stays_by_itself = bool(p.get("keepThings", False)) and bool(pieces[2][i])
-                out.update(hit=True, reason="", kept=bool(stays_by_itself != (not changed)),
+                    rest.append((fx, fy, 1 if stays else 0))
+                out.update(hit=True, reason="", kept=bool(stays),
                            kind="drawn" if int(pieces[3][pieces[1] == i][0]) == self.THING_DRAWN else "gear",
-                           flips=[[ax, ay] for ax, ay in rest])
+                           flips=[[ax, ay, st] for ax, ay, st in rest])
                 return out
         finally:
             self._end_job()
