@@ -596,6 +596,14 @@ written here and in the repository.
   dressSmooth=True mixOn=True mix=50`: the softbox stays, the jeans are flattened in his pattern.
   Read from this, not said by him: he works on high-key frames too, with the lamp itself in the
   frame; "the light" is his word for a softbox; the clothing tick is on for everything he cleans.
+  4.23.0 answers it (reply #36; section 2, «4.23.0»): the dark softbox goes with its stand; cloth
+  with a texture of its own keeps it; the tick is called «Лишати предмети» and is explained as
+  "the cake button, done by the program itself on every photo". No option card: three plain
+  complaints. What the reply did NOT promise: the deep folds of the jeans are still not ironed
+  («не доріняло») - said in its own point and shown in a picture of his own frame (the frame, his
+  result, the result made here: the softbox side, the jeans at full size, both legs). Also named:
+  a metal ring at the left border that is still only half taken. Asked for: his result of this
+  frame made with 4.23.0, and a frame of any other cloth that comes out blurred or not ironed.
 
 ## 2. What is in the repository
 
@@ -2446,67 +2454,20 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #35 (2026-12-04). The last release is 4.22.0:
-the things of the scene stay when the stands go - the tick «Предмети» and the tool «Предмет»._
+_Last updated: by the agent of the first session, after reply #36 (2026-12-04). The last release is 4.23.0:
+a dark softbox at the border goes with its stand, «Рівняти одяг» keeps the texture of textured cloth, and
+the tick of 4.22.0 is called «Лишати предмети» (the tool «Предмет» is as it was)._
 
-- **IN PROGRESS (2026-12-04, after reply #35): version 4.23.0 - NOT released, the owner is NOT answered.**
-  His message is in section 1 (the last entry). BUILT AND PUSHED (branch head; nothing is tagged):
-  1. **A dark softbox at the border goes with its stand** (`engine.py`: `GEAR_DARK_DEPTH`,
-     `GEAR_DARK_LEAK`, `_dark_body_at_border`, asked first in `_light_gear_of_thing`). The body of a
-     group of gear edges that hangs together with a thing taken at the left or right border goes
-     with it when it reaches that border by its own edges, at least half of it has a quarter of the
-     light of the backdrop around it missing, the dark ends where the body ends (a cast shadow goes
-     on), and it does not touch the person. A thing cut by the frame is closed along the border
-     first. On `0Q5A0942` the softbox goes (+7.6 % of the frame taken), its place is clean wall; on
-     his eleven older frames the removal map does not change with any of three silhouettes (none,
-     `auto`, his own). One click of «Предмет» keeps the softbox; the tick does not (it is gear).
-  2. **«Рівняти одяг» keeps the texture of textured cloth** (`DRESS_FLOOR` 3.0, `DRESS_FLOOR_LINE`
-     2.25, `DRESS_CALM` 0.006; `_cloth_floor`, `_cloth_lines`, `_cloth_copy`, `_cloth_texture`,
-     `_cloth_keeps_texture`; the comment above `DRESS_SLIDER` tells the story). Once per garment
-     the stage measures how uneven the cloth is by itself, lines taken out first (a crease is a
-     line, a mottle has no direction), the calm blocks around deciding. Calm cloth: the code path
-     of 4.22.0, bit for bit. Textured cloth: at every width a departure is pulled only as far as
-     it stands out - lines against the lines the texture makes, blotches and colour against
-     theirs, levels measured anew at each width; the blotches of the texture are taken out of
-     the depth before folds are told from creases. Drawn mottle: 0.94 of its energy kept (0.12
-     before), a crease twice the mottle x0.66, a deep fold x0.99; his jeans keep 98 % (48 % before).
-     WHAT IT DOES NOT DO: iron his jeans. Their folds are deep and lit from behind, the `deep`
-     gate keeps them as it always did; the reply and the manual say so in plain words.
-  3. **The tick is called «Лишати предмети»** (pill, tip, help, messages, manual, README): next
-     to «Стійки» the bare «Предмети» could be read the other way round. Nothing in what it does
-     changed.
-  Checks written: `dress` part 6 (textured cloth, a dress crumpled all over, calm cloth to the last
-  bit) and `border` (the dark rule on drawn maps, a drawn high-key frame, its result).
-  `tests/try_defects.py` holds the 20 defects of 4.23.0 (13 `dress`, 7 `border`).
-  Version numbers are bumped to 4.23.0 (`server.py`, three `.bat`, `manifest.json`, `main.js`, the
-  manual, `README.md`).
-  The package is built: `.ccx` 146,663 bytes, ZIP 567,310 bytes, both `--check` OK, at `e86585e`.
-  THE CHECKS ARE DONE (2026-12-04 about 21:17 UTC): the quick run in a copy of `f98ce42` printed ALL
-  CHECKS PASSED (60 results, 2300 s; the window test was skipped there - no `node_modules` in the
-  copy - and passed in the working tree: 170 scenarios, 134 cases). After it the words about a dark
-  thing right against taken gear were made true (section 2, «4.23.0»: manual, README, a comment of
-  the engine - same syntax tree -, the drawn frame of `border`), the ZIP was rebuilt, and on the
-  final tree (`e86585e`) `border`, `server` and `plugin` passed again (6 results, 484 s; 170 and
-  134).
-  STILL TO DO, in this order: the tag and the pre-release `cvp2-v4.23.0` on the commit that holds
-  this note (notes in Ukrainian: `_local/notes_423.md` if the sandbox still has it; the ZIP proved
-  through the contents API); the title and a paragraph of PR #1; this section (Released, Owner's
-  progress, Checks, the open questions, the limits) and section 4; reply #36 - the link; the
-  light at the side goes whole, one click of «Предмет» keeps it; jeans: mottle and colour stay,
-  and, said honestly, the deep folds are not ironed; the tick is «Лишати предмети» - the cake
-  button done by the program on every photo; ask for his result of this frame and for a frame
-  of any other cloth that is blurred or not ironed.
-  Deliberate defects: 20 of 20 caught (`border` 7 in one run; `dress` 12 of 13 in one run, the
-  thirteenth was killed for memory beside another job and was caught when run alone).
-  Scratch files: `/tmp/w23`, `/tmp/own` (gone with the sandbox). Frames:
-  `/tmp/arena-coding-uploads/0Q5A0942.jpg` and `… копия44.jpg`.
-
-- **Released:** 4.22.0, tag `cvp2-v4.22.0`, as a pre-release (2026-12-04). Direct download:
-  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.22.0/CleanVinylPro2.zip` (558,022 bytes).
-  (4.20.0, the last version known to run in his Photoshop, stays at
-  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.20.0/CleanVinylPro2.zip` - reply
-  #34 named it as the way back if the panel of 4.21.0 cannot reach or start its server. That holds
-  for 4.22.0 too: its launcher and its guard are those of 4.21.0, which nobody has seen run.)
+- **Released:** 4.23.0, tag `cvp2-v4.23.0` (commit `8451e11`), as a pre-release (2026-12-04). Direct download:
+  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.23.0/CleanVinylPro2.zip` (567,310 bytes).
+  (4.22.0, the last version known to run in his Photoshop, stays at
+  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.22.0/CleanVinylPro2.zip` (558,022
+  bytes). 4.23.0 differs from it in the engine and in words of the window; `server.py` and the
+  three `.bat` are the same files but for the version number, so the start of the server and the
+  guard are those he already runs.)
+  Reply #36 came with a picture of his own frame, shown in his viewer and never committed
+  (`_local/0Q5A0942_4.23.0.jpg`: the side with the softbox, the jeans at full size, both legs -
+  the frame, his result of 4.22.0, the result of 4.23.0 made here).
 - **Owner's progress:** 4.2.0 to 4.12.0 have been installed and work on his PC (program in
   `D:\Plugin Photoshop\CleanVinylPro2`, models in `D:\model AI fotoshop`, LaMa on `CUDAExecutionProvider`,
   Python 3.12.10). So the `.bat` files, the installer, the GPU, the real models and the panel HAVE run on
@@ -2574,12 +2535,21 @@ the things of the scene stay when the stands go - the tick «Предмети» 
   The same day, after reply #31: «все ок не виштрикає» - it no longer comes up. Closed.
   On 2026-11-29 and again on 2026-12-04 (section 1): two wishes, the report of the reviewing agent,
   and a question for the agent of his other plugin - 4.21.0, `docs/LAUNCH_SERVER_FROM_PHOTOSHOP.md`
-  and reply #34 answer them. **Nothing of 4.21.0 has run on his PC yet**, and its launcher (no
-  window, no scheduled task, no Administrator rights) is the first change of the start of the
-  server since 4.2.0 that nobody has seen work.
+  and reply #34 answer them. Nothing of 4.21.0 had run on his PC then; its launcher (no window, no
+  scheduled task, no Administrator rights) is the first change of the start of the server since
+  4.2.0.
   On 2026-12-04, after reply #34 (section 1): the cake that goes with the stands - 4.22.0 answers
-  it (reply #35). The advice for his other plugin worked. NOT A WORD about 4.21.0: which version he
-  has installed is not known (4.20.0 is the last one seen on his PC).
+  it (reply #35). The advice for his other plugin worked. Not a word about 4.21.0 in that message.
+  On 2026-12-04, after reply #35 (section 1): **4.22.0 runs in his Photoshop** - the tool «Предмет»
+  «приберає і вертає». So the server of 4.21.0 / 4.22.0 starts on his PC and the panel reaches it
+  through the guard. HOW he starts it (from the panel, without a window - or with
+  `start_gpu_server.bat` by hand) he did not say; nor a word on «Зупинити сервер», «Перезапустити»,
+  «Нейтральність фону» or the help box. He sees the tick at the top and did not understand what it
+  is for; on the high-key frame `0Q5A0942` the softbox at the side stayed while its stand went, and
+  «Рівняти одяг» flattened the mottle of soft jeans and left their folds. 4.23.0 answers that
+  message (reply #36). Read from it: he cleans high-key frames too, with the lamp in the frame;
+  the clothing tick is on; his preset there was not found by trying (the stand-in silhouette is a
+  polygon - section 4), the faults show with «Дальній план».
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -2588,16 +2558,62 @@ the things of the scene stay when the stands go - the tick «Предмети» 
   the manual since 4.8.0. Whether his Creative Cloud shows these names in English or in Ukrainian is not
   known.
 - **Checks:** the quick run of `tests/run_checks.py` on 2026-12-04 (the clock of the sandbox), with
-  NumPy 2.4.6 and OpenCV 5.1.0, set up as in section 4, in a copy of the tree of `e655742`: 58 of 59
-  results passed in 2745 s - 170 scenarios of the panel test and 134 cases of the settings test
-  among them - and `http` said DIFFERENT for `/session/start`. The answers carry `"things"` now
-  (nothing without the stands tick), and the list of the words that are new since v3.2.1 (`norm`
-  in `check_http`) did not have it: nobody had run `http` since the engine changed. One line of
-  the check was added (`eb68e6b`, the commit of the tag), and `http` passed by itself (108
-  requests, 64 s). The whole run was NOT made again: nothing but that list changed after it, and
-  `check_http` alone reads it. So no run printed "ALL CHECKS PASSED (59 results)" for this
-  version: 58 in one run and one after it.
-  Deliberate defects for what is new in 4.22.0 (`tests/try_defects.py`), put in one by one: 76.
+  NumPy 2.4.6 and OpenCV 5.1.0, set up as in section 4, in a copy of the tree of `f98ce42`: ALL
+  CHECKS PASSED, 60 results in 2300 s. One of the 60 was a skip that still counts as a result: the
+  copy was made with `git archive` and `tests/node_modules` was not linked into it, so the window
+  test said SKIPPED. The group `plugin` then ran in the working tree: 170 scenarios of the window
+  test and 134 cases of the settings test passed (442 s).
+  AFTER that run three things changed (`93680f8`, `e774674`, `e86585e`; why: section 2, «4.23.0»,
+  the first condition of the rule): words - three places of the manual, the README,
+  `tests/README.md`, the name of one defect, a comment of the engine (its syntax tree is equal to
+  that of `f98ce42`: `ast.dump` of both); the drawn high-key frame of the check `border` (the dark
+  panel stands 3 % of the width from the flag, not 1 %); and so the ZIP (567,310 bytes). On the
+  final tree the groups `server`, `plugin` and `border` ran again: 6 results passed in
+  484 s, the 170 scenarios and the 134 cases among them. No other group reads anything that
+  changed. So no single run printed "ALL CHECKS PASSED (60 results)" for the tree of the tag
+  (`8451e11`): 60 on `f98ce42`, and those three groups again at the end.
+  Deliberate defects for what is new in 4.23.0 (`tests/try_defects.py`), put in one by one: 20.
+  Thirteen in the clothing stage (asked of `dress`): the rule off; no cloth textured; every cloth
+  textured; the creases counted when the texture is measured; the level of a cloth the plain mean
+  of its blocks; a line judged like a blotch; no line ever standing out; every line standing out;
+  the lines averaged across the way they run; averaged over a third of the length; the colour of
+  the texture not kept; what a wide copy cannot show pulled all the same; the blotches of the
+  texture counted as depth. Seven in the gear rule (asked of `border`): the rule off; any thing
+  darker than the wall taken; a thing that need not reach the border; a thing cut by the frame
+  not closed at the border; a thing that touches the person taken; a dark part of the body being
+  enough; the dark allowed to go on beyond the body.
+  20 of 20 were caught, in two copies of the tree of `570581a`: the seven of `border` in one run of
+  388 s, twelve of the thirteen of `dress` in one run of 1422 s. The thirteenth («no line ever
+  stands out») was killed for memory in that run while another heavy job ran beside it (CRASHED,
+  exit -9) and was caught when run alone (103 s). After the frame of `border` changed, its seven
+  were put in again, by hand, in a copy of the final tree: 7 of 7. The thirteen of `dress` were
+  not run again: the engine differs from the one they ran on in comment lines only, and all 20
+  still fit its text (asked of the list itself).
+  Read what catches each (the runner shows the first failed line; the seven of `border` were
+  read whole). Every `border` defect fails the one line that tells the rule on the bare maps -
+  the cases after it name what fell. «The rule is off» and «not closed at the border» also fail
+  the three lines of the drawn frame (1 % of the softbox marked, 5 % of it still protected as
+  gear, its place 140 levels off). «A part of the body may be dark» also fails the frame of the
+  black foot of 4.15.0: the grey end of a leg on a dark floor goes - the half-rule is what leaves
+  it to the rule for black. «Any thing darker», «need not reach the border», «touches the
+  person» and «the dark may go on» fail the bare maps alone: the drawn frame has no light grey
+  panel and no dark thing at the person, and its cast shadow stays either way.
+  Of `dress`, «the level is the plain mean of the blocks» is caught by the calm dress no longer
+  being ironed bit for bit (by up to 1.2 levels), not by a line about creases that hide
+  themselves - no drawn garment has creases that lift its own level enough; «what a wide copy
+  cannot show» is caught by a hair (0.83 against 0.85); «the blotches count as depth» by the
+  clear crease (0.79 against 0.71), the neighbour of the rule.
+  NOT closed - two rules that no check guards (section 2, «4.23.0»): lines and fine detail keep
+  their depth when the blotches are taken out of it (`blotches_only`; only the gathers of his
+  `2.jpg` show it - ironed by up to 22 levels without it), and the dark rule being asked BEFORE
+  the light one (the drawn outline cut by the frame goes either way). Write a scene for each
+  before changing either.
+  The release run of 4.22.0, for the record (in a copy of the tree of `e655742`): 58 of 59 passed
+  in 2745 s and `http` said DIFFERENT for `/session/start` - the answers carry `"things"` since
+  that version, and the list of the words that are new since v3.2.1 (`norm` in `check_http`) did
+  not have it. One line of the check was added (`eb68e6b`, the commit of that tag) and `http`
+  passed by itself; the whole run was not made again.
+  The defects of 4.22.0 (the list is in the history, at `eb68e6b`), put in one by one: 76.
   Twenty-two in the engine about the pieces (asked of `things`; one of `click` as well): the three
   conditions of the tick taken away one by one; the rim between a thing and gear given to the
   thing, every mark of gear taken for gear in its own right, the marks not told to the search; what
@@ -2754,13 +2770,56 @@ the things of the scene stay when the stands go - the tick «Предмети» 
   change that gives an answer a new word, not at the release run - `http` failed there on "things".
   And: no defect shows a rule that is wrong by design. Walk through what he will do with two
   controls in both orders, on paper, before the checks are written (section 2, «4.22.0», the trap).
-  The runners of earlier versions are gone or replaced (4.21.0: 66 defects, in the history at `3d96e2e`;
+  From 4.23.0: put every defect of a new rule in BY HAND once and read every failed line, not the
+  first. «A dark thing need not reach the border» failed the line of the bare maps and no line of
+  the drawn frame - and the frame claimed a panel "that only stands beside a taken flag stays".
+  It stayed through a neighbour rule (a cast shadow under the two); without the shadow it went.
+  The manual, the README, the release notes and the comment in the engine all repeated the
+  claim. A frame case that does not fall with the defect of its rule proves another rule.
+  And: a rule that makes a stage more careful gets a twin check that the careful path is not
+  taken where it must not be - "calm cloth comes out to the last bit as with the rule off" is
+  what caught «the level is the plain mean of the blocks»; the frame of a check for "keeps X"
+  must be shown to LOSE X the former way (the line «the frame of this check must be…», after the
+  rule's own questions).
+  The runners of earlier versions are gone or replaced (4.22.0: 76 defects, in the history at `eb68e6b`;
+  4.21.0: 66, at `3d96e2e`;
   4.20.0: 12, at `cc117e2`; 4.19.0: 15, at `384fee5`;
   4.18.0: 34, at `0edc70e`; 4.17.0: 18, at `ab97249`;
   4.16.0: 26, at `b27ccd3`; 4.15.0: 63, at `f60cf37`; 4.14.0: 42, at `2fd2d21`; 4.13.0: 43, at `155e1ce`;
   4.12.0: 45, at `8b620e2`; 4.11.0: 30, at `07e8995`; 4.10.0: 54, at `64700aa`; 4.9.0: 35, at `78a08b8`;
   4.8.0: 71, at `0f4cb46`; 4.7.0: 29, at `c3be3ed`; 4.6.0: 34, at `50bae15`; 4.5.0: 71 and 4.4.0: 41, never
   committed); their checks are still in `tests/run_checks.py`.
+- **Decided by the agent alone for 4.23.0** (no option card: three plain complaints; change any of
+  it if he says otherwise):
+  - the softbox goes without a question - «не забирає збоку повністю» is the complaint; a lamp he
+    wants in the picture costs one click of «Предмет» (it keeps the softbox with its stand);
+  - the rule is narrow on purpose: only a dark thing that is one group of edges with something
+    already taken at the LEFT or RIGHT border. A dark thing that stands alone at a border stays as
+    before. On his eleven older frames nothing changes;
+  - a dark prop right against taken gear at the border goes with it: told as a limit (manual,
+    README, release notes, the reply's picture does not show one), not cured - the cure would
+    leave a softbox that stands clear of the border on a stand that crosses it (section 2);
+  - textured cloth is recognised by the program: no new slider, no tick. «Сила рівняння одягу»
+    means what it meant, and calm cloth is ironed as in 4.22.0 to the last bit - nothing he did
+    not complain of was touched;
+  - the deep folds of the jeans are NOT ironed, and the reply says so plainly, with a picture,
+    instead of promising («не доріняло» is answered in words: a trained network tells crumpled
+    from cut, this stage cannot). If he insists, the next step is in section 2, «4.23.0» («What
+    it does not do»);
+  - the tick was renamed, not removed and not switched on: it does what it did, its saved value
+    (`thingsOn`) is read as before, and it stays OFF after an update until he ticks it. The
+    explanation is one sentence - "the cake button, done by the program itself on every photo".
+- **Not run in Photoshop yet (4.23.0):** all of it. In particular:
+  - what the real fill paints where the softbox stood (7.6 % of the frame at the border; here the
+    wall beside it is continued - section 5a of the engine - and the place is clean on a white
+    wall; a wall with a gradient or a shadow there was not seen);
+  - the rule with his real silhouette: it needs the softbox not to touch the person with the band;
+  - the jeans with his real clothing mask (here the mask follows a polygon silhouette);
+  - any other textured cloth: melange knit, tweed, a pale print - none of his frames has one;
+  - the pill with the longer caption (about 45 px wider) in his top bar.
+- **Seen in his Photoshop (4.22.0), by his words alone** (2026-12-04, section 1): the tool «Предмет»
+  keeps a thing and brings it back; the tick is seen at the top of the window. Not known: which
+  frame he tried it on, whether the tick was ever put, how long a click takes, the pointer.
 - **Decided by the agent alone for 4.22.0** (no option card: he asked for one button and no brush,
   and left the way to the agent; change any of it if he says otherwise):
   - two controls, not one. The tick is for the usual case (a cake that stands free); the click is
@@ -2785,7 +2844,8 @@ the things of the scene stay when the stands go - the tick «Предмети» 
   - the key is T («е» on the Ukrainian layout): B, E, H, the brackets and the space were taken;
   - the icon is a small amber cake - his own word for the thing; the pointer is a hand;
   - what Photoshop answers to the launch request is shown, never acted on (section 2).
-- **Not run in Photoshop yet (4.22.0):** all of it. In particular:
+- **Not confirmed about 4.22.0** (it runs on his PC and the tool works - his message after reply
+  #35 - but he wrote no more than that):
   - the real matting network on a frame with a cake - no such frame is here, and what the network
     draws of a cake on the floor decides everything (section 2, the limits);
   - the top bar with a fifth pill: there is room on his screenshots of 2026-11-24/25 (his window is
@@ -3314,9 +3374,21 @@ the things of the scene stay when the stands go - the tick «Предмети» 
   - the installer runs raised, and under another Administrator account it registers the launch
     for that account.
 
-### Open questions (ask when he reports on 4.22.0)
+### Open questions (ask when he reports on 4.23.0)
 
-- **New with 4.22.0.** Reply #35 asked for one thing - the frame with the cake, if neither the
+- **New with 4.23.0.** Reply #36 asked for two things: his result of `0Q5A0942` made with 4.23.0,
+  and a frame of any other cloth that comes out blurred or not ironed. To be read from his next
+  message, not asked:
+  - is the softbox gone on his PC, and is its place clean with the real fill?
+  - did something dark at a border go that he wanted (one click keeps it; if it happens on
+    ordinary frames, read the frame before touching the rule)?
+  - are the jeans right now - or does he want the folds gone as well? Then say again what this
+    stage cannot do, and weigh the next step of section 2, «4.23.0»;
+  - is cloth that 4.22.0 ironed well ironed less now (taken for textured: dense crumple, a
+    melange)? `DRESS_CALM` decides; ask for the frame;
+  - does he understand the tick now - and does the longer caption fit his top bar?
+- **From 4.22.0.** Answered by his message after reply #35: the tool «Предмет» works. Reply #35
+  had asked for one thing - the frame with the cake, if neither the
   tick nor the click keeps it (or keeps it badly) - and repeated the two requests of reply #34
   (below). To be read from his next message, not asked:
   - does the tick alone keep his cake? If not: is the cake cut by the border, does it touch a
@@ -3493,7 +3565,8 @@ the things of the scene stay when the stands go - the tick «Предмети» 
 ### Known limits of the image processing
 
 - The things of the scene (4.22.0, only with «Прибирати стійки»). What may stay is decided on the
-  label map of the 1024 copy, by what the matting network drew. The tick «Предмети» keeps a lump
+  label map of the 1024 copy, by what the matting network drew. The tick «Лишати предмети»
+  («Предмети» in 4.22.0) keeps a lump
   that touches no border, is drawn by the network but for 3 %, and has no long thin dark part: so
   it also keeps a second person who stands apart and a lamp whose pole does not show as thin and
   dark, and it does NOT keep a thing cut by the border, a thing that touches gear (the lump is
@@ -3517,6 +3590,20 @@ the things of the scene stay when the stands go - the tick «Предмети» 
   the skirt, and when that strip hangs together with a real mark, «along the person» does not drop
   it (seen on the drawn frame only: the strip comes out 2.9 levels darker than the frame, 4.1 with
   the former paint and in 4.15.0).
+- Dark gear at the border (4.23.0, only with «Прибирати стійки»). A dark thing goes with a taken
+  thing only when the two are one group of edges, the group has edges in the two columns at the
+  left or right border and ends within a quarter of the width from it, and what is not yet taken
+  of it is dark against the backdrop AROUND it by a quarter of that backdrop's light. So it
+  stays: at the top border; when nothing of its group was taken (a softbox whose stand is
+  hidden); on a wall as dark as itself (the rules for black things decide there, as before);
+  when a shadow as dark as itself lies beside it (more than 5 % of the 31 px around it - a
+  softbox with its own hard shadow on a grey wall); when it touches the person with the band.
+  And it GOES when it should not: a dark prop right against taken gear at the border - 1 % of
+  the width from a flag, or touching it - is one group with it (3 % away it has a group of its
+  own and stays). One click of «Предмет» keeps it - together with the gear it stands against,
+  as one piece (tried on the drawn frame); the tick «Лишати предмети» does not.
+  Small things at the very border are not this rule's: on `0Q5A0942` a metal ring 12 px wide
+  that comes in over the left border is half taken by the dust search, in his result and here.
 - At the border (4.15.0, only with «Прибирати стійки»). A parquet is known by its colour: one in shade
   (L under 20 of 255), a grey or painted floor, or one over more than 15 % of the frame stays. A
   wooden PROP that stands at a border and does not touch the person is taken for floor and removed.
@@ -3732,8 +3819,17 @@ the things of the scene stay when the stands go - the tick «Предмети» 
   stain among creases keeps 13-31 %, a soft one wider than 0.4 of the half-width of the garment most
   of itself, a sharp outline a trace; a hairline crease stays; crumpled cloth of low contrast (tulle
   or gathers out of focus) is ironed like a crumpled shirt - the eraser of the window keeps a zone
-  out; textured cloth out of focus (jeans in the foreground) counts as smooth and is partly ironed;
-  near-black clothes are not touched.
+  out; near-black clothes are not touched.
+  Textured cloth (4.23.0). The MASK still takes soft or unsharp textured cloth for smooth (its rule
+  reads 3 px: his dark soft jeans are in it at 0.96) - what keeps the texture is the stage, which
+  measures the cloth's own unevenness. Its limits (section 2, «4.23.0»): the deep folds of jeans
+  stay, as every deep fold does - «не доріняло» of `0Q5A0942` is NOT cured; a crease as weak as
+  the texture stays, one twice as strong loses a third and no more at strength 100 - LESS than
+  4.22.0 took of it (x0.66 against x0.41 at 45, x0.67 against x0.08 at 100, drawn); a calm cloth
+  crumpled densely all over counts as textured and is ironed less than in 4.22.0; a calm cloth
+  that is uneven by itself sits close under the line (the blue dress of `2`: 0.0057 against
+  0.006); cloth whose texture is lines (ribs, corduroy) counts as calm and is ironed as before;
+  textured cloth next to calm cloth of the same colour, in one garment, is not recognised.
 - Format 5:7: equipment cut by the frame edge stays cut; the added strips near the feet can look streaky.
 
 ## 4. Working in the sandbox
@@ -3831,7 +3927,10 @@ python3 tools/build_ccx.py --check && python3 tools/build_zip.py --check
   itself; `dmesg | tail` names the killed process. The single groups `hair`, `edge` and `line` are
   small enough to run next to a defect run; the full run is not. 4.22.0: three defect runs of the
   groups `things` / `click` / the panel ran side by side in three copies without harm, each check
-  about a third slower; the release run was made alone.)
+  about a third slower; the release run was made alone. 4.23.0: a defect of `dress` was killed
+  (exit -9, CRASHED) while another heavy job ran beside the defect run - the group irons a frame
+  of the camera, 3840 x 5486, among its drawn ones. Run it again alone before believing "not
+  caught".)
   A background job outlives the turn that started it when the sandbox is not replaced: its clock
   stands still between the turns (a defect run started in one turn went on in the next).
 - The comparisons with v3.2.1 (`process`, `session`, `http`) load the old engine and server from
@@ -3909,6 +4008,42 @@ python3 tools/build_ccx.py --check && python3 tools/build_zip.py --check
   TRYING: on `0Q5A3522` «Темний дальній план» with `removeStands=True dressSmooth=True mixOn=True
   mix=50` came within 0.2 levels of his result on the clothes and at both borders. That is also the
   only way to learn which version he runs when he does not say.
+- Since 4.23.0 `tools/owner_frames.py run` takes `auto` as the silhouette (the stand-in of
+  `clothes`, below), `full=WHOLE.jpg` (this result at full size: a crease, a rim, the place of a
+  removed lamp are judged there, not on the small tiles) and `take=TAKEN.jpg` (what «Стійки» takes
+  away, red on the frame, the 1024 copy). The removal map is in neither `out_cache` nor the stage
+  cache of a plain `process` call (that one is filled inside a session only): the tool listens to
+  `_compute_protection_maps_small` and `_stands_with_things`. Do the same for a rule of the maps
+  on ALL his frames: stop the run at `_compute_protection_maps_small` (raise from the spy), call
+  the inner function twice with what it was given - the rule on, and its constant at 0 - and ask
+  `np.array_equal` of the two removal maps; three silhouettes per frame (none, `auto`, his own
+  from `protected` where a result of his exists). That is how "nothing changes on the eleven
+  older frames" was shown for the dark rule of 4.23.0.
+- **A high-key frame** (4.23.0, `0Q5A0942`). `protected` fails there: the blown-out backdrop (L 255)
+  is equal to the last bit in his frame and in his result, so half of the wall counts as
+  protected. Use `silhouette` with a polygon; the one of that frame (x,y in shares):
+  0.40,0.205 0.45,0.198 0.50,0.225 0.508,0.30 0.52,0.33 0.55,0.37 0.56,0.40 0.585,0.44 0.60,0.45
+  0.635,0.445 0.667,0.47 0.672,0.51 0.667,0.54 0.685,0.58 0.69,0.66 0.712,0.71 0.707,0.73 0.69,0.78
+  0.67,0.82 0.78,0.81 0.82,0.793 0.857,0.83 0.83,0.847 0.78,0.853 0.66,0.877 0.635,0.89 0.63,0.93
+  0.60,0.947 0.553,0.93 0.57,0.89 0.572,0.875 0.55,0.877 0.47,0.882 0.42,0.877 0.363,0.872 0.343,0.80
+  0.333,0.70 0.32,0.60 0.303,0.585 0.303,0.50 0.25,0.46 0.26,0.43 0.295,0.34 0.345,0.32 0.36,0.28
+  0.38,0.23
+  With it and «Дальній план», `removeStands=True dressSmooth=True mixOn=True mix=50` both faults of
+  his result show. And look at such a result with the levels 215..255 stretched to 0..255: what is
+  left of a removed thing on a white wall is a few levels deep and invisible otherwise.
+- **What a stage does to a TEXTURE is a number** (4.23.0): the energy of the band between 3 and 12
+  px (the log of green, one Gaussian blur minus the other) in a box of the result, as a share of
+  the same in the frame. His jeans on `0Q5A0942`, box x 1420..1790, y 3700..4500: 0.48 in 4.22.0,
+  0.98 now, at strength 45. Old against new needs the engine of the last release as a second
+  module (`git show cvp2-vX.Y.Z:CleanVinylPro2/server/engine.py > /tmp/engine_old.py`, loaded
+  with `importlib`); `_smooth_dress_fabric(img 0..1 float32, mask, strength)` of either class takes
+  the clothing mask a run wrote to `out_cache["dress_s"]`. The picture beside the number: the
+  frame, old, new, and both differences x6, at full size.
+- **A picture of what a version changes on HIS frame goes with the reply** (4.23.0): the frame, his
+  own result of the last version, the result made here, the same crops side by side, captions in
+  Ukrainian, one honest line about what did NOT change and one about the stand-ins. Three
+  complaints, three groups of crops (`_local/0Q5A0942_4.23.0.jpg`; rules as for «A question about
+  a place needs a picture», below: `_local/`, `present_file` last, never committed).
 - Since 4.19.0 `tools/owner_frames.py clothes FRAME SILHOUETTE.npy|auto OUT.jpg [strength ...]
   [box=x0,y0,x1,y1]` runs the clothing tool on one of his frames: the frame, the clothing mask, and per
   strength of the slider the result and what it changed (x8), with the numbers - the share of the frame
@@ -4140,6 +4275,9 @@ Read on 2026-11-29, for 4.21.0:
 - A check group and a defect run read the tree, and the defect run changes it: run them in a copy (`git
   archive HEAD | tar -x -C /tmp/copy`, then link `tests/node_modules` into it) and go on editing the
   checkout meanwhile. Create the folder in an earlier step than the `start_process` that uses it as cwd.
+  WITHOUT the link the window test says SKIPPED and still counts as a result: the release run of
+  4.23.0 printed "ALL CHECKS PASSED (60 results)" with that line in it. Read the lines of the
+  group `plugin`, not the count - "170 scenarios pass" must stand there.
 - An array saved with `np.save` under `/tmp` can come back with the start of its first row zeroed (seen on
   52 files: 1322 pixels of row 0 black). Scratch files only - but do not take such a row for a fault of
   the engine.
@@ -4414,6 +4552,10 @@ Read on 2026-11-29, for 4.21.0:
   (8,404 px by up to 6 levels became 9,107 by up to 7), and the box of his own result read 976 px
   and -22.67 where the notes said 974 and -22. Keep the probe scripts until the documents are
   written, and run them last.
+  4.23.0, again: the levels of the cloth, the dense crumple (x0.84 written, x0.90 measured) and
+  the time of the stage (3.3..5.3 s written, 3.1..7.6 s measured; the manual said "1-2 seconds
+  longer" and says "1-3" now) were from before the last tuning. One shell script that runs every
+  probe of the block, one after another, took ten minutes - write it while the block is written.
 - **His words in quotation marks are his words, letter for letter** (4.16.0). The first draft of
   the manual had «коли доходить до кінця смужка завантаження…» after «Ви написали:» - a tidy
   paraphrase. A paraphrase goes without the marks; a quotation is copied from section 1.
@@ -4488,6 +4630,38 @@ Read on 2026-11-29, for 4.21.0:
   редагувати далі то зливай …» holds «зливай» and the condition under which he means it. What the
   condition asks was looked up (section 6: a merge ends the pushing), the act that cannot be taken
   back was left undone, and the reply said so in its first lines.
+- **What the documents say a stage leaves alone is a claim about HIS frames** (4.23.0). Manual,
+  README and this file said "denim is skipped". True of the drawn denim and of jeans in focus;
+  his soft dark jeans were in the clothing mask at 0.96 and were flattened. A sentence of the
+  kind "X is not touched" is measured on every frame of his that holds an X before it is written.
+- **«Розмило і не доріняло» were two faults with one cause, and only one was cured** (4.23.0).
+  The stage took the mottle for creases and the folds for the cut. Telling the mottle from
+  creases cured the blur; the folds are deep by every measure this stage has. The reply said so
+  in its own paragraph and showed it. When a version cures half of a sentence of his, say which.
+- **A new rule asked from inside an old one measures with the old one's ruler** (4.23.0). The
+  dark rule was first a fallback inside the rule for light gear, whose "backdrop around" is a
+  ring outside the closed outline; an outline cut open by the frame closes to nothing, and the
+  ring lay inside the softbox. The rule got its own body (closed along the border) and is asked
+  first.
+- **A closing joins what stands near** (4.23.0). `MORPH_CLOSE` with `GEAR_BODY_K` (31 px) took a
+  panel 12 px from the border to the border. "Reaches the border" is asked of the edges as they
+  are, the closed body is for the area only.
+- **"Stays as shot" beside something that goes measures the stand-in fill** (4.23.0): the dark
+  panel, while it stood 1 % of the width from the flag, differed from the frame by up to 81.9
+  levels with the new rule and by 81.0 without it - a few pixels of its side towards the removed
+  flag, where the stand-in fill reaches. Ask the map whether the thing is marked, and compare
+  the picture with a run without the rule.
+- **One measure for all cloth made the good case worse** (4.23.0). With the levels of the
+  texture measured on calm cloth too, the broad soft marks of the calm drawn dress stayed at
+  x0.64..0.75 (x0.00 without the rule): at wide widths the broad unevenness of calm cloth is as
+  strong as the mottle of denim. Hence the verdict first (`DRESS_CALM`), and below it the code
+  path of the last release, bit for bit - a claim a check can hold (`DRESS_FLOOR` 0 against 3 on
+  the calm dress: equal arrays).
+- **Words can be wrong after the checks have passed** (4.23.0). The release run had printed its
+  60 results when the reading of the `border` defects showed that manual, README, notes and a
+  comment promised what the rule does not do. Changing words costs a ZIP and three groups;
+  changing the rule to fit the words would have cost the release run and a softbox that stays.
+  Decide which of the two is wrong before touching either - here the words were.
 - **`pkill -f "tests/run_checks.py"` inside a `bash` call kills that call too** (its own command line
   matches). Stop a background run with the process tool; a background run that writes to a file
   shows an empty log there - read the file.
