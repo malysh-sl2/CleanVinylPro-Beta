@@ -58,7 +58,7 @@ def panel(*texts):
 
 # (name, check groups - or panel(<text>, ...), file, exact text, replacement)
 DEFECTS = [
-    # ==== 4.24.0. «Рівняти одяг» takes the specks off dark clothes. (The owner's 0Q5A0942, 2026-12-05, seven places
+    # ==== 4.24.0. «Рівняти одяг» takes the specks off dark clothes. (The owner's 0Q5A0942, 2026-12-05, ten places
     # circled on the boy's black polo: «на одягу є прилишпше всякий мусор треба щоб приберало».) ====
     # ---- What is a speck: each rule that keeps a thing that is none
     ("specks: only the dot that is asked is of the row, not the others on its line (the last stitches of a row are taken)", "specks", ENGINE,
@@ -82,10 +82,12 @@ DEFECTS = [
      "    CLOTH_SPECK_CLOTH = 100.0 ", "    CLOTH_SPECK_CLOTH = 255.0 "),
     ("specks: coloured cloth counts as grey (a dot on blue cloth is taken)", "specks", ENGINE,
      "    CLOTH_SPECK_GREY = 16.0 ", "    CLOTH_SPECK_GREY = 255.0 "),
-    ("specks: a speck may lie on the outline of the clothes (the dot 4 px inside the outline is taken)", "specks", ENGINE,
+    ("specks: a speck may lie where the ironed cloth ends (the dot at the end of the mask is taken)", "specks", ENGINE,
      "                    elif not bool(worn[gy0:gy1, gx0:gx1][wide_t].all()):\n                        verdict = \"border\"\n", ""),
-    ("specks: anything above the grain is a candidate (a dot of 4.5 levels is taken)", "specks", ENGINE,
+    ("specks: anything above the grain is a candidate (on cloth without grain a dot of 4.5 levels is taken)", "specks", ENGINE,
      "    CLOTH_SPECK_LEVEL = 6.0 ", "    CLOTH_SPECK_LEVEL = 2.0 "),
+    ("specks: the grain of the cloth is not asked (on a coarse patch a dot within its grain is taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_SIGMAS = 4.5 ", "    CLOTH_SPECK_SIGMAS = 1.5 "),
     ("specks: a speck is at most a third as large (the lint itself is too large: nothing goes)", "specks", ENGINE,
      "    CLOTH_SPECK_SIZE = 0.0042 ", "    CLOTH_SPECK_SIZE = 0.0014 "),
     ("specks: the zone the user keeps is looked at as well", "specks lint", ENGINE,
@@ -126,9 +128,8 @@ DEFECTS = [
      "                whole = np.isin(joint, ids[ids > 0])\n", "                whole = paint > 0\n"),
     ("reach: what is protected is not cut out of the new mark (a hand at the border is painted)", "reach", ENGINE,
      "                paint[hard_bad[y0:y1, x0:x1]] = 0\n", "                pass\n"),
-    ("reach: what the fine search found at the top and the bottom border is not kept (a hook and an eye stay)", "reach", ENGINE,
-     "        strip_f = (fine_strong[:pad_b, :].copy(), fine_strong[-pad_b:, :].copy(),\n",
-     "        strip_f = (fine_strong[:pad_b, :].copy() * 0, fine_strong[-pad_b:, :].copy() * 0,\n"),
+    ("reach: what the search for spots found inside the strip is not kept (a soft smudge at the border stays in part)", "reach", ENGINE,
+     "        strip_s[pad_s:-pad_s, pad_s:-pad_s] = 0\n", "        strip_s[:] = 0\n"),
     ("reach: the piece is marked without the margin of a mark (a rim of the thing stays)", "reach", ENGINE,
      "                paint = cv2.dilate(found.astype(np.uint8), k_mark)\n", "                paint = found.astype(np.uint8)\n"),
     # ==== 4.24.0. The panel: «Рівняти одяг» is on from the start and is the user's own switch; the tick «Лишати

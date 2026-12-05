@@ -6,7 +6,7 @@ const uxpShell = uxp.shell;
 const CANDIDATE_URLS = ["http://127.0.0.1:18746", "http://localhost:18746"];
 // The same number as in manifest.json and server.py. A server of another version still answers (for example the
 // previous one that was left running after an update) - the panel then says how to restart it.
-const PLUGIN_VERSION = "4.23.0";
+const PLUGIN_VERSION = "4.24.0";
 // The name as a person reads it. Since 4.18.0 the version stands next to it wherever the plugin is named: in the
 // Plugins menu and on the tab of the panel (manifest.json - "name" and the label of the panel, written there by
 // hand), in the header of the panel and in the title of the big window (below). The owner: «у назві плагіна пиши

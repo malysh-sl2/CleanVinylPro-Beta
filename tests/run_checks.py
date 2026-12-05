@@ -1649,7 +1649,12 @@ def _lint_frame(w=2100, h=3000, seed=61):
       thread      a thread of 9 levels with a lighter bit, and
       fibre       a fibre of 5 levels - under what the search takes at all - with a bit of 14 levels;
       tip         the tip of the light band reaching into the dark cloth;
-      button      a grey button of 30 px; large: a light spot of 16 px; level: a dot of 4.5 levels;
+      button      a grey button of 30 px; large: a light spot of 16 px;
+      level       a dot of 4.5 levels on a patch of cloth without grain (a third of the camera's): above its grain,
+                  under what counts at all;
+      grainy      a dot of 9 levels on a patch with 1.7 times the grain: above what counts, within that grain;
+      top         a dot like the six where the clothing mask ends ON plain cloth (under the head the cloth is not
+                  ironed), 2 px inside it: no other cloth, no outline there;
       nail        a hand in the shade - as dark and as grey as the cloth, so the clothing mask takes it for cloth -
                   with one finger in the light and a nail that catches it (his 0Q5A3413);
       outline     a dot like the six, 4 px inside the outline of the person;
@@ -1732,7 +1737,9 @@ def _lint_frame(w=2100, h=3000, seed=61):
     at["tip"] = [(cx - 120, Y(0.72) - 31)]
     disc("button", cx - 250, Y(0.42), 15.0, rgb=(150, 150, 152))
     disc("large", cx + 330, Y(0.40), 8.0, adds=(40, 40, 40))
-    blob("level", cx - 30, Y(0.48), 1.2, (4.5, 4.5, 4.5))
+    blob("level", cx + 70, Y(0.53), 1.2, (4.5, 4.5, 4.5))
+    blob("grainy", cx - 330, Y(0.58), 1.2, (9, 9, 9))
+    blob("top", cx + 20, TOP_OF_MASK + 2, 1.1, (30, 30, 30))
     hand = np.zeros((h, w), np.float32)
     cv2.ellipse(hand, (cx + 110, Y(0.685)), (60, 22), 0, 0, 360, 1.0, -1, cv2.LINE_AA)
     img[...] = img * (1.0 - hand[..., None]) + np.float32((30, 27, 26))[None, None, :] * hand[..., None]
@@ -1749,13 +1756,19 @@ def _lint_frame(w=2100, h=3000, seed=61):
         blob("backdrop", cx + dx, Y(dy), 1.2, (40, 40, 40))
     keep = np.zeros((h, w), np.float32)
     cv2.circle(keep, (cx - 60, Y(0.30)), 40, 1.0, -1)
-    img += rng.standard_normal((h, w, 3)).astype(np.float32) * 1.5
+    # the grain of a camera: 1.5 levels a channel - a third of it on the patch of 'level', 1.7 times on that of 'grainy'
+    amp = np.full((h, w), 1.5, np.float32)
+    amp[np.hypot(xx - at["level"][0][0], yy - at["level"][0][1]) < 50] = 0.5
+    amp[np.hypot(xx - at["grainy"][0][0], yy - at["grainy"][0][1]) < 50] = 2.6   # (with 3.5 the clothing mask leaves the patch out)
+    img += rng.standard_normal((h, w, 3)).astype(np.float32) * amp[..., None]
     return (np.clip(img + lint, 0, 255).astype(np.uint8), core,
             dict(at=at, keep=keep, clean=np.clip(img, 0, 255).astype(np.uint8), cx=cx))
 
 
+TOP_OF_MASK = 712      # the row where the clothing mask of _lint_frame begins, under the head zone (check_specks asserts it)
 SPECKS_GO = {"lint": 6, "faint": 1, "crumb": 1, "rim": 1}       # what has to go on the frame of _lint_frame (and "kept", where not kept)
-# what has to stay, and the rule that holds each: (the verdict, the constants that switch that rule off)
+# what has to stay, and the rule that holds each: (the verdict - None: it is no candidate at all, the constants that
+# switch that rule off - None: the rule has none)
 SPECKS_STAY = {
     "stitches": ("row", dict(CLOTH_SPECK_ROW=10 ** 6)),
     "studs": ("alike", dict(CLOTH_SPECK_ALIKE=10 ** 6)),
@@ -1767,13 +1780,16 @@ SPECKS_STAY = {
     "on_light": ("light", dict(CLOTH_SPECK_CLOTH=255.0)),
     "on_blue": ("colour", dict(CLOTH_SPECK_GREY=255.0)),
     "outline": ("border", None),
+    "top": ("border", None),
+    "level": (None, dict(CLOTH_SPECK_LEVEL=2.0)),
+    "grainy": (None, dict(CLOTH_SPECK_SIGMAS=1.5)),
 }
 
 
 def check_specks():
     """
     Specks on dark clothes (4.24.0; CLOTH_SPECK_* of engine.py). The owner, 2026-12-05, on his result of 0Q5A0942
-    with seven places circled on the boy's black polo: «на одягу є прилишпше всякий мусор треба щоб приберало».
+    with ten places circled on the boy's black polo: «на одягу є прилишпше всякий мусор треба щоб приберало».
     The clothing tool left them alone - it evens creases and stains and keeps what is fine. Since 4.24.0 «Рівняти
     одяг» closes them too: a light dot of a few pixels, alone on dark grey cloth. What is like a speck and is none
     stays - a row of stitches, glitter, studs, a stone that shines, a dot of coloured light, the edge of two
@@ -1814,13 +1830,20 @@ def check_specks():
                    + str(sorted((q['x'], q['y']) for q in found if q['verdict'] == 'speck')))
     for name, (verdict, _) in SPECKS_STAY.items():
         got = said(found, name)
-        if any(s != {verdict} for s in got):
-            bad.append(f"'{name}' has to stay, by the rule '{verdict}': the search says {got}")
+        if any(s != ({verdict} if verdict else set()) for s in got):
+            bad.append(f"'{name}' has to stay, " + (f"by the rule '{verdict}'" if verdict else "as no candidate at all") + f": the search says {got}")
+    # (where the cloth is ironed, as the search reads it: the mask at its own size, enlarged without smoothing)
+    tx, ty = at["top"][0]
+    first = int(np.flatnonzero(cv2.resize((mask >= ENG.CLOTH_SPECK_ON).astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)[:, tx])[0])
+    above, below = (float(lum(g["clean"])[rows, tx - 10:tx + 11].mean()) for rows in (slice(ty - 32, ty - 12), slice(ty + 10, ty + 30)))
+    if first != TOP_OF_MASK or abs(above - below) > 2.0:
+        bad.append(f"the frame of this check must be one where the clothing mask ends on plain cloth at row {TOP_OF_MASK} (the dot 'top' lies "
+                   f"2 px inside it): it begins at row {first}; the cloth is {above:.1f} above and {below:.1f} below")
     got = said(found, "glitter")
     if any("speck" in s for s in got) or sum(1 for s in got if s & {"row", "many", "alike"}) < 0.9 * len(got):
         bad.append(f"glitter has to stay, as a pattern (row / many / alike): {sum(1 for s in got if 'speck' in s)} of {len(got)} dots are "
                    f"specks, {sum(1 for s in got if s & {'row', 'many', 'alike'})} are a pattern")
-    for name in ("thread", "tip", "button", "large", "level", "kept", "backdrop"):
+    for name in ("thread", "tip", "button", "large", "kept", "backdrop"):
         got = said(found, name)
         if any("speck" in s for s in got):
             bad.append(f"'{name}' has to stay: the search says {got}")
@@ -1837,8 +1860,8 @@ def check_specks():
         _, found_off = search(keep=g["keep"], **consts)
         alone[name] = sum(1 for s in said(found_off, name) if s == {"speck"})
         if alone[name] == 0:
-            bad.append(f"the frame of this check must be one where the rule '{verdict}' is what keeps '{name}': without it the search "
-                       f"says {said(found_off, name)}")
+            bad.append(f"the frame of this check must be one where the rule {verdict or tuple(consts)[0]!r} is what keeps '{name}': without "
+                       f"it the search says {said(found_off, name)}")
     _, found_off = search(keep=g["keep"], CLOTH_SPECK_ROW=10 ** 6, CLOTH_SPECK_NEAR=10 ** 6, CLOTH_SPECK_CROWD=10 ** 6, CLOTH_SPECK_ALIKE=10 ** 6)
     alone["glitter"] = sum(1 for s in said(found_off, "glitter") if s == {"speck"})
     if alone["glitter"] < 5:
@@ -1851,7 +1874,8 @@ def check_specks():
     report("specks", not bad, f"what is a speck: on a drawn dark garment six dots of lint, a faint one, one near the outline and a crumb on a seam are taken "
            f"({n_speck} of {len(found)} candidates, {t_search:.2f} s); a row of stitches, glitter ({len(at['glitter'])} dots), studs, a stone "
            f"that shines, a dot of blue light, a dot at the edge of two cloths, a fibre, a thread, a fingernail of a hand in the shade, a dot "
-           f"at the outline, on light and on blue cloth and on the wall stay; each rule is what holds its thing (without it taken: "
+           f"at the outline and one where the mask ends on plain cloth, one under what counts and one within the grain of a coarse patch, "
+           f"dots on light and on blue cloth and on the wall stay; each rule is what holds its thing (without it taken: "
            + ", ".join(f"{k} {v}" for k, v in alone.items()) + "); a zone the user keeps is not looked at"
            if not bad else "wrong:\n  " + "\n  ".join(bad))
 
@@ -1875,6 +1899,10 @@ def check_specks():
                    f"{max(left.values()):.1f} at {max(left, key=left.get)}")
     if on_seam > 9.0:
         bad.append(f"a crumb on a seam of 8 levels may leave the seam flat under it and no more (9 levels): {on_seam:.1f}")
+    # the skirt of a speck goes with it: on average nothing is left right around where it was
+    skirt = max(float((lum(out_u8) - lum(g["clean"]))[y - 3:y + 4, x - 3:x + 4].mean()) for x, y in left)
+    if skirt > 0.6:
+        bad.append(f"a speck goes with its skirt: the 7 x 7 px around one are still {skirt:.2f} levels lighter than the cloth on average (at most 0.6)")
     changed = np.abs(out_u8.astype(np.int16) - img.astype(np.int16)).max(axis=2)
     if int(changed[~near].max()) != 0:
         ys, xs = np.nonzero((changed > 0) & ~near)
@@ -1892,7 +1920,8 @@ def check_specks():
     if not 0.6 < grain < 1.5:
         bad.append(f"the patches must have the grain of the cloth around them: x{grain:.2f} of it")
     report("specks", not bad, f"how a speck is closed: {n} specks of {left_before:.0f} levels and more leave at most {max(left.values()):.1f} "
-           f"(the grain of the cloth) - the crumb on a seam {on_seam:.1f}, the seam of 8 levels is flat under it; the patches have "
+           f"(the grain of the cloth; {skirt:.2f} on average around the worst) - the crumb on a seam {on_seam:.1f}, the seam of 8 levels is "
+           f"flat under it; the patches have "
            f"x{grain:.2f} of the grain around them; {int((changed > 0).sum())} px of the frame changed, all within 9 px of a speck, and the "
            f"layer shows exactly those" if not bad else "wrong:\n  " + "\n  ".join(bad))
 
@@ -6999,6 +7028,7 @@ def _reach_frame(w=1500, h=2000):
       loop   a loop of wire at the right border;
       eye    the eye of a bolt at the bottom border;
       hook   a hook at the top border;
+      smudge a soft dark smudge at the right border, on the floor (no sharp edge: only the search for spots sees it);
       box    a black box and
       rod    a thick black rod, each cut by a border: gear, larger than dust;
       edge   the dark edge of the paper along the bottom border, 375 px long, with a bump.
@@ -7031,6 +7061,10 @@ def _reach_frame(w=1500, h=2000):
         cv2.circle(m, (int(0.62 * w), h - 12), 12, 1.0, -1, cv2.LINE_AA)
 
     put("edge", paper, 90.0)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    soft = np.exp(-((xx - (w - 1)) ** 2 + (yy - 0.90 * h) ** 2) / (2.0 * 10.0 ** 2))
+    f *= (1.0 - 0.22 * soft)[..., None]      # (250 -> 195 at its middle. Twice as deep, the search takes it for no spot at all.)
+    parts["smudge"] = soft > 0.5
     f += np.random.default_rng(47).normal(0.0, 1.0, (h, w, 1)).astype(np.float32)
     return np.clip(f, 0, 255).astype(np.uint8), sil, parts
 
@@ -7128,8 +7162,11 @@ def check_reach():
                                    f"{9 * (strip_w - 10)} px of the bar beside it")
                 elif added.any():
                     bad.append(f"'{kind}' must be left as it was: {int(added.sum())} px were marked")
-            elif not np.array_equal(added, base):
-                bad.append(f"'{kind}': the {border} border must be treated like the left one ({int(added.sum())} px added, {int(base.sum())} at the left)")
+            elif int((added ^ base).sum()) > 0.05 * int(base.sum()):
+                # (the round margin of a mark is not the same shape turned by a quarter - OpenCV draws it by rows: a few
+                #  pixels of the rim may differ, no more)
+                bad.append(f"'{kind}': the {border} border must be treated like the left one ({int(added.sum())} px added, {int(base.sum())} at "
+                           f"the left, {int((added ^ base).sum())} px apart)")
     # nothing found in the strip: nothing happens, and nothing is computed
     gray, heal, strip, hard = scene("small")
     before = heal.copy()
@@ -7140,13 +7177,13 @@ def check_reach():
            "border, a cable that runs on into the frame and the upper edge of a black box are left as they were ("
            + ", ".join(f"{k}: {'/'.join(sorted(v))}" for k, v in verdicts.items()) + ")" if not bad else "wrong:\n  " + "\n  ".join(bad))
 
-    # ---- 2. in the program: a ring, a loop, an eye and a hook, one at each border --------------------------------------
+    # ---- 2. in the program: a ring, a loop, an eye and a hook, one at each border, and a soft smudge -----------------
     bad = []
     frame, sil, parts = _reach_frame(w, h)
     rgba = np.dstack([frame, np.full((h, w), 255, np.uint8)])
     params = dict(H.STD, smokeOn=False)          # (the plain wall of a drawn high-key frame reads as smoke with that tick on)
-    small, large = ("ring", "loop", "eye", "hook"), ("box", "rod", "edge")
-    zone = {k: cv2.dilate(v.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0 for k, v in parts.items()}
+    small, large = ("ring", "loop", "eye", "hook", "smudge"), ("box", "rod", "edge")
+    zone = {k: cv2.dilate(v.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0 for k, v in parts.items()}
 
     def run(**consts):
         real = ENG._border_reach.__func__
@@ -7169,12 +7206,17 @@ def check_reach():
     was, heal_was, _ = run(BORDER_REACH_MAX=0.0)
     dark = lambda im, k: int((im[zone[k]] < 200).sum())  # noqa: E731
     notes = []
+    lowest = {}
     for k in small:
+        lowest[k] = float(here[zone[k]].min())
         notes.append(f"{k} {dark(src, k)} -> {dark(here, k)} (the former way {dark(was, k)})")
         if dark(was, k) < 0.15 * dark(src, k):
             bad.append(f"the frame of this check must be one where the former way leaves a part of the {k} ({dark(was, k)} of {dark(src, k)} dark px)")
-        if dark(here, k) != 0 or float(heal[parts[k]].mean()) < 0.999:
-            bad.append(f"the {k} must go whole: {dark(here, k)} of {dark(src, k)} dark px are left, {heal[parts[k]].mean() * 100:.0f}% of it is marked")
+        # (whole: with its rim - the backdrop is 250 with a grain of 1, and the darkest pixel left there is 240 or lighter;
+        #  of the smudge, which fades away, the far skirt is under what the search sees: 235)
+        if dark(here, k) != 0 or float(heal[parts[k]].mean()) < 0.999 or lowest[k] < (235.0 if k == "smudge" else 240.0):
+            bad.append(f"the {k} must go whole, with its rim: {dark(here, k)} of {dark(src, k)} dark px are left, {heal[parts[k]].mean() * 100:.0f}% "
+                       f"of it is marked, the darkest pixel there is {lowest[k]:.0f} (the backdrop is 250)")
     for k in large:
         # (the edge of the paper lies on the floor, whose tone the program evens: it may move by some levels, it stays dark)
         if heal[zone[k]].any() or dark(here, k) < 0.98 * dark(src, k) or (k != "edge" and float(np.abs(here - src)[zone[k]].max()) > 0.5):
@@ -7182,13 +7224,16 @@ def check_reach():
                        f"px are left, it changed by up to {np.abs(here - src)[zone[k]].max():.1f} levels")
     reached = sum(1 for t in tried if t["verdict"] == "reach")
     if reached != len(small):
-        bad.append(f"{len(small)} pieces of the strip must be taken, one per small thing: " + str([(t['verdict'], t['x'], t['y'], t['w'], t['h']) for t in tried]))
+        bad.append(f"{len(small)} pieces of the strip must be taken, one per small thing: "
+                   + str([(t['verdict'], t['x'], t['y'], t['w'], t['h']) for t in tried if t['verdict'] != 'alone']))
     # the rule adds marks and takes none away; away from the borders nothing changes
     inner = np.zeros((h, w), bool)
     inner[40:-40, 40:-40] = True
     if (heal_was & ~heal).any() or (heal != heal_was)[inner].any():
         bad.append("the rule may only add marks, and only at the borders")
-    report("reach", not bad, "in the program (a drawn high-key frame, dark px under 200 before -> after): " + ", ".join(notes) + "; a black box "
+    report("reach", not bad, "in the program (a drawn high-key frame, dark px under 200 before -> after): " + ", ".join(notes)
+           + f"; nothing darker than {min(v for k, v in lowest.items() if k != 'smudge'):.0f} is left where they were, {lowest['smudge']:.0f} "
+           "at the skirt of the smudge (the backdrop is 250); a black box "
            "and a rod cut by the border stay untouched, the edge of the paper along it stays unmarked and as dark; no mark is added further "
            "than 40 px from a border"
            if not bad else "wrong:\n  " + "\n  ".join(bad))

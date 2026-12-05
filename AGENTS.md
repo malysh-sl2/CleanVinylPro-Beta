@@ -618,8 +618,8 @@ written here and in the repository.
      only greyer: 649 px under 190, darkest 112 (in his 4.22.0 result 683 px, 110). So "half taken" was true
      only for the run here without the mixer brush; with `mixOn=True mix=50` the run here gives his picture
      (602 px, 113) - he works with the mixer brush on. He wants the program to take it.
-  2. "On the clothes there is all sorts of stuck rubbish, it must be removed." Nine ellipses lie on the
-     boy's black polo: light dots of lint 2..6 px across, 15..80 levels above a cloth at 15..50 of 255; a
+  2. "On the clothes there is all sorts of stuck rubbish, it must be removed." Ten ellipses lie on the
+     boy's black polo (two pairs touch: count the regions the green lines enclose, not the green pieces): light dots of lint 2..6 px across, 15..80 levels above a cloth at 15..50 of 255; a
      brownish crumb of 7 x 9 px on the seam of the shoulder; two faint loops of fibre. The polo carries
      dozens of such dots, far more than he circled. No stage of the program looked at them.
   3. "The clothing button has to be on by default." «Рівняти одяг» is a value of the PRESET, and every
@@ -2487,24 +2487,20 @@ second plugin next to the installed one and lose his presets.
 ## 3. Current state — update this at the end of every session
 
 > **IN PROGRESS (2026-12-05, the agent of the first session): 4.24.0 is being built and is NOT released.**
-> The owner's message of 2026-12-05 (section 1, the last entry) asks four things. State of each:
-> - specks on dark clothes: the search and the fill are in `engine.py` (`_cloth_specks`, `_fill_specks`,
->   the story above `CLOTH_SPECK_ON`), wired into the clothing stage of `process` and of Apply. On his
->   frame 17 specks close, his circled ones but two. Three rules came from looking at what closed on his
->   other frames: `CLOTH_SPECK_TINT` (a spot of blue light went), `_STEP` (a bump on an edge), `_WARM` (a
->   FINGERNAIL went: a hand in the shade is "cloth" to the mask). NO check in `tests/run_checks.py` yet.
-> - the ring at the border: in `engine.py` (`_border_reach`, the story above `BORDER_REACH_MAX`), called at
->   the end of `_detect_spots_mask`. On his frame the ring is marked whole; with a stand-in network that
->   reads only what is outside the mask it goes (0 px under 225). On his other frames what it adds is dust
->   at the borders; a black box and a cable that the border cuts are left alone. NO check yet.
-> - «Рівняти одяг» on by default: in the plugin (`dressSmoothEnabled` in `main.js`, with its story). It is
->   the user's own switch now, like «Стійки»: saved as `dressOn`, in no preset, set by no preset; the
->   strength stays with the preset. Both panel tests are rewritten and pass (172 scenarios, 141 cases).
-> - the pill «Лишати предмети»: gone from `index.html`, `styles.css`, `main.js` (no `thingsEnabled`, no
->   `keepThings` in any request). The tool «Предмет» is as it was. The engine and the server still know
->   `keepThings` (nothing sends it).
-> - NOT done: the checks for the specks and the border, the counts of `check_plugin` (170 / 134 are the
->   old ones), the defects, the manual, README, version numbers, ZIP. Do not release from this state.
+> The owner's message of 2026-12-05 (section 1, the last entry) asks four things. All four are built:
+> - specks on dark clothes (`_cloth_specks`, `_fill_specks` of `engine.py`, the story above
+>   `CLOTH_SPECK_ON`), in the clothing stage of `process` and of Apply; checks `specks` and `lint`;
+> - the ring at the border (`_border_reach`, the story above `BORDER_REACH_MAX`); check `reach`;
+> - «Рівняти одяг» on by default and the user's own switch (`dressSmoothEnabled` of `main.js`); the pill
+>   «Лишати предмети» gone; both panel tests rewritten (172 scenarios, 141 cases);
+> - the version numbers say 4.24.0, the manual, README and `tests/README.md` describe it,
+>   `tests/try_defects.py` holds the defects of 4.24.0.
+> On his frame `0Q5A0942` (as the panel sends it): the ring goes (745 dark px -> 0), 17 specks close - in 6
+> of the 10 ellipses he drew on the polo; two dots near the outline, one on the lit edge of the sleeve and a
+> curled fibre stay, and two bits of the faint highlight of a button close that should not.
+> NOT done: `CleanVinylPro2.zip` and the `.ccx` are still the builds of 4.23.0 (rebuild: section 4), the
+> full run of the checks, the tag, the release, PR #1, sections 1-4 of this file, the reply.
+> Do not release from this state without the full run (`tests/run_checks.py`, all groups, in a copy).
 > If you find this note, read the rest of section 3 as the state of 4.23.0 and finish from here.
 
 _Last updated: by the agent of the first session, after reply #36 (2026-12-04). The last release is 4.23.0:

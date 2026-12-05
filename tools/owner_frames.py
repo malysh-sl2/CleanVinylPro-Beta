@@ -298,6 +298,11 @@ def panel_params(preset_name, changes):
         sys.exit(f"no built-in preset '{preset_name}'; there are: " + ", ".join(p["name"] for p in presets))
     params = dict(found[0]["cfg"])
     params.update(strayHair=0, mixOn=False, mix=50, smokeAuto=True, smokeFaint=True, speedMode="quality", autoFractions=True)
+    # Since 4.24.0 «Рівняти одяг» is the user's own switch, on unless he takes it off: the panel sends it with every
+    # set of values, whatever the preset holds (dressSmooth=False gives a run without it). The tick «Лишати
+    # предмети» is gone: no set names keepThings.
+    params["dressSmooth"] = True
+    params.pop("keepThings", None)
     for item in changes:
         key, value = item.split("=", 1)
         params[key] = {"True": True, "False": False}.get(value, None)
