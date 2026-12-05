@@ -11,7 +11,8 @@ Part 1 - what was NOT meant to change still gives the pixels of the original pro
 v3.2.1). These comparisons run in the "legacy regime": quality mode, smoke protection off, cyclorama 0, clothing
 off, stains 0, floor-joint pieces judged one by one - the places where this program works differently on
 purpose - "toneEdge" off: the repair is blended under the protected band and hidden there by the layer, as it
-always was - and "bigFill" off: what is too large for the network is given to it all the same, as it always was.
+always was - "bigFill" off: what is too large for the network is given to it all the same, as it always was - and
+"borderReach" off: the strip along the borders is left out of the dust search whole, as it always was.
 (In the interactive window also: background blur 0. With the backdrop blurred the layer covers the
 whole backdrop; the window now shows that in two greens and repairs a brush stroke there - see `mask`.)
   convert   fast pixel conversions give the same numbers as the plain NumPy formulas (all 8/16-bit values)
@@ -201,7 +202,7 @@ def _legacy(p: dict) -> dict:
     """The parameters under which the engine must still give the pixels of v3.2.1 (see the header)."""
     return dict(p, speedMode="quality", smokeOn=False, cycCurve=0, dressSmooth=False, scuffs=0, seamJoin=False,
                 grainLocal=False, previewQuality=90, gearBody=False, shadowSpots=False, brushSoft=False, previewLong=1080,
-                toneEdge=False, cornerHair=False, strayHair=0, mixOn=False, bigFill=False, srcNear=False)
+                toneEdge=False, cornerHair=False, strayHair=0, mixOn=False, bigFill=False, srcNear=False, borderReach=False)
 
 
 def _legacy_window(p: dict) -> dict:
@@ -7186,7 +7187,7 @@ def check_reach():
     small, large = ("ring", "loop", "eye", "hook", "smudge"), ("box", "rod", "edge")
     zone = {k: cv2.dilate(v.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0 for k, v in parts.items()}
 
-    def run(**consts):
+    def run(over=None, **consts):
         real = ENG._border_reach.__func__
         tried = []
 
@@ -7197,14 +7198,19 @@ def check_reach():
             eng = H.make_engine(E, sil)
             eng.lama_sess = H.LightLama(0.0)     # (a fill that reads only what is outside the mask: what is left is what was not marked)
             oc = {}
-            out, _ = _quiet(eng.process, rgba, 8, dict(params), out_cache=oc)
+            out, _ = _quiet(eng.process, rgba, 8, dict(params, **(over or {})), out_cache=oc)
         a = out[..., 3:4].astype(np.float32) / 255.0
         here = (frame.astype(np.float32) * (1.0 - a) + out[..., :3].astype(np.float32) * a).mean(axis=2)
         return here, oc["heal_mask_full"] > 0, tried
 
     src = frame.astype(np.float32).mean(axis=2)
     here, heal, tried = run()
-    was, heal_was, _ = run(BORDER_REACH_MAX=0.0)
+    was, heal_was, tried_was = run(dict(borderReach=False))       # the former way: a request that switches the rule off
+    if tried_was or not np.array_equal(heal_was, run(BORDER_REACH_MAX=0.0)[1]):
+        bad.append("with 'borderReach' off in the request the rule must not be asked at all, and the marks are those of the rule "
+                   "that takes nothing")
+    if not np.array_equal(run(dict(borderReach=True))[1], heal):
+        bad.append("the rule must be the default (no 'borderReach' in the request)")
     dark = lambda im, k: int((im[zone[k]] < 200).sum())  # noqa: E731
     notes = []
     lowest = {}

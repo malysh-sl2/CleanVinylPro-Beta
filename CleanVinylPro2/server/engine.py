@@ -2701,6 +2701,7 @@ class CleanVinylEngine:
     #     (BORDER_REACH_HALF, _OPEN). Of a thing larger than the search can see - a black box, the leg of a stand
     #     cut by the border - only the rim is found, and beside the rim lies the thing itself; painting the rim
     #     would bite into it (the owner's `2.jpg`: a black box at the left border, a rod at the right one).
+    # A request can switch the rule off ("borderReach": false): the strip is then left out whole, as it always was.
     # What the person, the gear, the smoke protect is cut out of it as out of every mark. The shadow map is NOT
     # asked: a small dark thing on a lit backdrop is itself "shadow" in that map (the ring of 0Q5A0942 reads 165 of
     # 255 there), and inside real shadows both searches have raised their thresholds before the strip is read.
@@ -2804,10 +2805,13 @@ class CleanVinylEngine:
         local_grain: bool = False,
         shadow_spots: bool = False,
         info: dict | None = None,
+        border_reach: bool = True,
     ):
         """
         shadow_spots: a dirty spot inside a cast shadow is found too (see SHADOW_SPOT_* above); without it nothing
         larger than a speck is ever touched inside a shadow, as in the original program.
+        border_reach: a small thing that the border of the frame cuts is marked into the strip along the border
+        (see BORDER_REACH_MAX above); without it that strip is left out whole, as in the original program.
         info: a dict that receives "shadow_spots" - every blob tried by that rule, with its numbers and the verdict.
         local_grain: the fine pass judges every place against the noise found THERE, wherever that is clearly above
         the noise of the frame as a whole (see _local_grain_gain). A dark frame with a pool of light needs it: the
@@ -3036,15 +3040,16 @@ class CleanVinylEngine:
             else:
                 np.maximum(strip[where], part, out=strip[where])
         del strip_f
-        reach_w = max(int(np.ceil(pad_s / scale)), int(np.ceil(pad_b * w / float(fw))))
-        tried_b = [] if info is not None else None
-        same = fw == w and fh == h
-        heal = self._border_reach(
-            heal, strip, reach_w, hard_bad_full, dil_k if same else 13,
-            L_work if same else cv2.cvtColor(img_rgb_u8, cv2.COLOR_RGB2GRAY), tried_b,
-        )
-        if info is not None:
-            info["border_reach"] = tried_b
+        if border_reach:
+            reach_w = max(int(np.ceil(pad_s / scale)), int(np.ceil(pad_b * w / float(fw))))
+            tried_b = [] if info is not None else None
+            same = fw == w and fh == h
+            heal = self._border_reach(
+                heal, strip, reach_w, hard_bad_full, dil_k if same else 13,
+                L_work if same else cv2.cvtColor(img_rgb_u8, cv2.COLOR_RGB2GRAY), tried_b,
+            )
+            if info is not None:
+                info["border_reach"] = tried_b
         return heal, grain_sigma
 
     # What lies along the outline of the person is the person's (4.15.0). The owner's 0Q5A3610: a sheer tulle skirt
@@ -6718,6 +6723,7 @@ class CleanVinylEngine:
                     frac_large=frac_large,
                     local_grain=bool(params.get("grainLocal", True)),
                     shadow_spots=bool(params.get("shadowSpots", True)),
+                    border_reach=bool(params.get("borderReach", True)),
                 )
 
                 if gear_body:
@@ -6998,6 +7004,8 @@ class CleanVinylEngine:
             gear_body = bool(params.get("gearBody", True))
             # "shadowSpots": a dirty spot inside a cast shadow is found too (see SHADOW_SPOT_*)
             shadow_spots = bool(params.get("shadowSpots", True))
+            # "borderReach": a small thing that the border of the frame cuts goes whole (see BORDER_REACH_MAX)
+            border_reach = bool(params.get("borderReach", True))
             # "toneEdge": the tone stages reach the person itself (_tone_gate), and the repair stops at the
             # protected band instead of being hidden there by the layer alpha. Off = the former way: the band of
             # the "edge" slider keeps the old tone.
@@ -7081,13 +7089,13 @@ class CleanVinylEngine:
             k_detect = (
                 k_maps, stands_key, seam_on, (seam_eff if seam_on else 0.0),
                 spots_eff, frac_fine, frac_med, frac_large, (seam_join if seam_on else True), corner_skip, grain_local,
-                shadow_spots, hair_line, hair_eff,
+                shadow_spots, border_reach, hair_line, hair_eff,
             )
             # The two searches inside "detect" are also remembered one by one: moving the dust slider does not look
             # for the seam again, and the other way round.
             k_seam = (k_maps, stands_key, seam_eff, seam_join, corner_skip, hair_line)
             k_corner = (k_maps, stands_key, hair_line)  # the wall-floor corner of the untouched frame
-            k_spots = (k_maps, stands_key, spots_eff, frac_fine, frac_med, frac_large, grain_local, shadow_spots)
+            k_spots = (k_maps, stands_key, spots_eff, frac_fine, frac_med, frac_large, grain_local, shadow_spots, border_reach)
             k_hair = (k_maps, stands_key, hair_eff)
             # (the two below read the maps only for the things that stay)
             k_tight = (k_maps, stands_key) if things_on else (remove_stands,)       # the person without the margin (_tight_person_1024)
@@ -7345,6 +7353,7 @@ class CleanVinylEngine:
                                         frac_large=frac_large,
                                         local_grain=grain_local,
                                         shadow_spots=shadow_spots,
+                                        border_reach=border_reach,
                                     )
                                     _sc_put("spots", k_spots, (spot_mask, grain_sigma))
 
@@ -7799,6 +7808,7 @@ class CleanVinylEngine:
                     frac_large=frac_large,
                     local_grain=grain_local,
                     shadow_spots=shadow_spots,
+                    border_reach=border_reach,
                 )
                 spot2_mask[heal_mask > 0] = 0
                 if gear_body:
@@ -9133,7 +9143,7 @@ class CleanVinylEngine:
             CleanVinylEngine._smoke_auto(p), CleanVinylEngine._smoke_faint(p),
             CleanVinylEngine._mix_strength(p),
             bool(p.get("seamJoin", True)), bool(p.get("grainLocal", True)),
-            bool(p.get("gearBody", True)), bool(p.get("shadowSpots", True)),
+            bool(p.get("gearBody", True)), bool(p.get("shadowSpots", True)), bool(p.get("borderReach", True)),
             bool(p.get("toneEdge", True)), bool(p.get("cornerHair", True)),
             bool(p.get("bigFill", True)), bool(p.get("srcNear", True)),
             float(np.clip(fl("strayHair", 0), 0.0, 100.0)),

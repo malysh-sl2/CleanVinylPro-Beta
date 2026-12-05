@@ -2507,6 +2507,9 @@ second plugin next to the installed one and lose his presets.
       thing larger than the search can see only the rim is found, and painting the rim bites
       into it.
     What the person, the gear, the smoke protect is cut out of the new mark as out of any.
+    A request can switch the rule off (`borderReach`: false; the panel never sends it): the legacy
+    regime of the checks does (`_legacy` of `run_checks.py`), as for every rule that changes the
+    pixels of v3.2.1. FORGOTTEN AT FIRST: the first release run failed in `process` at once.
     Tried and dropped: no `part` test (it bit into a black box and a rod cut by the border on his
     `2.jpg`, and into the end of a cable on `0Q5A3384`); judging the piece's own marks only (the
     cable end went: every mark that hangs with the painted part must count); asking the shadow
@@ -2589,7 +2592,7 @@ second plugin next to the installed one and lose his presets.
     by more than a level, the switch, a selection, the eraser. `reach` (2): the rule on drawn
     maps at each border; a drawn high-key frame with a ring, a loop, an eye, a hook and a soft
     smudge. 65 results now. The panel: 172 scenarios, 141 cases.
-    `tests/try_defects.py` holds the 39 defects of 4.24.0 (23 of the speck rules, 8 of the border
+    `tests/try_defects.py` holds the 40 defects of 4.24.0 (23 of the speck rules, 9 of the border
     rule, 8 of the panel). The first run caught 35 of 38, and reading every failed line found
     more: see section 3, «Checks».
   - **`tools/owner_frames.py`**: `panel_params` sends `dressSmooth` true, as the panel does.
@@ -2602,7 +2605,7 @@ second plugin next to the installed one and lose his presets.
 > **IN PROGRESS (2026-12-05, the agent of the first session): the release run of 4.24.0 is going.**
 > Everything of 4.24.0 is built and described: section 2, «4.24.0» (what, why, the numbers on his
 > frames); the manual, README, `tests/README.md`; `CleanVinylPro2.zip` and the `.ccx` are the builds of
-> 4.24.0; `tests/try_defects.py` holds its 39 defects (39 of 39 caught, second run).
+> 4.24.0; `tests/try_defects.py` holds its 40 defects (all caught: 39 in the second run, one alone).
 > What this note waits for: the full run of `tests/run_checks.py` in a copy of the tree, then the tag
 > `cvp2-v4.24.0`, the pre-release, PR #1, the rest of this section, reply #37.
 > If you find this note: look whether the tag exists (`git tag | tail -1`, `gh release list`). If not,

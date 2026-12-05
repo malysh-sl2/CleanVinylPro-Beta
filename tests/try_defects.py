@@ -118,6 +118,8 @@ DEFECTS = [
     # залишело шнур» - a metal ring at the left border, of which only the part beyond the search's strip was marked.) ====
     ("reach: the rule is off (of a ring at the border the part in the strip stays)", "reach", ENGINE,
      "    BORDER_REACH_MAX = 0.03 ", "    BORDER_REACH_MAX = 0.0 "),
+    ("reach: a request cannot switch the rule off (the legacy regime of the checks searches the strip too)", "reach", ENGINE,
+     "            border_reach = bool(params.get(\"borderReach\", True))\n", "            border_reach = True\n"),
     ("reach: a piece of any length is taken (the edge of the paper along the border is marked)", "reach", ENGINE,
      "    BORDER_REACH_MAX = 0.03 ", "    BORDER_REACH_MAX = 1.0 "),
     ("reach: what lies in the strip alone is taken too (nothing vouches for it)", "reach", ENGINE,
