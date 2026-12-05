@@ -646,6 +646,36 @@ written here and in the repository.
   of 4.23.0 with his ellipses, the result made here: the ring, the polo 1:1, two places enlarged).
   Asked for: his result of this frame made with 4.24.0.
 
+- **2026-12-05, after reply #37** (about 16:45 UTC; two messages, no files). His words, all of them:
+  «супер дякую ще потім здимом по працю бо не добре взагалі тому кнопкою не користуюсь. дотебе питання
+  якби ти це робив. мені потрібно робити макія але треба виділяти інших людей якщо чоловік жінка дитина
+  можеще хтось суть у тому що кожній людині требазробити ретуш по одельності якбити це зробив щоб у кінцю
+  можна робити у одної людини окремо а може разом все тіло а потім перемикатись на іншу напиши у виді
+  поради одним текстом щоб онією кнопкою скопіював для іншого агентта. дякую»
+  and a minute later - he STOPPED the answer that had begun (it was only reading files) - «модель може
+  бути не комерційна».
+  Read as three things:
+  1. Thanks for 4.24.0. No result, no word on whether it is installed.
+  2. THE SMOKE: "later we will work on the smoke, it is not good at all, so I do not use the button".
+     The first thing he ever says about the smoke tick as a whole (the questions of earlier replies
+     about it got no answer). "Later" - not a task for now, and what is wrong he does not say. It is
+     the next task of this program when he comes back to it (section 3, «Open questions»).
+  3. A question for the agent of his other plugin (Retouch Studio; section 1, 2026-11-28): how would
+     this agent build retouch and make-up of several people in one photo - man, woman, child, each
+     apart, the face alone or the whole body, switching from one to the next - as ONE text he can copy
+     with one button. Models with a non-commercial licence are allowed (so no licence was looked up).
+  Nothing was built or released. Reply #38: one line on the smoke (when he is ready: a frame with
+  smoke, his result of it, a few words on what is wrong); two lines for him on what the advice
+  gives; the advice in one code block - the text of `docs/RETOUCH_EACH_PERSON.md`, written for that
+  agent, Ukrainian: people once per photo (detector boxes, SAM 2 with the own face as a positive and
+  the other faces as negative points, one owner per pixel, the fine edge from the matte), zones per
+  person on its own crop (parsing, face landmarks, each zone times the person's own alpha), woman /
+  man / child as a hint only, a layer group and alpha channels per person, the window (click a
+  person, keys, «Обличчя / Усе тіло», fixes by one click), five properties to test, where it breaks,
+  the order of work, what is known of the owner, where to look in this repository.
+  Read from this, not said by him: he stops an answer that takes long and adds what he forgot - keep
+  the first tool calls of a question short; he trusts this agent's design over the other agent's.
+
 ## 2. What is in the repository
 
 | Path | What it is | Rule |
@@ -656,7 +686,7 @@ written here and in the repository.
 | `tests/` | self-checks that need no GPU, no models and no Photoshop; `tests/README.md` (Ukrainian) describes them | keep them passing |
 | `tools/` | `build_ccx.py`, `build_zip.py`, `serve_download.py`; `owner_frames.py` - a look at the owner's frames and results, his silhouette read from his own result (section 4) | |
 | `README.md` | the owner's own instruction (Ukrainian): download, install, how to continue with an agent | keep it true |
-| `docs/` | `LAUNCH_SERVER_FROM_PHOTOSHOP.md` (Ukrainian): how the panel starts the server - written on 2026-12-04 for the agent of the owner's other plugin, at his request; not in the ZIP | keep it true when the launcher changes |
+| `docs/` | Two texts for the agent of the owner's other plugin (Retouch Studio), Ukrainian, each written at his request, neither in the ZIP: `RETOUCH_EACH_PERSON.md` (2026-12-05: how to retouch each person of a photo apart - advice, nothing of it is built here); `LAUNCH_SERVER_FROM_PHOTOSHOP.md`: how the panel starts the server - written on 2026-12-04 for the agent of the owner's other plugin, at his request; not in the ZIP | keep it true when the launcher changes |
 
 The original program (folder `CleanVinylPro/`, 7,812 files, 666 MB with a committed Windows `.venv`) was removed
 from the repository in 4.3.0 because the owner asked for it. It is still in the history (first commit
@@ -2611,7 +2641,7 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #37 (2026-12-05). The last release is 4.24.0:
+_Last updated: by the agent of the first session, after reply #38 (2026-12-05). The last release is 4.24.0:
 a small thing that the border of the frame cuts goes whole, «Рівняти одяг» takes the specks off dark
 clothes and is on from the start, the tick «Лишати предмети» is gone (the tool «Предмет» is as it was)._
 
@@ -2712,6 +2742,9 @@ clothes and is on from the start, the tick «Лишати предмети» is 
   lint on dark clothes, the clothing switch on by default, the tick at the top not needed. 4.24.0
   answers that message (reply #37). Read from it: he works with the mixer brush on (the ring of his
   result is matched here only with `mixOn=True mix=50`), zooms to 100 % and marks dots of 3 px.
+  On 2026-12-05, after reply #37 (section 1): thanks, no result of 4.24.0 yet; **the smoke tick is
+  «не добре взагалі» and he does not use it** - to be worked on "later"; and a question for his
+  other plugin, answered in words (reply #38, `docs/RETOUCH_EACH_PERSON.md`).
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -3618,6 +3651,18 @@ clothes and is on from the start, the tick «Лишати предмети» is 
 
 ### Open questions (ask when he reports on 4.24.0)
 
+- **THE SMOKE IS THE NEXT TASK** (his words of 2026-12-05: «ще потім з димом попрацюємо бо не добре
+  взагалі тому кнопкою не користуюсь»). He did not say what is wrong, and reply #38 asked for it in
+  one line: a frame with smoke, his result of it with the tick on, a few words. Until that comes:
+  - do not guess the fault and do not rebuild the stage. What it does and why is in section 2,
+    «4.11.0» to «4.13.0» (thick smoke, haze, the line beside smoke, what the tick protects);
+  - his earlier words about smoke were about single faults (section 1), answered by 4.11.0, 4.12.0
+    and 4.13.0. Whether those answers ever ran on a smoke frame on his PC he never said: "not good
+    at all" may mean any of them, or something new;
+  - all ten built-in presets have the tick off (`smokeOn` false in `presets_defaults.json`), so
+    what was measured on his frames for the later versions was measured without it;
+  - when the frame comes, first reproduce HIS picture (his preset, the tick on, the mixer brush as
+    he has it), then say in words what the stage did there, then ask what he wants instead.
 - **New with 4.24.0.** Reply #37 asked for one thing: his result of `0Q5A0942` made with 4.24.0.
   To be read from his next message, not asked:
   - is the ring gone on his PC, and is its place clean with the real fill?
