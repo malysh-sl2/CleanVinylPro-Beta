@@ -4941,8 +4941,9 @@ class CleanVinylEngine:
     #     there is touched ("there": within CLOTH_SPECK_REACH sizes of it):
     #       a row - CLOTH_SPECK_ROW other candidates lie on one line through it: stitches, the links of a chain
     #         (the bracelet of 0Q5A3522 lost two of its highlights), a dotted line of a print, the bits a lit
-    #         edge breaks into. A speck that happens to lie on such a line stays with it: of the two dots he
-    #         circled on the sleeve, the one 3 px from the lit edge of the sleeve stays;
+    #         edge breaks into. The others on that line are the row as well - its last dots have it on one side
+    #         only. A speck that happens to lie on such a line stays with it: of the two dots he circled on the
+    #         sleeve, the one 3 px from the lit edge of the sleeve stays;
     #       many - more than CLOTH_SPECK_NEAR others that are at least CLOTH_SPECK_PEER as strong as it is and
     #         in no row: glitter, sequins, a dotted print;
     #       alike - when it is more than a dot (CLOTH_SPECK_DOT px): CLOTH_SPECK_ALIKE others there of about its
@@ -5104,14 +5105,19 @@ class CleanVinylEngine:
             near = np.flatnonzero(np.abs(cx[lo:hi] - cx[j]) <= reach) + lo
             return near[near != j]
 
-        # the rows: a candidate with CLOTH_SPECK_ROW others on one line through it
+        # the rows: a candidate with CLOTH_SPECK_ROW others on one line through it - and those others with it (the
+        # last dots of a row have the row on one side only)
         in_row = np.zeros(idx.size, dtype=bool)
         for j in np.flatnonzero((crowd >= cls.CLOTH_SPECK_ROW) & (crowd <= cls.CLOTH_SPECK_CROWD)):
             near = there(j)
             dy, dx = cyf[near] - cyf[j], cxf[near] - cxf[j]
             far = np.maximum(np.hypot(dy, dx), 1e-6)
             off = np.abs(dx[None, :] * (dy / far)[:, None] - dy[None, :] * (dx / far)[:, None])   # [line, other]
-            in_row[j] = bool((np.count_nonzero(off <= cls.CLOTH_SPECK_ROW_OFF, axis=1) >= cls.CLOTH_SPECK_ROW).any())
+            on_line = off <= cls.CLOTH_SPECK_ROW_OFF
+            rows_j = np.count_nonzero(on_line, axis=1) >= cls.CLOTH_SPECK_ROW
+            if rows_j.any():
+                in_row[j] = True
+                in_row[near[on_line[rows_j].any(axis=0)]] = True
 
         soft = cv2.blur(lum, (3, 3))      # (the grain evened a little: a ray is read pixel by pixel)
         turn = np.arange(cls.CLOTH_SPECK_RAYS) * (2.0 * np.pi / cls.CLOTH_SPECK_RAYS)

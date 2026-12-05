@@ -758,39 +758,6 @@ html, body {
   cursor: pointer;
 }
 
-/* «Предмети»: the pill next to «Стійки», in the colour of its tool (the cake of the left bar) */
-.r4m-things-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: #383322;
-  border: 1px solid #7a6c3c;
-  font-size: 11px;
-  color: #ffe6a8;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.r4m-things-pill.active {
-  border-color: #ffc85a;
-  background: #57481a;
-  color: #ffffff;
-}
-
-/* (without «Стійки» the tick changes nothing: pale, but it can still be put) */
-.r4m-things-pill.is-dim {
-  opacity: 0.5;
-}
-
-.r4m-things-pill input {
-  margin: 0;
-  width: 13px;
-  height: 13px;
-  cursor: pointer;
-}
-
 .r4m-dress-pill {
   display: inline-flex;
   align-items: center;

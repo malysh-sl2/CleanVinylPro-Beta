@@ -43,12 +43,16 @@
 //     the program picks, and after Photoshop is started again; every set of values offered to the server carries
 //     it; no preset takes it off, a click by hand on «Без стійок (AI)» puts it; a PC of 4.17.0 starts with the tick
 //     as it stood there; a backup holds it;
-//   - «Предмети» (4.22.0): the tick next to «Стійки» is sent as "keepThings", is the user's own (kept with the
-//     settings, held by no preset, carried by every set of the automatic preset) and computes nothing without
-//     «Стійки»; the tool «Предмет» of the left bar: one click on the photo asks the server what lies there
+//   - «Предмет» (4.22.0), the tool of the left bar: one click on the photo asks the server what lies there
 //     (/session/thing), takes the list of points it gives and asks for one full recompute with it; a click on
 //     nothing computes nothing; the points travel with every request of that window - Apply too - and the next
-//     photo starts without them; the window says in words what became of the things.
+//     photo starts without them; the window says in words what became of the things. The tick «Лишати предмети»
+//     of 4.22.0 and 4.23.0 ("keepThings") is gone (4.24.0): no pill, no word of it, no request names it, a PC
+//     that left it ticked opens without it;
+//   - «Рівняти одяг» is the user's own switch (4.24.0): on from the first photo, carried by the first scan and
+//     by every set of the automatic preset, left alone by every preset; taken off it stays off for the next
+//     photo and after Photoshop is started again; a PC of 4.23.0 opens with it on; a backup holds it; after
+//     «Застосувати» the panel says how many specks were taken off dark clothes.
 //
 //   node tests/plugin_preview.test.js
 //   node tests/plugin_preview.test.js "preset click" remembered     (only the scenarios whose name has one of the texts)
@@ -143,9 +147,11 @@ function makeEnv(serverOpts = {}) {
     shutdownMs: 60,        // ms between the answer to /shutdown and the moment nothing answers any more
     closeDelay: 0,         // ms the server takes to answer /session/close
     shutdowns: 0,          // how many times the server was told to stop
-    // 4.22.0: what «Стійки» takes away in this frame, thing by thing - the rules of engine.py (_things_kept,
+    // 4.22.0: what «Стійки» finds in this frame, thing by thing - the rules of engine.py (_things_kept,
     // thing_click). Each is a box of the photo, 0..1: { x0, y0, x1, y1, free: a thing of the scene - it stays
-    // with «Предмети», kind: "drawn" (the silhouette model outlined it) | "gear" }
+    // when a request says "keepThings" (the tick of 4.22.0 / 4.23.0; the window of 4.24.0 never says it),
+    // kind: "drawn" (the silhouette model outlined it) | "gear", stays: true = it stays by the rules of the
+    // engine itself (gear that is kept: a reflector that stands alone) }
     things: [],
     thingAware: true,      // false = a server of 4.21.0 or older: it knows neither "keepThings" nor /session/thing
     thingDelay: 0,         // ms the answer to a click of the tool «Предмет» takes
@@ -173,7 +179,7 @@ function makeEnv(serverOpts = {}) {
   // What the engine says of the things for the parameters `p` (stats["things"]); nothing without the stands tick
   function thingsAnswer(p) {
     if (!server.thingAware || !p.removeStands) return null;
-    const keep = server.things.map((t) => !!p.keepThings && !!t.free);
+    const keep = server.things.map((t) => (!!p.keepThings && !!t.free) || !!t.stays);
     const missed = [];
     flipsOf(p).forEach((pt, j) => {
       const i = thingAt(pt[0], pt[1]);
@@ -408,7 +414,7 @@ function makeEnv(serverOpts = {}) {
           const i = thingAt(x, y);
           if (i < 0) return reply(out);
           const before = flips.map((pt) => thingAt(pt[0], pt[1]));
-          const byTick = !!p.keepThings && !!server.things[i].free;       // what the tick alone makes of it
+          const byTick = (!!p.keepThings && !!server.things[i].free) || !!server.things[i].stays;   // what it is without a click
           let now = byTick;
           flips.forEach((pt, j) => { if (before[j] === i) now = pt[2] !== 0; });
           const stays = !now;                                             // a click changes the side of its thing
@@ -900,11 +906,19 @@ async function main() {
     await env.open();
     env.press("gSlSpots", 150); await sleep(20); env.move(180); await sleep(20); env.move(150); env.release();
     await env.drag("dlgSlBlend", 50);
-    env.click("gBtnDress");
-    await env.drag("gSlDress", 80);
+    await env.drag("gSlDress", 80);                          // (the clothing switch is on from the start - 4.24.0)
     await env.settle(900);
     expect(env.recomputes().length === 0, `no recompute expected, got ${env.recomputes().length}`);
-    expect(env.of("/session/dress-preview").length >= 1, "the clothing slider must still use its own instant preview");
+    const dp = env.of("/session/dress-preview");
+    expect(dp.length === 1 && dp[0].body.dressSmooth === true && dp[0].body.dressStrength === 80,
+      "the clothing slider must still use its own instant preview: " + JSON.stringify(dp.map((r) => [r.body.dressSmooth, r.body.dressStrength])));
+    env.click("gBtnDress");                                  // switched off: one more instant answer, and the slider goes dead
+    await env.settle(600);
+    expect(env.of("/session/dress-preview").length === 2 && env.of("/session/dress-preview")[1].body.dressSmooth === false && env.recomputes().length === 0,
+      "the switch of the settings takes the clothing off through the same instant path");
+    await env.drag("gSlDress", 30);
+    await env.settle(600);
+    expect(env.of("/session/dress-preview").length === 2 && env.recomputes().length === 0, "switched off, the slider asks nothing");
   });
 
   await scenario("ticks recompute the exact frame at once, fraction buttons refresh the light way", {}, async (env, expect) => {
@@ -1208,9 +1222,7 @@ async function main() {
     await exactDone(env);
     await sleep(30);
     expect(env.exacts().length === 1 && env.modeBadge() === "ПІСЛЯ · чисте фото", `the exact picture must come after the release: ${env.exacts().length} / ${env.modeBadge()}`);
-    env.click("dlgBtnGear");
-    env.click("gBtnDress");                                  // (the Clothing slider works only with the switch on)
-    await env.waitFor(() => env.of("/session/dress-preview").length === 1 && env.of("/session/dress-preview")[0].done, 1000);
+    env.click("dlgBtnGear");                                 // (the Clothing slider works: its switch is on from the start)
     env.click("dlgFracMed");                                 // a light refresh is due in a moment...
     await sleep(40);
     env.press("gSlDress", 100);                              // ...and Clothing is taken before it went
@@ -1435,7 +1447,7 @@ async function main() {
     env.click("dlgBtnGear");
     await env.drag("gSlSpots", 90);
     await lightDone(env);
-    env.click("gBtnDress");                                  // answered at once, the frame is not recomputed for it
+    env.click("gBtnDress");                                  // (switched off) answered at once, the frame is not recomputed for it
     await env.waitFor(() => env.of("/session/dress-preview").length === 1 && env.of("/session/dress-preview")[0].done, 1000);
     await sleep(30);
     expect(env.pictureName().startsWith("dress-"), "the clothing picture is shown, got " + env.pictureName());
@@ -3127,6 +3139,26 @@ async function main() {
     expect(f.includes("на процесорі") && f.includes("CUDA out of memory"), "the footer must say why it was slow: " + f);
   });
 
+  await scenario("after Apply the panel says how many specks were taken off dark clothes - and nothing of it when there were none, or the server is older", {
+    detail: false, applyStats: { elapsed_ms: 1800, changed_px: 10, gpu: "NVIDIA GeForce RTX 5060 Ti", recomputed: false, dress_smooth: true, cloth_specks: 17 }
+  }, async (env, expect) => {
+    await env.open();
+    env.click("dlgBtnApply");
+    await env.waitFor(() => env.ps.layersMade.length === 1 && env.footer().includes("Шар створено"), 3000);
+    let f = env.footer();
+    expect(f.includes("З темного одягу прибрано смітинок: 17.") && f.indexOf("смітинок") < f.indexOf("«Застосувати»:"), "the footer of the panel: " + f);
+    for (const stats of [{ elapsed_ms: 1800, changed_px: 10, cloth_specks: 0 }, { elapsed_ms: 1800, changed_px: 10 }, { elapsed_ms: 1800, changed_px: 10, cloth_specks: "many" }]) {
+      env.server.applyStats = stats;
+      env.click("btnRun");
+      await env.waitFor(() => !!env.state("sessState.open") && !!env.state("sessState.id") && !env.footer().includes("смітинок: 17"), 4000);
+      await env.settle(400);
+      env.click("dlgBtnApply");
+      await env.waitFor(() => env.state("sessState.open") === false && env.footer().includes("Шар створено"), 4000);
+      f = env.footer();
+      expect(!f.includes("смітин") && f.includes("«Застосувати»: 1,8 с."), `stats ${JSON.stringify(stats)}: no word of specks: ` + f);
+    }
+  });
+
   await scenario("after Apply with the frame ready (or an older server) the footer says the time only", {
     detail: false, applyStats: { elapsed_ms: 1800, changed_px: 10, gpu: "NVIDIA GeForce RTX 5060 Ti", recomputed: false }
   }, async (env, expect) => {
@@ -3361,7 +3393,7 @@ async function main() {
     await env.open();
     expect(env.doc.querySelectorAll("label").length === 0, "no <label> in the panel: Photoshop draws its text in its own size and colour");
     const boxes = Array.from(env.doc.querySelectorAll("[data-check]")).map((b) => b.getAttribute("data-check")).sort().join();
-    expect(boxes === "dlgChkAutoPreset,dlgChkDress,dlgChkMakeMask,dlgChkMix,dlgChkSmoke,dlgChkStands,dlgChkThings,gChkDetail,gChkShadow", "every check box has its box: " + boxes);
+    expect(boxes === "dlgChkAutoPreset,dlgChkDress,dlgChkMakeMask,dlgChkMix,dlgChkSmoke,dlgChkStands,gChkDetail,gChkShadow", "every check box has its box: " + boxes);
     env.click("dlgBtnGear");
     const caption = env.el("gChkShadow").parentNode.querySelector("span");
     env.mouse(caption, "click", 0);                          // a click on the words
@@ -3763,7 +3795,7 @@ async function main() {
     let rc = env.recomputes();
     expect(rc.length === before + 1 && rc[rc.length - 1].body.quick === true, "a slider gives a light refresh, as before");
     before = rc.length;
-    env.check("dlgChkDress", true);
+    env.check("dlgChkDress", !env.el("dlgChkDress").checked);
     await env.settle(600);
     expect(env.recomputes().length === before && env.of("/session/dress-preview").length >= 1, "the clothing tick keeps its own instant preview");
     expect((env.el("gLiveNote").textContent || "").includes("Галочка") && env.el("gLiveNote").textContent.includes("лише те, що змінилося"), "the note of the settings says so: " + env.el("gLiveNote").textContent);
@@ -4578,11 +4610,13 @@ async function main() {
       expect(start.used.bgNeutral === 40 && env.state("getSliderVal('gSlNeutral')") === 40, "...and the preset the server picked leaves the slider where it was");
     });
 
-  // ---------------------------------------------------------------- 4.22.0: «Предмети» - the things of the scene
+  // ---------------------------------------------------------------- 4.22.0: «Предмет» - the things of the scene
   // The owner, 2026-12-04: «якщо є стойки і людина і торт на зимлі приберає і стойки і торт… щоб торт чи якись інший
   // обєкт можна вернути однією кнопкою без пензля». The tick «Стійки» takes away whatever the silhouette model
-  // outlines apart from the main figure. Two controls say what stays, and neither is a brush: the tick «Предмети»
-  // next to «Стійки», and the tool «Предмет» of the left bar - one click on the thing.
+  // outlines apart from the main figure. One control says what stays, and it is no brush: the tool «Предмет» of
+  // the left bar - one click on the thing. (4.22.0 and 4.23.0 had a tick «Лишати предмети» next to «Стійки» as
+  // well; the owner, 2026-12-05: «галочку у горі лишити придмет не потрібно я серію не роблю тільки збоку кнопку
+  // залиш» - it is gone since 4.24.0.)
   // (the frame of these scenarios: a cake on the floor - a thing of the scene - and a stand; the photo fills the
   //  rectangle 400 x 600 of the window, so the cake is clicked at 108, 498 and the stand at 370, 300)
   const THINGS = [
@@ -4592,82 +4626,57 @@ async function main() {
   const clickPhoto = (env, x, y, more) => { env.press("dlgViewport", x, Object.assign({ clientY: y }, more || {})); env.release(more); };
   const thingAsks = (env) => env.of("/session/thing");
   const flipsSent = (r) => JSON.stringify(r.body.params.thingFlips === undefined ? null : r.body.params.thingFlips);
-  const thingsLit = (env) => env.el("dlgChkThings").checked && env.el("dlgWrapThings").classList.contains("active") && !env.el("dlgWrapThings").classList.contains("is-dim");
 
-  await scenario("«Предмети»: a tick next to «Стійки» - one full recompute carries 'keepThings' and the window says how many things stay; the user's own switch; without «Стійки» it is pale, remembered and computes nothing",
-    { recomputeDelay: 150, detail: false, things: THINGS }, async (env, expect) => {
-      env.check("dlgChkAutoPreset", false);
+  await scenario("«Лишати предмети» is gone (4.24.0): no pill on the top bar and no word of it in the window; no request names 'keepThings' - the first scan, the sets of the automatic preset, a recompute, a preset, Apply; a PC that left the tick on in 4.23.0 opens without it, and its settings are written back without it",
+    { scene: { kind: "wide", framing: "wide", dark: false }, recomputeDelay: 150, detail: false, things: THINGS,
+      disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, thingsOn: true, autoPreset: true } } }, async (env, expect) => {
+      await sleep(400);
+      expect(env.doc.getElementById("dlgWrapThings") === null && env.doc.getElementById("dlgChkThings") === null, "the pill and its check box are not in the window");
+      const words = env.doc.body.textContent + " " + Array.from(env.doc.querySelectorAll("[data-tip]")).map((n) => n.getAttribute("data-tip")).join(" ");
+      expect(!words.includes("Лишати предмети") && words.includes("Предмет (T)"), "no caption, hint or help text names the tick; the tool is still there");
+      expect(env.el("dlgWrapStands").nextElementSibling === null, "«Стійки» is the last pill of the top bar again");
+      expect(env.state("typeof thingsEnabled") === "undefined" && env.state("standsEnabled") === true, "the window holds no such switch; «Стійки» is as it was left");
       await env.open();
-      const pill = env.el("dlgWrapThings");
-      expect(pill.parentNode === env.el("dlgWrapStands").parentNode && pill.previousElementSibling === env.el("dlgWrapStands"), "the tick stands on the top bar, right after «Стійки»");
-      const tip = pill.getAttribute("data-tip") || "";
-      // (4.23.0: the pill says what the tick does - the owner did not see what «Предмети» next to «Стійки» was for -
-      //  and its tip names the cake button as the same thing done by hand)
-      expect(pill.textContent.trim() === "Лишати предмети" && tip.includes("разом зі «Стійками»") && tip.includes("«Предмет»") && tip.includes("запам’ятовується")
-        && tip.includes("на кожному фото") && tip.includes("кнопка з тортом"),
-        "it has a word and a hint that names «Стійки», the tool and that it is remembered");
       const start = env.of("/session/start")[0];
-      expect(start.body.params.keepThings === false && start.body.params.removeStands === false && !("thingFlips" in start.body.params), "off until it is ticked, and no clicked thing is sent");
-      expect(pill.classList.contains("is-dim") && !pill.classList.contains("active") && !env.badge().includes("Предмет"), "pale without «Стійки»; the opening says nothing of things: " + env.badge());
-      env.mouse(pill.querySelector("span"), "click", 0);     // a click on the word, «Стійки» off
-      expect(env.el("dlgChkThings").checked && env.state("thingsEnabled") === true && env.hint().includes("лише разом зі «Стійками»"), "ticked and remembered - and told that it needs «Стійки»: " + env.hint());
+      const sets = start.body.scenePresets || {};
+      expect(!("keepThings" in start.body.params) && start.body.params.removeStands === true && !("thingFlips" in start.body.params), "the first scan names no 'keepThings': " + Object.keys(start.body.params).join());
+      expect(Object.keys(sets).length === 8 && Object.values(sets).every((q) => !("keepThings" in q) && q.removeStands === true), "...nor does a set of the automatic preset");
+      expect(env.badge().includes("Разом зі стійками прибрано й окрему річ") && env.badge().includes("інструментом «Предмет»") && env.badge().includes("кнопка з тортом") && !env.badge().includes("Лишати предмети"),
+        "the cake went with the stands, as before 4.22.0 - and the opening names the one way to keep it, the tool: " + env.badge());
+      env.check("dlgChkMix", true);
       await env.settle(700);
-      expect(env.recomputes().length === 0 && env.exacts().length === 0 && env.state("previewMatchesSettings()") === true && !env.progressCardVisible(),
-        "without «Стійки» the frame is the same: nothing is asked");
-      expect(pill.classList.contains("is-dim") && !pill.classList.contains("active"), "...and the pill stays pale");
-      env.check("dlgChkStands", true);
-      await env.settle(600);
       let rc = env.recomputes();
-      expect(rc.length === 1 && rc[0].body.quick === undefined && rc[0].body.params.removeStands === true && rc[0].body.params.keepThings === true,
-        "«Стійки» ticked: one full recompute that carries both ticks: " + JSON.stringify(rc.map((r) => [r.body.quick, r.body.params.removeStands, r.body.params.keepThings])));
-      expect(thingsLit(env), "the pill is lit now");
-      env.check("dlgChkThings", false);
-      expect(env.hint().includes("«Лишати предмети» вимкнено") && env.hint().includes("перераховую"), "unticked: said at once: " + env.hint());
-      await sleep(60);
-      expect(env.progressCardVisible(), "the progress card comes at once");
-      await env.settle(600);
-      rc = env.recomputes();
-      expect(rc.length === 2 && rc[1].body.quick === undefined && rc[1].body.params.keepThings === false && rc[1].body.params.removeStands === true, "one full recompute without it");
-      expect(env.hint().includes("«Лишати предмети» вимкнено: разом зі стійками прибирається все") && env.badge().includes("«Лишати предмети» вимкнено") && env.hint().includes("«Предмет»"),
-        "when the picture is there the strip and the corner say what happened, and name the tool: " + env.hint());
-      env.check("dlgChkThings", true);
-      await env.settle(600);
-      rc = env.recomputes();
-      expect(rc.length === 3 && rc[2].body.quick === undefined && rc[2].body.params.keepThings === true, "ticked: one full recompute with it");
-      expect(env.hint().includes("1 предмет лишаю в кадрі") && env.badge().includes("1 предмет лишаю в кадрі") && env.hint().includes("«Предмет»"),
-        "...and the window says how many things stay: " + env.hint());
-      expect(env.state("previewMatchesSettings()") === true, "the picture on screen is the one for these ticks");
-      expect(env.state("buildSettingsSnapshot().thingsOn") === true && !("keepThings" in env.state("presetConfigToSave()")), "the settings keep it; it is written into no preset");
+      expect(rc.length === 1 && !("keepThings" in rc[0].body.params) && rc[0].body.params.removeStands === true, "a recompute names none");
       env.click("dlgBtnPresets");
-      env.clickPreset("Дальній план");
+      env.clickPreset("Ближній план");                       // (the program had picked «Дальній план»)
       await env.settle(900);
       rc = env.recomputes();
-      expect(thingsLit(env) && rc.length === 4 && rc[3].body.quick === true && rc[3].body.params.spots === 85 && rc[3].body.params.keepThings === true,
-        "a preset leaves the tick; its light refresh carries it");
-      env.click("dlgBtnApply");
-      await env.waitFor(() => env.of("/session/apply").length === 1, 3000);
-      expect(env.of("/session/apply")[0].body.params.keepThings === true && env.of("/session/apply")[0].body.params.removeStands === true, "Apply carries it");
-      expect(thingAsks(env).length === 0, "the tick asks nothing about a click");
+      expect(rc.length === 2 && !("keepThings" in rc[1].body.params) && rc[1].body.params.removeStands === true, "...nor the refresh of a preset: " + rc.length);
+      expect(!("keepThings" in env.state("presetConfigToSave()")) && !("thingsOn" in env.state("buildSettingsSnapshot()")), "no preset and no settings file is written with it");
+      await applied(env);
+      expect(!("keepThings" in env.of("/session/apply")[0].body.params) && env.of("/session/apply")[0].body.params.removeStands === true, "Apply names none");
+      const disk = env.server.disk["user_settings.json"];
+      expect(disk && !("thingsOn" in disk) && disk.standsOn === true, "the settings on the PC are written back without the word of the tick: " + Object.keys(disk || {}).join());
+      expect(thingAsks(env).length === 0 && env.errors.length === 0, "nothing was asked about a click; no error: " + env.errors.join("; "));
     });
 
-  await scenario("«Предмети»: a frame without a thing of the scene - the tick changes nothing and the window says so, pointing at the tool",
+  await scenario("«Предмет»: a frame without a thing of the scene - the opening speaks of the stands only",
     { recomputeDelay: 150, detail: false, things: [THINGS[1]] }, async (env, expect) => {
       env.check("dlgChkAutoPreset", false);
       env.state("standsEnabled = true; updateSliderVisuals()");
       await env.open();
       expect(env.badge().includes("Стійки прибираються") && !env.badge().includes("Предмет") && !env.badge().includes("окрему річ"), "the opening speaks of the stands only: " + env.badge());
-      env.check("dlgChkThings", true);
       await env.settle(600);
-      expect(env.recomputes().length === 1 && env.recomputes()[0].body.params.keepThings === true, "one full recompute all the same (the server decides what a thing is)");
-      expect(env.hint().includes("окремих речей у цьому кадрі програма не знайшла") && env.hint().includes("«Предмет»"), "nothing was found, and the tool is named: " + env.hint());
+      expect(env.recomputes().length === 0 && thingAsks(env).length === 0, "nothing is computed or asked for it");
     });
 
   await scenario("«Предмет»: the tool of the left bar - one click on a thing that «Стійки» took away brings it back: the server is asked what lies there, one full recompute carries the point; a second click takes it away again; Apply carries the points",
     { recomputeDelay: 150, detail: false, things: THINGS, disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, autoPreset: false } } }, async (env, expect) => {
       await sleep(400);
       await env.open();
-      expect(env.badge().includes("Разом зі стійками прибрано й окрему річ") && env.badge().includes("галочку «Лишати предмети»") && env.badge().includes("«Предмет»"),
-        "the opening says that a thing went with the stands and names both ways to keep it: " + env.badge());
+      expect(env.badge().includes("Разом зі стійками прибрано й окрему річ") && env.badge().includes("інструментом «Предмет»") && env.badge().includes("одне клацання, без пензля")
+        && !env.badge().includes("Лишати предмети"),
+        "the opening says that a thing went with the stands and names the way to keep it - the tool, no tick: " + env.badge());
       expect(env.hint().includes("Разом зі стійками прибрано й окрему річ"), "...also in the strip, which stays: " + env.hint());
       const btn = env.el("dlgToolThing");
       expect(btn.parentNode === env.el("dlgToolEraser").parentNode && btn.previousElementSibling === env.el("dlgToolEraser") && btn.nextElementSibling === env.el("dlgToolInvert"),
@@ -4688,12 +4697,12 @@ async function main() {
       expect(thingAsks(env).length === 1, "one click on the photo asks the server, once, what lies there: asked " + thingAsks(env).length + " times");
       const ask = (thingAsks(env)[0] || { body: { params: {} } }).body;
       expect(Math.abs(ask.x - 0.27) < 1e-9 && Math.abs(ask.y - 0.83) < 1e-9 && ask.session_id === "sess-1", "the server is asked what lies under the click: " + JSON.stringify([ask.x, ask.y]));
-      expect(ask.params.removeStands === true && ask.params.keepThings === false && !("thingFlips" in ask.params) && typeof ask.params.spots === "number", "...with the values of the window");
+      expect(ask.params.removeStands === true && !("keepThings" in ask.params) && !("thingFlips" in ask.params) && typeof ask.params.spots === "number", "...with the values of the window");
       await sleep(60);
       expect(env.progressCardVisible() && env.hint().includes("Предмет лишається в кадрі"), "the exact picture is asked for at once, and it is said why: " + env.hint());
       await env.settle(600);
       let rc = env.recomputes();
-      expect(rc.length === 1 && rc[0].body.quick === undefined && typeof rc[0].body.jobId === "string" && flipsSent(rc[0]) === "[[0.27,0.83,1]]" && rc[0].body.params.keepThings === false,
+      expect(rc.length === 1 && rc[0].body.quick === undefined && typeof rc[0].body.jobId === "string" && flipsSent(rc[0]) === "[[0.27,0.83,1]]" && !("keepThings" in rc[0].body.params),
         "one full recompute with the clicked point: " + JSON.stringify(rc.map((r) => [r.body.quick, flipsSent(r)])));
       expect(env.edits().length === 0 && env.state("sessState.isDrawing") === false && env.doc.querySelectorAll("#dlgStrokeDots .stroke-dot").length === 0, "the click made no stroke and left no trace");
       expect(env.view() === "result" && env.hint().includes("✓ Предмет лишається в кадрі") && env.badge().includes("✓ Предмет лишається в кадрі"),
@@ -4722,36 +4731,33 @@ async function main() {
       expect(flipsSent(env.of("/session/apply")[0]) === "[[0.925,0.5,1],[0.27,0.83,1]]", "Apply carries them: " + flipsSent(env.of("/session/apply")[0]));
     });
 
-  await scenario("«Предмет» and «Предмети» together: a cake kept by a click stays when the tick is put afterwards - the point travels as it is, saying 'it stays'; a click with the tick on says 'it goes', and that holds when the tick is taken off",
-    { recomputeDelay: 150, detail: false, things: THINGS, disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, autoPreset: false } } }, async (env, expect) => {
+  await scenario("«Предмет»: a thing that stays by itself is taken away by one click - its point says 'it goes' and travels so, beside a point that says 'it stays'; a second click leaves it again",
+    { recomputeDelay: 150, detail: false, things: THINGS.concat([{ x0: 0.60, y0: 0.40, x1: 0.70, y1: 0.60, free: false, kind: "gear", stays: true }]),
+      disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, autoPreset: false } } }, async (env, expect) => {
       await sleep(400);
       await env.open();
       env.click("dlgToolThing");
-      clickPhoto(env, 108, 498);                               // the cake
+      clickPhoto(env, 260, 300);                               // the reflector, which «Стійки» leaves in the frame
       await env.settle(700);
       let rc = env.recomputes();
-      expect(rc.length === 1 && flipsSent(rc[0]) === "[[0.27,0.83,1]]" && rc[0].body.params.keepThings === false, "(a click kept the cake: one point that says 'it stays')");
-      env.check("dlgChkThings", true);                         // ...and now the tick, so that it always stays
+      expect(thingAsks(env).length === 1 && rc.length === 1 && rc[0].body.quick === undefined && flipsSent(rc[0]) === "[[0.65,0.5,0]]",
+        "one full recompute with one point that says 'it goes': " + flipsSent(rc[0]));
+      expect(env.hint().includes("✓ Предмет прибрано з кадру") && env.badge().includes("Предмет прибрано"), "...and that is said: " + env.hint());
+      clickPhoto(env, 108, 498);                               // the cake, which went with the stands: it has to stay
       await env.settle(700);
       rc = env.recomputes();
-      expect(rc.length === 2 && rc[1].body.quick === undefined && rc[1].body.params.keepThings === true && flipsSent(rc[1]) === "[[0.27,0.83,1]]",
-        "the tick: one full recompute with 'keepThings' and the very same point: " + flipsSent(rc[1]));
-      expect(env.state("sessState.thingFlips.length") === 1 && thingAsks(env).length === 1, "the tick asks nobody about the clicked things and leaves their list alone");
-      expect(env.hint().includes("лишаю в кадрі") && !env.hint().includes("не знайшла"), "the cake stays, and the strip says that things stay: " + env.hint());
-      clickPhoto(env, 100, 480);                               // the cake once more, with the tick on: it has to go
+      expect(rc.length === 2 && flipsSent(rc[1]) === "[[0.65,0.5,0],[0.27,0.83,1]]" && flipsSent(thingAsks(env)[1]) === "[[0.65,0.5,0]]",
+        "two things, two points, each with what it says: " + flipsSent(rc[1]));
+      clickPhoto(env, 268, 330);                               // the reflector once more: as it was
       await env.settle(700);
       rc = env.recomputes();
-      expect(thingAsks(env).length === 2 && thingAsks(env)[1].body.params.keepThings === true && flipsSent(thingAsks(env)[1]) === "[[0.27,0.83,1]]",
-        "the click is asked with the tick and the point of before");
-      expect(rc.length === 3 && flipsSent(rc[2]) === "[[0.25,0.8,0]]" && rc[2].body.params.keepThings === true, "one point that says 'it goes', against the tick: " + flipsSent(rc[2]));
-      expect(env.hint().includes("✓ Предмет прибрано з кадру"), "...and that is said: " + env.hint());
-      env.check("dlgChkThings", false);
+      expect(rc.length === 3 && flipsSent(rc[2]) === "[[0.27,0.83,1]]" && env.hint().includes("✓ Предмет лишається в кадрі"), "its point is gone, the cake's stays: " + flipsSent(rc[2]));
+      clickPhoto(env, 260, 300);
       await env.settle(700);
-      rc = env.recomputes();
-      expect(rc.length === 4 && rc[3].body.params.keepThings === false && flipsSent(rc[3]) === "[[0.25,0.8,0]]", "the tick taken off: the cake is still told to go: " + flipsSent(rc[3]));
       env.click("dlgBtnApply");
       await env.waitFor(() => env.of("/session/apply").length === 1, 3000);
-      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.25,0.8,0]]" && env.of("/session/apply")[0].body.params.keepThings === false, "Apply carries the point with what it says");
+      expect(flipsSent(env.of("/session/apply")[0]) === "[[0.27,0.83,1],[0.65,0.5,0]]" && !("keepThings" in env.of("/session/apply")[0].body.params),
+        "Apply carries both points with what they say: " + flipsSent(env.of("/session/apply")[0]));
     });
 
   await scenario("«Предмет»: a click where nothing is taken away computes nothing and says so; without «Стійки» the tool explains itself and asks nobody; a server of 4.21.0 is named",
@@ -4881,55 +4887,101 @@ async function main() {
       expect(flipsSent(env.of("/session/apply")[0]) === "[[0.925,0.5,1]]", "Apply carries the living point only: " + flipsSent(env.of("/session/apply")[0]));
     });
 
-  await scenario("«Предмети» left on stays on: the next photo and a restart of Photoshop have it, every set of the automatic preset carries it, and the opening says how many things stay",
-    { scene: { kind: "wide", framing: "wide", dark: false }, disk: {}, detail: false, recomputeDelay: 150, things: THINGS }, async (env, expect) => {
+  // ---------------------------------------------------------------- 4.24.0: «Рівняти одяг» is the user's own switch
+  // The owner, 2026-12-05: «кнопка одягу за стантарно увімкнена має бути». Up to 4.23.0 the switch was a value of
+  // the preset and every built-in preset carries it off: each new photo and each click on a preset took it away.
+  const dressTicked = (env) => env.el("dlgChkDress").checked && env.el("dlgWrapDress").classList.contains("active");
+  const setsDress = (start) => {
+    const sp = (start && start.body.scenePresets) || {};
+    const said = Object.keys(sp).map((k) => sp[k].dressSmooth);
+    return said.length === 8 && said.every((v) => v === said[0]) ? said[0] : null;
+  };
+
+  await scenario("«Рівняти одяг» is on from the first photo: the first scan and every set of the automatic preset carry it, a preset - picked by the program or clicked by hand - leaves it on and only brings its strength; the pill says that it is on from the start and takes specks off dark clothes",
+    { scene: { kind: "wide", framing: "wide", dark: false }, disk: {}, detail: false, recomputeDelay: 150 }, async (env, expect) => {
+      await sleep(400);
+      expect(env.state("dressSmoothEnabled") === true, "a new PC: on before any photo");
+      const tip = env.el("dlgWrapDress").getAttribute("data-tip") || "";
+      expect(tip.includes("смітинки") && tip.includes("після «Застосувати»") && tip.includes("стоїть одразу") && tip.includes("не залежить від пресета"),
+        "the hint of the pill: specks on dark clothes, seen after Apply; on from the start; no preset changes it");
+      await env.open();
+      const start = env.of("/session/start")[0];
+      expect(dressTicked(env), "the tick with the dress stands");
+      expect(start.body.params.dressSmooth === true && setsDress(start) === true, "the first scan and every set of the automatic preset carry it: " + setsDress(start));
+      expect(env.badge().includes("Авто-пресет: «Дальній план»") && start.used.dressSmooth === true && env.state("dressSmoothEnabled") === true && dressTicked(env),
+        "the preset the program picked - «Дальній план», which ships the clothing off - leaves it on: " + env.badge());
+      env.click("dlgBtnGear");
+      expect(env.el("gBtnDress").textContent === "Увімк." && env.el("gBtnDress").classList.contains("on") && env.el("gValDress").textContent === "45%",
+        "the switch of the settings says the same, and the slider shows the strength of the preset: " + env.el("gValDress").textContent);
+      env.click("dlgBtnPresets");
+      env.clickPreset("Ближній план");
+      await env.settle(900);
+      const rc = env.recomputes();
+      expect(rc.length === 1 && rc[0].body.params.dressSmooth === true && rc[0].body.params.dressStrength === 35 && dressTicked(env) && env.el("gValDress").textContent === "35%",
+        "a preset clicked by hand leaves it on and brings its own strength: " + JSON.stringify(rc.map((r) => [r.body.params.dressSmooth, r.body.params.dressStrength])));
+      expect(!("dressSmooth" in env.state("presetConfigToSave()")) && env.state("presetConfigToSave().dressStrength") === 35, "a preset that is saved holds the strength and no word of the switch");
+      await applied(env);
+      expect(env.of("/session/apply")[0].body.dressSmooth === true && env.of("/session/apply")[0].body.dressStrength === 35, "Apply carries it");
+      expect(env.server.disk["user_settings.json"].dressOn === true, "the settings on the PC hold it");
+    });
+
+  await scenario("«Рівняти одяг» taken off stays off: the window says so, the next photo and a restart of Photoshop open without it, every set of the automatic preset says so; put back, it is on again",
+    { scene: { kind: "wide", framing: "wide", dark: false }, disk: {}, detail: false, recomputeDelay: 150 }, async (env, expect) => {
       await sleep(400);
       await env.open();
-      expect(!env.el("dlgChkThings").checked && env.of("/session/start")[0].body.params.keepThings === false, "(a new PC: off)");
-      env.check("dlgChkStands", true);
+      env.check("dlgChkDress", false);
       await env.settle(600);
-      env.check("dlgChkThings", true);
-      await env.settle(600);
+      expect(env.hint().includes("Рівняння одягу вимкнено") && env.hint().includes("лишиться знятою й на наступних фото"), "taken off: said, and that it stays so: " + env.hint());
+      const dp = env.of("/session/dress-preview");
+      expect(dp.length === 1 && dp[0].body.dressSmooth === false && env.recomputes().length === 0, "its own instant path takes the clothing off; the frame is not recomputed");
+      env.click("dlgBtnGear");
+      expect(env.el("gBtnDress").textContent === "Вимк." && env.el("gValDress").textContent === "Вимк.", "the settings show it off");
       await applied(env);
-      const disk = env.server.disk["user_settings.json"];
-      expect(disk && disk.thingsOn === true && disk.standsOn === true, "the settings on the PC hold both ticks: " + JSON.stringify(disk && [disk.standsOn, disk.thingsOn]));
+      expect(env.of("/session/apply")[0].body.dressSmooth === false, "Apply is asked without it");
+      expect(env.server.disk["user_settings.json"].dressOn === false, "the settings on the PC hold that");
       await openNext(env, 2);
       const start = env.of("/session/start")[1];
-      const sets = start.body.scenePresets || {};
-      expect(start.body.params.keepThings === true && Object.keys(sets).length === 8 && Object.values(sets).every((p) => p.keepThings === true && p.removeStands === true),
-        "the next photo: the request and every set of the automatic preset carry both ticks: " + JSON.stringify(Object.values(sets).map((p) => [p.removeStands, p.keepThings])));
-      expect(start.used.keepThings === true && thingsLit(env), "the preset the server picked leaves the tick");
-      expect(env.badge().includes("Авто-пресет: «Дальній план»") && env.badge().includes("Стійки прибираються") && env.badge().includes("Предмети: 1 предмет лишаю в кадрі"),
-        "the opening names the preset, the stands and how many things stay: " + env.badge());
-      expect(!env.badge().includes("окрему річ"), "...and does not offer what is on already");
-      const again = await restarted(env, { scene: { kind: "wide", framing: "wide", dark: false }, things: THINGS, detail: false });
+      expect(start.body.params.dressSmooth === false && setsDress(start) === false && !dressTicked(env) && !env.el("dlgChkDress").checked,
+        "the next photo: off - in the request, in every set of the automatic preset, on the top bar: " + setsDress(start));
+      expect(start.used.dressSmooth === false, "the preset the program picked does not put it back");
+      const again = await restarted(env, { scene: { kind: "wide", framing: "wide", dark: false }, detail: false });
       try {
-        expect(again.state("thingsEnabled") === true && again.el("dlgChkThings").checked, "after Photoshop is started again the tick is as it was left");
+        expect(again.state("dressSmoothEnabled") === false && !again.el("dlgChkDress").checked, "after Photoshop is started again it is as it was left");
         await again.open();
-        expect(again.of("/session/start")[0].body.params.keepThings === true && again.of("/session/start")[0].body.params.removeStands === true, "...and the first photo is asked with it");
+        expect(again.of("/session/start")[0].body.params.dressSmooth === false, "...and the first photo is asked without it");
+        again.check("dlgChkDress", true);
+        await again.settle(600);
+        expect(again.hint().includes("✓ Рівняння одягу увімкнено") && again.hint().includes("смітинки") && again.hint().includes("після «Застосувати»"),
+          "put back: said, with what it does to specks and when they go: " + again.hint());
+        expect(again.of("/session/dress-preview").length === 1 && again.of("/session/dress-preview")[0].body.dressSmooth === true && again.state("buildSettingsSnapshot().dressOn") === true,
+          "the instant path brings the clothing back, and the settings hold it");
       } finally {
         await again.close();
       }
     });
 
-  await scenario("«Предмети» in a backup and on a PC of 4.21.0: a file without the word leaves the things going with the stands; a backup made with the tick puts it",
-    { disk: { "user_settings.json": { schemaVersion: 5, standsOn: true, autoPreset: false, mixOn: false, neutral: 0 } }, detail: false, things: THINGS }, async (env, expect) => {
+  await scenario("«Рівняти одяг» on a PC of 4.23.0 and in a backup: settings that hold the clothing among the values of the controls - off, as the last preset left it - open with it ON; a backup made with it off takes it off, one made with it on puts it back, a file without the word leaves it as it stands",
+    { disk: { "user_settings.json": { schemaVersion: 5, activePresetId: "std", autoPreset: false, standsOn: false, thingsOn: true, mixOn: false, neutral: 0,
+                                       cfg: { spots: 75, dressSmooth: false, dressStrength: 60 } } }, detail: false }, async (env, expect) => {
       await sleep(400);
-      expect(env.state("thingsEnabled") === false && env.state("standsEnabled") === true, "a PC of 4.21.0 with «Стійки» on: «Предмети» is off, the stands go as they did");
+      expect(env.state("dressSmoothEnabled") === true, "settings of 4.23.0 written while the clothing was off: it is on all the same");
       await env.open();
-      expect(env.of("/session/start")[0].body.params.keepThings === false && env.of("/session/start")[0].body.params.removeStands === true, "the first photo is asked as 4.21.0 asked it");
-      env.check("dlgChkThings", true);
-      await env.settle(700);
-      const snap = env.state("JSON.stringify(buildSettingsSnapshot())");
-      expect(JSON.parse(snap).thingsOn === true, "(the tick is in what a backup holds)");
-      env.check("dlgChkThings", false);
-      await env.settle(700);
-      env.state(`applySettingsSnapshot(${snap}); updateSliderVisuals()`);
-      expect(env.state("thingsEnabled") === true && thingsLit(env), "a backup made with the tick puts it back");
-      env.state("applySettingsSnapshot({ schemaVersion: 5, standsOn: true }); updateSliderVisuals()");
-      expect(env.state("thingsEnabled") === true, "a file that says nothing of it leaves the tick as it stands");
-      env.state("applySettingsSnapshot({ schemaVersion: 5, standsOn: true, thingsOn: false }); updateSliderVisuals()");
-      expect(env.state("thingsEnabled") === false && !env.el("dlgChkThings").checked, "a file made with the tick off takes it off");
+      expect(env.of("/session/start")[0].body.params.dressSmooth === true && env.of("/session/start")[0].body.params.dressStrength === 60 && dressTicked(env),
+        "the first photo is asked with it, at the strength the PC held");
+      const snapOn = env.state("JSON.stringify(buildSettingsSnapshot())");
+      expect(JSON.parse(snapOn).dressOn === true && JSON.parse(snapOn).cfg.dressSmooth === true, "(a backup holds the word)");
+      env.check("dlgChkDress", false);
+      await env.settle(600);
+      const snapOff = env.state("JSON.stringify(buildSettingsSnapshot())");
+      expect(JSON.parse(snapOff).dressOn === false, "(...also of the switch taken off)");
+      env.state(`applySettingsSnapshot(${snapOn}); updateSliderVisuals()`);
+      expect(env.state("dressSmoothEnabled") === true && dressTicked(env), "a backup made with it on puts it back");
+      env.state(`applySettingsSnapshot(${snapOff}); updateSliderVisuals()`);
+      expect(env.state("dressSmoothEnabled") === false && !env.el("dlgChkDress").checked, "a backup made with it off takes it off");
+      env.state("applySettingsSnapshot({ schemaVersion: 5, cfg: { spots: 75, dressSmooth: true } }); updateSliderVisuals()");
+      expect(env.state("dressSmoothEnabled") === false, "a file of 4.23.0 - a value among the controls, no word of the switch - leaves it as it stands");
+      env.state("applySettingsSnapshot({ schemaVersion: 5, dressOn: 'yes' }); updateSliderVisuals()");
+      expect(env.state("dressSmoothEnabled") === false, "a broken word is ignored");
     });
 
   const failed = results.filter((r) => r.problems.length);
@@ -4939,7 +4991,7 @@ async function main() {
   }
   console.log(failed.length
     ? `plugin preview: ${failed.length} of ${results.length} scenarios FAILED`
-    : `plugin preview: ${results.length} scenarios pass (the fast window; drag -> nothing; release -> one light refresh; Apply carries the settings; views, presets, automatic preset, remembered press, smoke notes, steps back and forward, preset reset, backup, one mode, soft and hard brush edge, the exact picture by itself, strokes on the cleaned photo, zoom keys, right-button drag, the hair slider, the keyboard of the window, depth, a new result leaves 'До', the stands tick stays as it was left, the version next to the name, the server started by a button, the things of the scene by a tick or one click)`);
+    : `plugin preview: ${results.length} scenarios pass (the fast window; drag -> nothing; release -> one light refresh; Apply carries the settings; views, presets, automatic preset, remembered press, smoke notes, steps back and forward, preset reset, backup, one mode, soft and hard brush edge, the exact picture by itself, strokes on the cleaned photo, zoom keys, right-button drag, the hair slider, the keyboard of the window, depth, a new result leaves 'До', the stands tick stays as it was left, the version next to the name, the server started by a button, the things of the scene by one click, the clothing switch on from the start)`);
   process.exit(failed.length ? 1 : 0);
 }
 

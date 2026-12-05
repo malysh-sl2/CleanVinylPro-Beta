@@ -2497,8 +2497,14 @@ second plugin next to the installed one and lose his presets.
 >   the end of `_detect_spots_mask`. On his frame the ring is marked whole; with a stand-in network that
 >   reads only what is outside the mask it goes (0 px under 225). On his other frames what it adds is dust
 >   at the borders; a black box and a cable that the border cuts are left alone. NO check yet.
-> - «Рівняти одяг» on by default, the pill «Лишати предмети» removed: NOT begun.
-> - version numbers, manual, README, ZIP: still 4.23.0. Do not release from this state.
+> - «Рівняти одяг» on by default: in the plugin (`dressSmoothEnabled` in `main.js`, with its story). It is
+>   the user's own switch now, like «Стійки»: saved as `dressOn`, in no preset, set by no preset; the
+>   strength stays with the preset. Both panel tests are rewritten and pass (172 scenarios, 141 cases).
+> - the pill «Лишати предмети»: gone from `index.html`, `styles.css`, `main.js` (no `thingsEnabled`, no
+>   `keepThings` in any request). The tool «Предмет» is as it was. The engine and the server still know
+>   `keepThings` (nothing sends it).
+> - NOT done: the checks for the specks and the border, the counts of `check_plugin` (170 / 134 are the
+>   old ones), the defects, the manual, README, version numbers, ZIP. Do not release from this state.
 > If you find this note, read the rest of section 3 as the state of 4.23.0 and finish from here.
 
 _Last updated: by the agent of the first session, after reply #36 (2026-12-04). The last release is 4.23.0:

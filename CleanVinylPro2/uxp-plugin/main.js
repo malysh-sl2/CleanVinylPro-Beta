@@ -116,7 +116,16 @@ const STROKE_DOT_STEP = 0.3;
 const STROKE_DOT_MIN_PX = 3;
 const STROKE_DOTS_PER_MOVE = 120;
 const STROKE_DOTS_MAX = 1500;
-let dressSmoothEnabled = false;
+// «Рівняти одяг» (the tick with the dress at the top of the big window; the switch in the settings is the same
+// one). Up to 4.23.0 it was a value of the preset, and every built-in preset carries it off: each new photo with
+// the automatic preset, and each click on a preset, switched it off. The owner, 2026-12-05: «кнопка одягу за
+// стантарно увімкнена має бути». Since 4.24.0 it is the user's own switch, like «Стійки» and the mixer brush:
+// ON until the user takes it off, and then the way it was left - for the next photo, for every preset, after
+// Photoshop is started again ("dressOn" of the settings) - and every set of values that is sent carries it.
+// Settings saved by an older version hold it among the values of the controls, the way the last preset left
+// it: that is not read, the switch starts ON. Its strength (slider gSlDress) is still a value of the preset.
+// With it the server also takes the light specks off dark clothes - at «Застосувати» only (see cloth_specks).
+let dressSmoothEnabled = true;
 // "Мікс-пензель" (since 4.12.0): after the cleaning the server goes over the backdrop the way a retoucher does with
 // a wide soft mixer brush. The switch and its strength (slider gSlMix) are the user's own, like "Make Mask": no
 // preset changes them, so the tick stays as it was put for every frame and every preset.
@@ -130,20 +139,19 @@ let mixEnabled = false;
 // preset of STANDS_PRESET_IDS («Без стійок (AI)» - its name promises that). Nothing takes it off but the user.
 let standsEnabled = false;
 const STANDS_PRESET_IDS = ["clean_stands"];
-// «Предмети» (4.22.0). The tick «Стійки» takes away whatever the silhouette model outlines apart from the main
+// «Предмет» (4.22.0). The tick «Стійки» takes away whatever the silhouette model outlines apart from the main
 // figure: a stand, a lamp - and a cake on the floor. The owner, 2026-12-04: «якщо є стойки і людина і торт на зимлі
 // приберає і стойки і торт… щоб торт чи якись інший обєкт можна вернути однією кнопкою без пензля».
-// Two controls, and neither is a brush:
-//   - the tick «Предмети» next to «Стійки» ("keepThings"): what stands free in the frame and does not look like a
-//     stand stays. The user's own switch like «Стійки»: kept with the settings, sent with every set of values,
-//     changed by no preset. It means something only while «Стійки» is ticked.
-//   - the tool «Предмет» of the left bar (key T): one click on a thing changes its side - one that was taken away
-//     stays, one that stayed goes; the same thing clicked twice is as it was. The server says what lies under a
-//     click and gives the list of points to send from then on (POST /session/thing; see clickThing). Each point
-//     says outright what becomes of its thing - [x, y, 1] it stays, [x, y, 0] it goes - so a cake kept by a click
-//     stays when the tick «Предмети» is put afterwards; the window passes the list on as it got it. The points
-//     belong to the photo in the window (sessState.thingFlips): a new window starts without any, nothing saves them.
-let thingsEnabled = false;
+// One control, and it is no brush: the tool «Предмет» of the left bar (key T). One click on a thing changes its
+// side - one that was taken away stays, one that stayed goes; the same thing clicked twice is as it was. The
+// server says what lies under a click and gives the list of points to send from then on (POST /session/thing;
+// see clickThing). Each point says outright what becomes of its thing - [x, y, 1] it stays, [x, y, 0] it goes;
+// the window passes the list on as it got it. The points belong to the photo in the window
+// (sessState.thingFlips): a new window starts without any, nothing saves them.
+// (4.22.0 and 4.23.0 had a second control, the tick «Лишати предмети» next to «Стійки» - "keepThings": what
+// stands free and does not look like a stand stayed, on every photo. The owner, 2026-12-05: «галочку у горі
+// лишити придмет не потрібно я серію не роблю тільки збоку кнопку залиш». It is gone since 4.24.0: the window
+// sends no "keepThings" and does not read the "thingsOn" of saved settings. The server still knows the key.)
 let cleanPasses = 1;
 // How the found defects are closed. One way is left: the full AI fill (what used to be the mode "✦ Якісний").
 // The fast mode and its button were removed in 4.7.0 at the owner's request; a "fast" kept in settings or presets
@@ -288,7 +296,7 @@ let sessState = {
   smokeNote: false,        // a smoke control was just used: say what the server saw of smoke when the refresh comes back
   thingFlips: [],          // the things of this photo that were clicked with the tool «Предмет»: [[x, y, stays], ...]
   thingBusy: false,        // a click of that tool is with the server
-  thingsNote: "",          // ...or the tick «Предмети» was used: what to say when the new picture is there (thingsNoteText)
+  thingsNote: "",          // ...and what to say of it when the new picture is there: "kept" / "gone" (thingsNoteText)
   note: "",                // short message in the corner of the photo (which preset was picked and why)
   cpuWarn: "",             // ...and the warning that the AI fill ran on the processor (it goes before the note)
   cpuWarnTimer: null,
@@ -644,7 +652,6 @@ function readCurrentConfig() {
     grain: getSliderVal("gSlGrain"),
     shadow: el("gChkShadow") ? el("gChkShadow").checked : true,
     removeStands: standsEnabled,
-    keepThings: thingsEnabled,
     master: getSliderVal("gSlTurbo"),
     fracFine,
     fracMed,
@@ -693,12 +700,12 @@ function normalizedPresetConfig(cfg) {
     shadow: flag(c.shadow, true),
     // (the stands are not a matter of the preset either: every set carries the tick as the user left it)
     removeStands: standsEnabled,
-    keepThings: thingsEnabled,
     master: clampSliderVal("gSlTurbo", Math.max(100, c.master ?? 100)),
     fracFine: flag(c.fracFine, true),
     fracMed: flag(c.fracMed, true),
     fracLarge: flag(c.fracLarge, true),
-    dressSmooth: flag(c.dressSmooth, false),
+    // (...nor is the clothing switch - see dressSmoothEnabled; how strongly it irons is the preset's)
+    dressSmooth: dressSmoothEnabled,
     dressStrength: clampSliderVal("gSlDress", c.dressStrength ?? 45),
     cleanPasses: Number(c.cleanPasses ?? 1) >= 2 ? 2 : 1
   };
@@ -725,7 +732,6 @@ function applyConfig(cfg) {
   fracFine = c.fracFine;
   fracMed = c.fracMed;
   fracLarge = c.fracLarge;
-  dressSmoothEnabled = c.dressSmooth;
   setSliderVal("gSlDress", c.dressStrength);
   setCleanPassesUI(c.cleanPasses);
   updateSliderVisuals();
@@ -763,7 +769,7 @@ function presetConfigToSave() {
   delete cfg.mixOn;  // (the mixer brush is the user's own switch, not a part of any preset - see mixEnabled)
   delete cfg.mix;
   delete cfg.removeStands;  // (...and so are the stands - see standsEnabled)
-  delete cfg.keepThings;    // (...with the things that stay - see thingsEnabled)
+  delete cfg.dressSmooth;   // (...and the clothing switch - see dressSmoothEnabled; its strength stays)
   delete cfg.bgNeutral;     // (...and the neutral backdrop - see normalizedPresetConfig)
   return cfg;
 }
@@ -959,11 +965,6 @@ function updateSliderVisuals() {
   setSliderDisabled("gSlMix", !mixEnabled);
   if (el("dlgChkStands")) el("dlgChkStands").checked = standsEnabled;
   if (el("dlgWrapStands")) el("dlgWrapStands").classList.toggle("active", standsEnabled);
-  if (el("dlgChkThings")) el("dlgChkThings").checked = thingsEnabled;
-  if (el("dlgWrapThings")) {
-    el("dlgWrapThings").classList.toggle("active", thingsEnabled && standsEnabled);
-    el("dlgWrapThings").classList.toggle("is-dim", !standsEnabled);  // (without «Стійки» nothing is taken away)
-  }
 
   if (el("gBtnDress")) {
     el("gBtnDress").textContent = dressSmoothEnabled ? "Увімк." : "Вимк.";
@@ -1009,7 +1010,7 @@ function buildSettingsSnapshot() {
     mixStrength: getSliderVal("gSlMix"),
     neutral: getSliderVal("gSlNeutral"),
     standsOn: standsEnabled,
-    thingsOn: thingsEnabled,
+    dressOn: dressSmoothEnabled,
     brushSize: sessState.brushSize,
     brushSoft: sessState.brushSoft,
     deletedDefaultIds: Array.from(new Set(deletedDefaultIds)),
@@ -1056,8 +1057,9 @@ function applySettingsSnapshot(s) {
   // they were last saved, which is the way the user left it.
   if (typeof s.standsOn === "boolean") standsEnabled = s.standsOn;
   else if (s.cfg && typeof s.cfg === "object" && typeof s.cfg.removeStands === "boolean") standsEnabled = s.cfg.removeStands;
-  // (settings saved before 4.22.0 carry no such value: the things go with the stands, as they always did)
-  if (typeof s.thingsOn === "boolean") thingsEnabled = s.thingsOn;
+  // (the tick «Лишати предмети» of 4.22.0 and 4.23.0 is gone: a "thingsOn" of saved settings is not read)
+  // The clothing switch. Settings saved before 4.24.0 carry no "dressOn": it stays on (see dressSmoothEnabled).
+  if (typeof s.dressOn === "boolean") dressSmoothEnabled = s.dressOn;
   if (s.activePresetId && presetsList.some((p) => p.id === s.activePresetId)) activePresetId = s.activePresetId;
   if (s.cfg && typeof s.cfg === "object") applyConfig(s.cfg);
   else updateSliderVisuals();
@@ -2784,13 +2786,13 @@ function previewSettingsSignature() {
     c.spots, c.scuffs, c.blur, c.cycCurve, c.cycCurve > 0 ? c.cycDepth : 0, c.feather, !!c.seamOn, c.seam, c.edge, !!c.smokeOn, c.smoke, c.grain,
     !!c.shadow, !!c.removeStands, c.master, !!c.fracFine, !!c.fracMed, !!c.fracLarge, c.cleanPasses, c.speedMode,
     c.strayHair, !!c.mixOn, c.mixOn ? c.mix : 0, c.bgNeutral,
-    // (the things that stay are read only with «Стійки» - as the server reads them)
-    !!c.removeStands && !!c.keepThings, c.removeStands ? sessState.thingFlips : []
+    // (the clicked things are read only with «Стійки» - as the server reads them)
+    c.removeStands ? sessState.thingFlips : []
   ]);
 }
 
 // The values a request of the big window carries: the controls, the AUTO button of the fractions, and the things
-// of this photo that were clicked with the tool «Предмет» (see thingsEnabled).
+// of this photo that were clicked with the tool «Предмет» (see sessState.thingFlips).
 function sessionParams() {
   const params = readCurrentConfig();
   params.autoFractions = fracAuto;
@@ -3051,8 +3053,8 @@ function takeRecomputeAnswer(d, sigAtSend, params, refine) {
     showPreviewNote(smokeText, 12000);
     if (smokeText) sayInWindow(smokeText);
   } else if (sessState.thingsNote && untouched) {
-    // (the tick «Предмети» or a click of the tool «Предмет»: what became of the things, in the corner and in the strip)
-    const thingsText = thingsNoteText(sessState.thingsNote, d.things);
+    // (a click of the tool «Предмет»: what became of the thing, in the corner and in the strip)
+    const thingsText = thingsNoteText(sessState.thingsNote);
     sessState.thingsNote = "";
     showPreviewNote(thingsText, 10000);
     if (thingsText) sayInWindow(thingsText);
@@ -3142,39 +3144,23 @@ function smokeOffHintText(sm) {
   return `Схоже, у кадрі є дим (${percentOfFrame(sm.share)} кадру), а захист диму вимкнено — дим чиститься як звичайний фон. Щоб його зберегти, поставте галочку з димом угорі.`;
 }
 
-// «Предмети»: 1 предмет, 2 предмети, 5 предметів
-function thingsCountText(n) {
-  const k = Math.max(0, Math.round(Number(n) || 0));
-  const last = k % 10;
-  const tens = k % 100;
-  const word = last === 1 && tens !== 11 ? "предмет" : (last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "предмети" : "предметів");
-  return `${k} ${word}`;
-}
-
 // What the server says about the things with every answer of the big window while «Стійки» is ticked (`th`):
 // { found: pieces that «Стійки» takes away by itself, free: how many of them are things of the scene (they stand
 //   free and do not look like a stand), kept: how many stay now, missed: clicks that hit nothing,
-//   keep: the tick «Предмети» was sent, flips: how many clicked points were sent }.
-// `why`: what the user has just done - "on" / "off": the tick «Предмети»; "kept" / "gone": a click of the tool.
-function thingsNoteText(why, th) {
-  const known = !!th && typeof th === "object";
+//   keep: always false since 4.24.0 (the tick that sent it is gone), flips: how many clicked points were sent }.
+// `why`: what a click of the tool «Предмет» has just done - "kept" / "gone".
+function thingsNoteText(why) {
   // (the new picture replaces the original the tool showed: T shows it again for the next thing)
   if (why === "kept") return "✓ Предмет лишається в кадрі. Ще одна річ — натисніть T (вікно знову покаже оригінал) і клацніть по ній. Клацання по цій самій речі знову її прибере.";
   if (why === "gone") return "✓ Предмет прибрано з кадру. Клацання по тому самому місцю ще раз його поверне (T покаже оригінал).";
-  if (why === "off") return "«Лишати предмети» вимкнено: разом зі стійками прибирається все, що стоїть окремо від людини. Одну річ можна лишити клацанням — інструмент «Предмет» ліворуч (T).";
-  if (why !== "on") return "";
-  if (!known) return "✓ Предмети лишаються: речі, що стоять у кадрі окремо й не схожі на стійку, програма не прибирає.";
-  if (th.free > 0) {
-    return `✓ Предмети: ${thingsCountText(th.free)} лишаю в кадрі — те, що стоїть окремо й не схоже на стійку. Зайве прибере одне клацання інструментом «Предмет» ліворуч (T).`;
-  }
-  return "«Лишати предмети»: окремих речей у цьому кадрі програма не знайшла — нічого не змінилося. Якщо зникла потрібна річ, покажіть її самі: інструмент «Предмет» ліворуч (T), одне клацання по речі.";
+  return "";
 }
 
 // The window has just opened with «Стійки» on and the frame has a thing of the scene that went with the stands:
 // without these words it would be gone silently (the owner's cake).
 function thingsOffHintText(th) {
   const what = th.free === 1 ? "окрему річ" : `окремі речі (${th.free})`;
-  return `Разом зі стійками прибрано й ${what}, що стоїть у кадрі. Потрібна? Поставте галочку «Лишати предмети» вгорі або клацніть по ній інструментом «Предмет» ліворуч (T).`;
+  return `Разом зі стійками прибрано й ${what}, що стоїть у кадрі. Потрібна? Клацніть по ній інструментом «Предмет» ліворуч (кнопка з тортом, T): одне клацання, без пензля.`;
 }
 
 // A recompute answers that a clicked point hits nothing any more ("missed": the outlines of the things moved with
@@ -3734,16 +3720,10 @@ async function openInteractiveWorkspace() {
       // The stands tick is remembered from the last photo (4.18.0): when the window opens with it, that is said -
       // things at the borders of the frame are gone, and the user did not ask for it this time.
       const standsNote = untouched && standsEnabled ? "Стійки прибираються: галочка «Стійки» стоїть, як ви її лишили." : "";
-      // ...and what became of the things of the scene (4.22.0): with the tick «Предмети» how many stay, without
-      // it - that one went with the stands (the owner's cake) and how to get it back. Said in the strip as well:
-      // the note in the corner goes away by itself.
+      // ...and what became of the things of the scene (4.22.0): one went with the stands (the owner's cake),
+      // and how to get it back. Said in the strip as well: the note in the corner goes away by itself.
       const things = res.things || (res.stats && res.stats.things) || null;
-      let thingsNote = "";
-      if (untouched && standsEnabled && things && things.free > 0) {
-        thingsNote = thingsEnabled
-          ? `Предмети: ${thingsCountText(things.free)} лишаю в кадрі (галочка «Лишати предмети»); зайве прибере клацання інструментом «Предмет» ліворуч (T).`
-          : thingsOffHintText(things);
-      }
+      const thingsNote = untouched && standsEnabled && things && things.free > 0 ? thingsOffHintText(things) : "";
       const openNote = [autoNote, standsNote, thingsNote, smokeNote].filter(Boolean).join(" ");
       if (openNote) showPreviewNote(openNote, smokeNote || thingsNote ? 12000 : 8000);
       if (thingsNote) sayInWindow(thingsNote);
@@ -4059,8 +4039,10 @@ async function commitApplyPayloadToPhotoshop(payload) {
     if (tm) timeNote += `${timeNote ? " · " : " "}${fillTimeText(tm)}`;
     if (timeNote) timeNote += ".";
     const why = tm && tm.fallback && (tm.fallback.lama || tm.fallback.matting);
+    // (the specks on dark clothes are closed at «Застосувати» only, and the window never showed them: said here)
+    const speckNote = Number(st.cloth_specks) > 0 ? ` З темного одягу прибрано смітинок: ${Number(st.cloth_specks)}.` : "";
     setFooterStatus(`✓ Шар створено (${gpuLabel}, ${bitDepth}-bit${maskNote}, змінено ${chPx.toLocaleString("uk-UA")} пкс, сесія ${totalSec} с).` +
-      timeNote + (why ? " " + cpuFallbackText(why) : ""), "success");
+      speckNote + timeNote + (why ? " " + cpuFallbackText(why) : ""), "success");
     probeHealthSilent();
   } catch (err) {
     setFooterStatus("Помилка запису шару у Photoshop: " + (err && err.message ? err.message : String(err)), "error");
@@ -4672,8 +4654,8 @@ function initEvents() {
     await sendDressPreviewUpdate();
     if (el("dlgHoverHint")) {
       el("dlgHoverHint").textContent = dressSmoothEnabled
-        ? "✓ Рівняння одягу увімкнено"
-        : "Рівняння одягу вимкнено (повзунок у налаштуваннях неактивний)";
+        ? "✓ Рівняння одягу увімкнено: зморшки рівняються, а світлі смітинки з темного одягу зникнуть на шарі після «Застосувати». Галочка лишиться й на наступних фото."
+        : "Рівняння одягу вимкнено (повзунок у налаштуваннях неактивний). Галочка лишиться знятою й на наступних фото, доки ви її не поставите.";
     }
   });
 
@@ -4713,26 +4695,6 @@ function initEvents() {
     sayInWindow(standsEnabled
       ? "✓ Прибирати стійки: штативи, дроти, чорні штори й паркет по краях кадру буде стерто. Тіні людини лишаються. Галочка стоятиме й на наступних фото, доки ви її не знімете."
       : "Стійки, дроти й прилади лишаються в кадрі недоторканими. Галочка лишиться знятою й на наступних фото, доки ви її не поставите.");
-    recomputeExactNow();
-  });
-
-  // «Предмети» (4.22.0): of what «Стійки» takes away, the things of the scene stay. The user's own switch, kept
-  // with the settings like «Стійки» (see thingsEnabled). Without «Стійки» it changes nothing - and says so.
-  onCheck("dlgChkThings", () => {
-    thingsEnabled = !!el("dlgChkThings").checked;
-    updateSliderVisuals();
-    scheduleSaveSettings();
-    if (!standsEnabled) {
-      sessState.thingsNote = "";
-      sayInWindow(thingsEnabled
-        ? "«Лишати предмети»: галочку запам’ятано, але вона діє лише разом зі «Стійками» — зараз програма нічого не прибирає з кадру."
-        : "«Лишати предмети» вимкнено. (Галочка діє лише разом зі «Стійками».)");
-      return;
-    }
-    sessState.thingsNote = thingsEnabled ? "on" : "off";
-    sayInWindow(thingsEnabled
-      ? "✓ Предмети: те, що стоїть у кадрі окремо й не схоже на стійку (торт, стілець, іграшка), лишається — перераховую…"
-      : "«Лишати предмети» вимкнено: разом зі стійками прибирається все, що стоїть окремо від людини, — перераховую…");
     recomputeExactNow();
   });
 
@@ -4926,7 +4888,7 @@ function initEvents() {
     }
   });
 
-  // «Предмет»: one click on a thing leaves it in the frame, or takes it away (see thingsEnabled)
+  // «Предмет»: one click on a thing leaves it in the frame, or takes it away (see clickThing)
   if (el("dlgToolThing")) el("dlgToolThing").addEventListener("click", () => pickThingTool());
 
   el("dlgToolInvert").addEventListener("click", async () => {
