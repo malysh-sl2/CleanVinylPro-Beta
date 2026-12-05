@@ -2484,23 +2484,129 @@ second plugin next to the installed one and lose his presets.
     anything that tells dense crumple from a mottle; a name for the tick that was tried in his
     Photoshop.
 
+- **4.24.0** — a small thing cut by the border goes whole, «Рівняти одяг» takes the specks off dark
+  clothes and is on from the start, the tick «Лишати предмети» is gone; after his message of
+  2026-12-05 on reply #36 (section 1: his own result of `0Q5A0942`, made with 4.23.0, with ellipses).
+  Engine and panel; the server got the version number only.
+  - **Why the ring stayed.** The dust search leaves a strip along every border out: 12 px of its
+    working copy for spots (`pad_s`; 34.6 px on his 3840 x 5760 frames), 14 px of the full frame
+    for specks and hairs (`pad_b`). At the border the backdrop level it compares with is a guess,
+    and frames darken there. The ring (20 x 58 px, at the left border) was marked only where it
+    lies beyond the strips - 977 px of marks in its box - and the fill, reading the rest as
+    backdrop, left it nearly whole (run here without the rule: 425 of 745 dark px stay).
+  - **The rule** (`_border_reach`, `BORDER_REACH_*`; called at the end of `_detect_spots_mask`, which
+    keeps what both searches found inside their strips: `strip_s`, `strip_f`). A piece of the strip
+    is marked, with the margin every mark gets, when
+    - it hangs together with a mark beyond the strip - the search has hold of the thing (else
+      `alone`: nothing vouches for it; most pieces are that);
+    - it is no longer than `BORDER_REACH_MAX` (0.03 of the long side) either way (else `large`: the
+      edge of the paper, a wall, a darkening of the frame);
+    - the thing ENDS there (else `part`): in a ring of 6 px beside everything painted in one piece
+      - the new part and every mark that hangs with it - no patch over `BORDER_REACH_OPEN` (12 px)
+      departs from the ring's level by half of the piece's own depth (at least 4 levels). Of a
+      thing larger than the search can see only the rim is found, and painting the rim bites
+      into it.
+    What the person, the gear, the smoke protect is cut out of the new mark as out of any.
+    Tried and dropped: no `part` test (it bit into a black box and a rod cut by the border on his
+    `2.jpg`, and into the end of a cable on `0Q5A3384`); judging the piece's own marks only (the
+    cable end went: every mark that hangs with the painted part must count); asking the shadow
+    map (a small dark thing on a lit backdrop IS shadow in that map: the ring reads 165 of 255).
+    On `0Q5A0942` (LightLama(0), as the panel sends it): the ring's box x 0..140, y 4960..5120 has
+    745 px under 200 in the frame and none under 225 after; 2430 px of marks. Either strip alone
+    takes it there (`strip_s` zeroed: 1 px under 225; `strip_f` zeroed: the same marks but one
+    pixel) - the two searches both see a thing like that. Without the margin a rim stays (226).
+    On all twelve of his frames 57 pieces are taken on the twelve frames, every one viewed (frame, marks,
+    result): dust, hairs and the ends of dashes at the borders (11 each on `1.jpg`, `2.jpg` and
+    `0Q5A2507`, 8 on `0Q5A3384`, 1..3 on the others, none on `3.jpg`; +65..2069 px of marks a
+    frame); the last 12 px of a light streak on `0Q5A3411` that the search had marked up to the
+    strip; a block of plain floor on `0Q5A2507`; and on `0Q5A3522` 978 px at the corner of a lamp
+    at the top border that «Стійки» takes away (in part, with the stand-ins here: the remnant is
+    there with the rule off too). `part` leaves alone the black box and the rod of `2.jpg`, the
+    cable end of `0Q5A3384` (17 pieces there) and the softbox of `0Q5A0942` (14).
+  - **Why the specks stayed.** The clothing tool evens what is broad - creases, stains - and keeps
+    what is fine on purpose: weave, stitches, buttons. A speck of lint is fine. The clothing mask
+    is 1.00 on the black polo (the belief "the mask skips near-black clothes" was wrong).
+  - **The speck search** (`_cloth_specks`, `CLOTH_SPECK_*`; the story above `CLOTH_SPECK_ON` tells
+    every rule with the frame it came from) works on the full frame, inside the clothing mask
+    (>= 0.5), and takes a light dot that is small (<= 0.0042 of the people's height: 17.8 px on
+    that frame), stands out of the cloth under it (4.5 sigma of that cloth and 6 levels), on DARK
+    GREY cloth (<= 100, channels <= 16 apart), does not shine (< 190), and is alone. It is none
+    when: more than 72 candidates lie within three sizes (`many`), four others lie on one line
+    through it - and then they are the row as well (`row`), others there are about as large
+    (`alike`), the place is uneven (`busy`), the cloth is light or coloured (`light`, `colour`),
+    what it adds is a colour (`tint`: a dot of blue light from a phone on `3.jpg`), the cloth is
+    not darker on all 24 rays or it is too large with its skirt (`wide`), a line runs through it
+    (`line`), something light lies right beside it (`part`), it reaches where the cloth is not
+    ironed (`border`), two cloths meet around it (`step`: a bump of an edge on `0Q5A3413`), lit
+    warm pixels are close (`skin`: on `0Q5A3413` a FINGERNAIL went - a hand in the shade is cloth
+    to the mask).
+    The fill (`_fill_specks`): the tone is the weighted average of the cloth right around the
+    hole, and on it lies the fine grain of the cloth beside it (a flat patch shows on a lit
+    weave). The layer shows the patches whole.
+    Where: at «Застосувати» and in the one-shot way (`process`), as a part of the clothing stage,
+    BEFORE the ironing (which then reads clean cloth). NOT in the pictures of the window: a speck
+    is under a pixel there. Under the eraser nothing is looked for; with a selection, inside it
+    only (`keep_small`). `stats["cloth_specks"]` counts them, and the panel says the number.
+    Tried and dropped (do not repeat): a mask of everything worn instead of the clothing mask
+    (stitches, lit edges, hairs on a red dress, sugar pearls, bracelet links closed);
+    `cv2.inpaint` on float planes (checkered patches); a plain fill (a flat patch); a "calm
+    place" test; "touches a longer candidate"; a row that counts only strong others; reading the
+    top of a speck from a blurred copy.
+    On `0Q5A0942`: 17 specks close (228 candidates: 111 `row`, 50 `busy`, 18 `wide`, 16 `colour`,
+    7 `alike`, 4 `light`, 3 `line`, 1 `border`, 1 `skin`). Of the TEN ellipses he drew on the
+    polo, six hold a closed speck (the crumb on the shoulder seam among them); eleven more close
+    outside them. Four ellipses stay as they were: two dots near the outline of the figure - the
+    clothing mask reaches a half only 11..16 px inside the outline there, and within 18 px of a
+    white backdrop the median under a dot reads `light`; a dot on the lit edge of the sleeve
+    (`row`: seven candidates lie along that edge); a curled fibre (a loop of 12 px: `wide`).
+    And two bits of the faint highlight on the rim of a black BUTTON close (2176, 3309 and
+    2184, 3324; 17..18 levels): nothing tells them from specks - the measure of the `line` rule
+    is 0.14..0.17 of the peak for them and 0.15..0.20 for four real specks. Told to him.
+    On the eleven older frames 2, 9, 0, 0, 1, 0, 3, 8, 2, 0, 0 close (`0Q5A3411`, `1`, `2`, `3`,
+    `0Q5A2507`, `0Q5A3384`, `0Q5A3413`, `0Q5A3417`, `0Q5A3522`, `0Q5A3534`, `0Q5A3610`), every one
+    viewed. Doubtful among them, left as they are: bits of light hairs over dark cloth on
+    `0Q5A3411` (1517, 1509; 1510, 1523) and `0Q5A3417` (1842, 1740; 1845, 1776), three dots of a
+    faint regular pattern on a dark thing on `0Q5A3413` (2449, 3081; 2407, 3090; 2305, 3095), one
+    glint of a black strap on `0Q5A3522` (2475, 2839).
+  - **«Рівняти одяг» is the user's own switch** (`dressSmoothEnabled` of `main.js`, true at the
+    start). Up to 4.23.0 it was a value of the preset and every built-in preset carries it off:
+    the automatic preset switched it off on each photo. Now: saved as `dressOn`, sent with every
+    set of values (`normalizedPresetConfig` puts it into what a preset sends), in no saved preset,
+    set by no preset; settings of 4.23.0 and older (no `dressOn`) open with it ON whatever their
+    `cfg.dressSmooth` says; a backup carries it. The strength is still the preset's.
+    `presets_defaults.json` still says `dressSmooth: false` in all ten (nothing reads it for the
+    switch; the settings test asserts both). The selection mode («У виділенні», `/process`) sends
+    the switch as it always did: with it on by default a selection that holds clothes is ironed
+    and its specks close - told in the manual.
+  - **The pill «Лишати предмети» is gone**: no element, no state (`thingsEnabled`), no `keepThings`
+    in any request, `thingsOn` of saved settings neither read nor written. The tool «Предмет» is
+    as it was. The engine and the server still understand `keepThings` (the checks `things` and
+    `click` still ask it of them).
+  - **Checks.** `specks` (2 results) on a drawn dark garment at the size of his people
+    (`_lint_frame`): what is a speck - nine things go, and each rule has a thing that only it
+    holds (without the rule that thing is taken); how a speck is closed. `lint` (1): the one-shot
+    way and Apply close all ten and say so, nothing else differs from the run without the search
+    by more than a level, the switch, a selection, the eraser. `reach` (2): the rule on drawn
+    maps at each border; a drawn high-key frame with a ring, a loop, an eye, a hook and a soft
+    smudge. 65 results now. The panel: 172 scenarios, 141 cases.
+    `tests/try_defects.py` holds the 39 defects of 4.24.0 (23 of the speck rules, 8 of the border
+    rule, 8 of the panel). The first run caught 35 of 38, and reading every failed line found
+    more: see section 3, «Checks».
+  - **`tools/owner_frames.py`**: `panel_params` sends `dressSmooth` true, as the panel does.
+  - NOT built: specks nearer to the outline than the clothing mask reaches; specks on coloured or
+    light cloth, denim, knitwear; fibres and loops; anything that tells the faint ring of a
+    button from two specks; a thing that lies wholly inside the border strip.
+
 ## 3. Current state — update this at the end of every session
 
-> **IN PROGRESS (2026-12-05, the agent of the first session): 4.24.0 is being built and is NOT released.**
-> The owner's message of 2026-12-05 (section 1, the last entry) asks four things. All four are built:
-> - specks on dark clothes (`_cloth_specks`, `_fill_specks` of `engine.py`, the story above
->   `CLOTH_SPECK_ON`), in the clothing stage of `process` and of Apply; checks `specks` and `lint`;
-> - the ring at the border (`_border_reach`, the story above `BORDER_REACH_MAX`); check `reach`;
-> - «Рівняти одяг» on by default and the user's own switch (`dressSmoothEnabled` of `main.js`); the pill
->   «Лишати предмети» gone; both panel tests rewritten (172 scenarios, 141 cases);
-> - the version numbers say 4.24.0, the manual, README and `tests/README.md` describe it,
->   `tests/try_defects.py` holds the defects of 4.24.0.
-> On his frame `0Q5A0942` (as the panel sends it): the ring goes (745 dark px -> 0), 17 specks close - in 6
-> of the 10 ellipses he drew on the polo; two dots near the outline, one on the lit edge of the sleeve and a
-> curled fibre stay, and two bits of the faint highlight of a button close that should not.
-> NOT done: `CleanVinylPro2.zip` and the `.ccx` are still the builds of 4.23.0 (rebuild: section 4), the
-> full run of the checks, the tag, the release, PR #1, sections 1-4 of this file, the reply.
-> Do not release from this state without the full run (`tests/run_checks.py`, all groups, in a copy).
+> **IN PROGRESS (2026-12-05, the agent of the first session): the release run of 4.24.0 is going.**
+> Everything of 4.24.0 is built and described: section 2, «4.24.0» (what, why, the numbers on his
+> frames); the manual, README, `tests/README.md`; `CleanVinylPro2.zip` and the `.ccx` are the builds of
+> 4.24.0; `tests/try_defects.py` holds its 39 defects (39 of 39 caught, second run).
+> What this note waits for: the full run of `tests/run_checks.py` in a copy of the tree, then the tag
+> `cvp2-v4.24.0`, the pre-release, PR #1, the rest of this section, reply #37.
+> If you find this note: look whether the tag exists (`git tag | tail -1`, `gh release list`). If not,
+> run the checks yourself (section 4) and release; if yes, only this section and the reply are missing.
 > If you find this note, read the rest of section 3 as the state of 4.23.0 and finish from here.
 
 _Last updated: by the agent of the first session, after reply #36 (2026-12-04). The last release is 4.23.0:

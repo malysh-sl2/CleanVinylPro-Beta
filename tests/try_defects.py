@@ -111,7 +111,7 @@ DEFECTS = [
      "core_mask_u8, keep_small=sel_out)\n", "core_mask_u8, keep_small=None)\n"),
     ("lint: «Застосувати» does not say how many specks it closed", "lint", ENGINE,
      "                    \"cloth_specks\": cloth_specks,  # how many specks were closed on the clothes\n", ""),
-    ("lint: the specks are closed whether «Рівняти одяг» is on or off", "lint", ENGINE,
+    ("lint: the clothing stage of «Застосувати» runs whether «Рівняти одяг» is on or off (specks close with the switch off)", "lint", ENGINE,
      "                if dress_smooth and dress_strength > 0 and sess.get(\"dress_s\") is not None:\n",
      "                if dress_strength > 0 and sess.get(\"dress_s\") is not None:\n"),
     # ==== 4.24.0. A small thing that the border of the frame cuts goes whole. (The same frame: «дись у низу справа

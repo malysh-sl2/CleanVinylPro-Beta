@@ -1907,10 +1907,11 @@ def check_specks():
     if int(changed[~near].max()) != 0:
         ys, xs = np.nonzero((changed > 0) & ~near)
         bad.append(f"nothing but the specks may change: {ys.size} px changed further than 9 px from them, e.g. at ({xs[0]}, {ys[0]})")
-    if alpha is None or float(alpha[changed > 1].min(initial=1.0)) < 0.5 or float(alpha[~near].max()) > 0.0:
-        bad.append("the layer must show the closed specks and nothing else: "
-                   + ("no alpha" if alpha is None else f"alpha down to {alpha[changed > 1].min(initial=1.0):.2f} on a changed pixel, "
-                      f"{alpha[~near].max():.2f} away from them"))
+    if alpha is None or float(alpha[changed > 1].min(initial=1.0)) < 0.5:
+        bad.append("the layer must show every pixel of a closed speck: "
+                   + ("it shows nothing" if alpha is None else f"it is {alpha[changed > 1].min(initial=1.0):.2f} on a changed pixel"))
+    if alpha is not None and float(alpha[~near].max()) > 0.0:
+        bad.append(f"the layer of the specks must show nothing but the specks: it is {alpha[~near].max():.2f} further than 9 px from them")
     # the patch has the grain of the cloth (a flat patch on a lit weave shows)
     hp = lambda im: lum(im) - cv2.GaussianBlur(lum(im), (0, 0), 1.2)  # noqa: E731
     cloth = cv2.erode(core, np.ones((41, 41), np.uint8)) > 0           # (the dot at the rim is left out: the outline is no grain)
