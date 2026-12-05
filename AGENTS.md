@@ -636,6 +636,15 @@ written here and in the repository.
   nor about the folds of the jeans that reply #36 said are not ironed.
   Read from this, not said by him: he zooms to 100 % and looks at dots of 3 px; he has «Рівняти одяг» on
   for every frame and was switching it on by hand each time.
+  4.24.0 answers it (reply #37; section 2, «4.24.0»): the ring goes; «Рівняти одяг» takes light specks
+  off dark clothes at «Застосувати»; the switch is on from the start and stays as he leaves it; the tick
+  is gone, the cake button stays. No option card: four plain wishes. What the reply said plainly: of his
+  ten ellipses on the polo six are cleaned, and why the other four stay (two dots near the outline of
+  the figure, one on the lit edge of the sleeve, a curled fibre); that the window does not show the
+  specks, only the layer after «Застосувати»; that two bits of a button's highlight close that should
+  not; that "half taken" of reply #36 was wrong. With a picture of his own frame (the frame, his result
+  of 4.23.0 with his ellipses, the result made here: the ring, the polo 1:1, two places enlarged).
+  Asked for: his result of this frame made with 4.24.0.
 
 ## 2. What is in the repository
 
@@ -2602,30 +2611,19 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
-> **IN PROGRESS (2026-12-05, the agent of the first session): the release run of 4.24.0 is going.**
-> Everything of 4.24.0 is built and described: section 2, «4.24.0» (what, why, the numbers on his
-> frames); the manual, README, `tests/README.md`; `CleanVinylPro2.zip` and the `.ccx` are the builds of
-> 4.24.0; `tests/try_defects.py` holds its 40 defects (all caught: 39 in the second run, one alone).
-> What this note waits for: the full run of `tests/run_checks.py` in a copy of the tree, then the tag
-> `cvp2-v4.24.0`, the pre-release, PR #1, the rest of this section, reply #37.
-> If you find this note: look whether the tag exists (`git tag | tail -1`, `gh release list`). If not,
-> run the checks yourself (section 4) and release; if yes, only this section and the reply are missing.
-> If you find this note, read the rest of section 3 as the state of 4.23.0 and finish from here.
+_Last updated: by the agent of the first session, after reply #37 (2026-12-05). The last release is 4.24.0:
+a small thing that the border of the frame cuts goes whole, «Рівняти одяг» takes the specks off dark
+clothes and is on from the start, the tick «Лишати предмети» is gone (the tool «Предмет» is as it was)._
 
-_Last updated: by the agent of the first session, after reply #36 (2026-12-04). The last release is 4.23.0:
-a dark softbox at the border goes with its stand, «Рівняти одяг» keeps the texture of textured cloth, and
-the tick of 4.22.0 is called «Лишати предмети» (the tool «Предмет» is as it was)._
-
-- **Released:** 4.23.0, tag `cvp2-v4.23.0` (commit `8451e11`), as a pre-release (2026-12-04). Direct download:
-  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.23.0/CleanVinylPro2.zip` (567,310 bytes).
-  (4.22.0, the last version known to run in his Photoshop, stays at
-  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.22.0/CleanVinylPro2.zip` (558,022
-  bytes). 4.23.0 differs from it in the engine and in words of the window; `server.py` and the
-  three `.bat` are the same files but for the version number, so the start of the server and the
-  guard are those he already runs.)
-  Reply #36 came with a picture of his own frame, shown in his viewer and never committed
-  (`_local/0Q5A0942_4.23.0.jpg`: the side with the softbox, the jeans at full size, both legs -
-  the frame, his result of 4.22.0, the result of 4.23.0 made here).
+- **Released:** 4.24.0, tag `cvp2-v4.24.0` (commit `a4d9ae9`), as a pre-release (2026-12-05). Direct download:
+  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.24.0/CleanVinylPro2.zip` (580,902 bytes).
+  (4.23.0, the last version known to run in his Photoshop, stays at
+  `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.23.0/CleanVinylPro2.zip` (567,310
+  bytes). 4.24.0 differs from it in the engine and in the panel; `server.py` and the three `.bat`
+  are the same files but for the version number.)
+  Reply #37 came with a picture of his own frame, shown in his viewer and never committed
+  (`_local/0Q5A0942_4.24.0.jpg`: the ring at the border, the polo at full size, two places enlarged -
+  the frame, his result of 4.23.0 with his ellipses, the result of 4.24.0 made here).
 - **Owner's progress:** 4.2.0 to 4.12.0 have been installed and work on his PC (program in
   `D:\Plugin Photoshop\CleanVinylPro2`, models in `D:\model AI fotoshop`, LaMa on `CUDAExecutionProvider`,
   Python 3.12.10). So the `.bat` files, the installer, the GPU, the real models and the panel HAVE run on
@@ -2708,6 +2706,12 @@ the tick of 4.22.0 is called «Лишати предмети» (the tool «Пр�
   message (reply #36). Read from it: he cleans high-key frames too, with the lamp in the frame;
   the clothing tick is on; his preset there was not found by trying (the stand-in silhouette is a
   polygon - section 4), the faults show with «Дальній план».
+  On 2026-12-05, after reply #36 (section 1): **4.23.0 runs in his Photoshop** - his own result of
+  `0Q5A0942`: the softbox is gone with the real fill (no pixel under 240 in its place), the jeans
+  keep 98 % of their mottle. He said nothing about either. Four wishes: the ring left at the border,
+  lint on dark clothes, the clothing switch on by default, the tick at the top not needed. 4.24.0
+  answers that message (reply #37). Read from it: he works with the mixer brush on (the ring of his
+  result is matched here only with `mixOn=True mix=50`), zooms to 100 % and marks dots of 3 px.
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -2715,9 +2719,60 @@ the tick of 4.22.0 is called «Лишати предмети» (the tool «Пр�
   dots → Uninstall; the same list opens from Photoshop with Plugins → Manage Plugins) is in section 6 of
   the manual since 4.8.0. Whether his Creative Cloud shows these names in English or in Ukrainian is not
   known.
-- **Checks:** the quick run of `tests/run_checks.py` on 2026-12-04 (the clock of the sandbox), with
-  NumPy 2.4.6 and OpenCV 5.1.0, set up as in section 4, in a copy of the tree of `f98ce42`: ALL
-  CHECKS PASSED, 60 results in 2300 s. One of the 60 was a skip that still counts as a result: the
+- **Checks:** the quick run of `tests/run_checks.py` on 2026-12-05 (the clock of the sandbox), with
+  NumPy 2.4.6 and OpenCV 5.1.0, set up as in section 4, in a copy of the tree of `cf61d00` (made
+  with `git archive`, `tests/node_modules` linked in): 64 of 65 results passed in 2802 s - the
+  172 scenarios of the window test and the 141 cases of the settings test among them. New groups:
+  `specks` (2), `lint` (1), `reach` (2).
+  The one that failed was `http`, by the check's own fault: the stats of an answer carry a new
+  key (`cloth_specks`), and the comparison with the server of v3.2.1 did not know it (pixels and
+  everything else equal). The check was taught the key - it must be 0 in the legacy regime - and
+  `http` passed on the final tree (108 requests, 67 s). Between `cf61d00` and the tag (`a4d9ae9`)
+  only `tests/run_checks.py` differs. So no single run printed "ALL CHECKS PASSED" for the tree
+  of the tag: 64 on `cf61d00`, and `http` again at the end.
+  THE FIRST RELEASE RUN FAILED AT ONCE, in `process`: the border rule changed pixels in the legacy
+  regime too, where the engine must give the pixels of v3.2.1. A rule that marks, fills or tones
+  anything needs a word in the request that switches it off (`borderReach` here), and `_legacy` of
+  `run_checks.py` must say it; a new key in the stats must be named in `check_http` (`split`,
+  `norm`). The speck stage needs no word: it is a part of `dressSmooth`. Run `process`, `session`
+  and `http` FIRST after such a change (4 minutes), not at the end of 47.
+  Deliberate defects for what is new in 4.24.0 (`tests/try_defects.py`): 40. Eighteen asked of
+  `specks` (one of them of `lint` as well), five of `lint`, nine of `reach`, eight of the panel -
+  named one by one in `tests/README.md`. The first run (38 defects then, in a copy) caught 35.
+  What the three that passed showed, and what reading EVERY failed line of the others showed
+  (`--keep=DIR` writes the whole output of each run - new in this version):
+  - «anything above the grain is a candidate»: the drawn dot of 4.5 levels was held by the second
+    rule as well (4.5 sigma of the grain: 5 levels). Each of the two now has a thing only it
+    holds - a dot on a patch without grain, a dot on a patch of coarser grain - and a defect;
+  - «what the fine search found at the top and the bottom border is not kept»: the hook and the
+    eye are seen by BOTH searches, and either strip alone takes them - as on his frame, where
+    either takes the ring. A soft smudge is seen by the search for spots only: drawn, and the
+    defect is about that strip now. NOT closed: `strip_f`, the strip of the fine search. No drawn
+    thing needs it (a hair that runs to the border is marked to the border by the search itself;
+    a speck on the edge of the strip is covered by the margin of its mark; on a frame larger than
+    the working copy likewise). Of his frames only `0Q5A0942` was run without it: the same marks
+    but one pixel;
+  - «the piece is marked without the margin»: no dark pixel was left, a faint rim was. The check
+    now asks for the darkest pixel where the thing was (240 on a backdrop of 250; 235 at the
+    skirt of the smudge);
+  - the dot «at the outline» was held by the rule for two cloths too: a dot where the clothing
+    mask ends ON plain cloth was drawn (row 712 of that frame; the check asserts the row);
+  - «the top border must be treated like the left one» was said falsely whenever a defect added
+    marks: OpenCV's round structuring element is not the same shape turned by a quarter. The
+    comparison allows 5 % of the added pixels now;
+  - a light dot on WHITE cloth is held by «it shines» as well as by «light cloth»: the band is
+    light grey now; a patch 2.3 times as grainy is left out by the clothing mask itself (the
+    texture rule): the coarse patch is 1.7 times; a smudge twice as deep (40 %) is not found by
+    the search at all.
+  The second run, on the final checks: 39 of 39 in 1303 s; the fortieth («a request cannot switch
+  the rule off») was added after the failed release run and caught alone. After the second run
+  two messages of `specks` were reworded and `borderReach` was added - the engine's rules did not
+  change.
+  NOT closed, besides `strip_f`: the merge of the patches into the layer where the layer of the
+  ironing is below 1 (the clothing mask between 0.5 and 0.7: on drawn frames the layer is whole
+  wherever a speck qualifies; on his frame 0.6 % of the speck pixels lie there, the least 0.94).
+  The release run of 4.23.0, for the record: the quick run on 2026-12-04, in a copy of the tree of
+  `f98ce42`: ALL CHECKS PASSED, 60 results in 2300 s. One of the 60 was a skip that still counts as a result: the
   copy was made with `git archive` and `tests/node_modules` was not linked into it, so the window
   test said SKIPPED. The group `plugin` then ran in the working tree: 170 scenarios of the window
   test and 134 cases of the settings test passed (442 s).
@@ -2947,6 +3002,43 @@ the tick of 4.22.0 is called «Лишати предмети» (the tool «Пр�
   4.12.0: 45, at `8b620e2`; 4.11.0: 30, at `07e8995`; 4.10.0: 54, at `64700aa`; 4.9.0: 35, at `78a08b8`;
   4.8.0: 71, at `0f4cb46`; 4.7.0: 29, at `c3be3ed`; 4.6.0: 34, at `50bae15`; 4.5.0: 71 and 4.4.0: 41, never
   committed); their checks are still in `tests/run_checks.py`.
+- **Decided by the agent alone for 4.24.0** (no option card: four plain wishes; change any of it if
+  he says otherwise):
+  - "the cord at the bottom right" is the ring at the bottom LEFT: nothing else is left on that
+    frame, and one of his ellipses is on it. The reply says so, so that he can correct it;
+  - the border rule is narrow on purpose: the search must have hold of the thing beyond the strip,
+    the thing is small, and it ends there. A thing that lies wholly inside the strip (0.6 % of the
+    long side) stays, as before; so does the end of anything larger;
+  - the specks are a part of «Рівняти одяг» - no tick, no slider of their own: he asked for the
+    clothes to be cleaned and has that switch on. Only on DARK GREY cloth, only what is alone: a
+    speck that stays costs him a stroke of the healing brush, a stitch or a nail that goes costs
+    his trust. Every doubt was decided for "it stays";
+  - they are closed at «Застосувати» and in the one-shot way, not shown in the window (under a
+    pixel there); the panel says how many. If he wants to see them before applying, that is a
+    new, slower preview - not offered;
+  - four of his ten ellipses stay and the reply names each: nearer to the outline the clothing
+    mask ends (and a median beside a white backdrop is not the cloth), the dot on the lit edge is
+    a row to the search, the loop of fibre is a line. Cures for the first exist (a zone of its
+    own for the specks) and were not built without his real silhouette;
+  - the two bits of a button's highlight that close on his frame are told to him, not cured: no
+    measure tells them from four real specks of that frame (section 2);
+  - the clothing switch starts ON for everyone, also for a PC where 4.23.0 left it off: he said
+    "on by default", and until now nobody could keep it on. Off stays off from then on;
+  - the selection mode follows the switch, as it always did: with the new default a selection
+    over clothes irons them. Told in the manual; not given a switch of its own;
+  - the pill is removed, not hidden: its state, its messages and `keepThings` in the requests go
+    with it. The engine and the server keep the word (old panels, the checks).
+- **Not run in Photoshop yet (4.24.0):** all of it. In particular:
+  - what the real fill paints where the ring was (here a stand-in that reads only what lies
+    outside the mask: 0 px under 225);
+  - the specks with his real silhouette and clothing mask: which of his ellipses close THERE, and
+    whether something closes that should not (hair over dark cloth, a button, a pattern);
+  - the footer line «З темного одягу прибрано смітинок: N.» and the pill of the clothing switch
+    in his window; the switch after the update and after a restart of Photoshop;
+  - the top bar without the pill.
+- **Seen in his Photoshop (4.23.0), one result** (2026-12-05, section 1): the softbox of `0Q5A0942`
+  is gone and its place is clean with the real fill; the jeans keep their mottle. Still not seen:
+  the gear rule on another frame, another textured cloth.
 - **Decided by the agent alone for 4.23.0** (no option card: three plain complaints; change any of
   it if he says otherwise):
   - the softbox goes without a question - «не забирає збоку повністю» is the complaint; a lamp he
@@ -2967,14 +3059,6 @@ the tick of 4.22.0 is called «Лишати предмети» (the tool «Пр�
   - the tick was renamed, not removed and not switched on: it does what it did, its saved value
     (`thingsOn`) is read as before, and it stays OFF after an update until he ticks it. The
     explanation is one sentence - "the cake button, done by the program itself on every photo".
-- **Not run in Photoshop yet (4.23.0):** all of it. In particular:
-  - what the real fill paints where the softbox stood (7.6 % of the frame at the border; here the
-    wall beside it is continued - section 5a of the engine - and the place is clean on a white
-    wall; a wall with a gradient or a shadow there was not seen);
-  - the rule with his real silhouette: it needs the softbox not to touch the person with the band;
-  - the jeans with his real clothing mask (here the mask follows a polygon silhouette);
-  - any other textured cloth: melange knit, tweed, a pale print - none of his frames has one;
-  - the pill with the longer caption (about 45 px wider) in his top bar.
 - **Seen in his Photoshop (4.22.0), by his words alone** (2026-12-04, section 1): the tool «Предмет»
   keeps a thing and brings it back; the tick is seen at the top of the window. Not known: which
   frame he tried it on, whether the tick was ever put, how long a click takes, the pointer.
@@ -3532,19 +3616,29 @@ the tick of 4.22.0 is called «Лишати предмети» (the tool «Пр�
   - the installer runs raised, and under another Administrator account it registers the launch
     for that account.
 
-### Open questions (ask when he reports on 4.23.0)
+### Open questions (ask when he reports on 4.24.0)
 
-- **New with 4.23.0.** Reply #36 asked for two things: his result of `0Q5A0942` made with 4.23.0,
-  and a frame of any other cloth that comes out blurred or not ironed. To be read from his next
-  message, not asked:
-  - is the softbox gone on his PC, and is its place clean with the real fill?
+- **New with 4.24.0.** Reply #37 asked for one thing: his result of `0Q5A0942` made with 4.24.0.
+  To be read from his next message, not asked:
+  - is the ring gone on his PC, and is its place clean with the real fill?
+  - how many specks does HIS panel say, and which of his ellipses are clean in his result (his
+    clothing mask is not the one here)? Compare his layer with the frame inside the polo:
+    connected pieces of |result - frame| > 10 of a few pixels are closed specks;
+  - did something close that he wanted - a button, a stitch, a hair on dark cloth? Then the
+    frame, and a rule with a witness in `_lint_frame` before anything else;
+  - does he want the dots near the outline and the fibres gone as well? The first is a zone for
+    the specks that reaches nearer to the outline than the ironing does (needs his silhouette to
+    judge); the second is another search (lines), not this one;
+  - is the clothing switch on after the update, and does it stay as he leaves it?
+- **From 4.23.0.** Answered in part by his result of 2026-12-05: the softbox is gone, its place is
+  clean, the jeans keep their mottle. Not answered:
   - did something dark at a border go that he wanted (one click keeps it; if it happens on
     ordinary frames, read the frame before touching the rule)?
   - are the jeans right now - or does he want the folds gone as well? Then say again what this
     stage cannot do, and weigh the next step of section 2, «4.23.0»;
   - is cloth that 4.22.0 ironed well ironed less now (taken for textured: dense crumple, a
-    melange)? `DRESS_CALM` decides; ask for the frame;
-  - does he understand the tick now - and does the longer caption fit his top bar?
+    melange)? `DRESS_CALM` decides; ask for the frame.
+  (The tick he did not understand is gone in 4.24.0.)
 - **From 4.22.0.** Answered by his message after reply #35: the tool «Предмет» works. Reply #35
   had asked for one thing - the frame with the cake, if neither the
   tick nor the click keeps it (or keeps it badly) - and repeated the two requests of reply #34
@@ -3722,9 +3816,28 @@ the tick of 4.22.0 is called «Лишати предмети» (the tool «Пр�
 
 ### Known limits of the image processing
 
+- The specks on clothes (4.24.0, a part of «Рівняти одяг», at «Застосувати» and in the one-shot way
+  only). Taken: a light dot alone on DARK GREY cloth, up to 0.42 % of the people's height. Left on
+  purpose: every speck on light or coloured cloth, on denim and knitwear (the clothing mask leaves
+  those out); within about 20 px (24 MP) of the outline of the people - the clothing mask reaches
+  a half 11..16 px inside the outline, and beside a white backdrop the median under a dot is no
+  cloth; a dot on a line of others (stitches, the bits of a lit edge), among many, beside lit skin
+  or fair hair or red cloth; fibres, threads, loops; dark specks. Known to close wrongly: bits of
+  the faint highlight on the rim of a dark button (`0Q5A0942`), bits of light hair over dark cloth
+  (`0Q5A3411`, `0Q5A3417`), dots of a faint pattern on a dark thing (`0Q5A3413`), a glint of a black
+  strap (`0Q5A3522`) - each a few pixels, 12..25 levels; the eraser of the window keeps a place. A
+  crumb on a seam goes and leaves the seam flat under it (the patch has the tone around it, not
+  the ridge). The count of the panel is of what closed, not of what there is.
+- A small thing cut by the border (4.24.0). Taken whole when the dust search marked a part of it
+  beyond its border strip (34 px on a 24 MP frame), it is no longer than 3 % of the long side and
+  ends there. Left: a thing that lies wholly inside the strip; a thing only the gear rules see
+  (a dark blob the search takes for a shadow - a soft blob 40 % deep is not found at all); the
+  end of anything larger (a box, a rod, a cable), which «Стійки» takes or leaves as before. On
+  `0Q5A3522` it takes 978 px off the corner of a lamp at the top border that «Стійки» removes
+  only in part.
 - The things of the scene (4.22.0, only with «Прибирати стійки»). What may stay is decided on the
-  label map of the 1024 copy, by what the matting network drew. The tick «Лишати предмети»
-  («Предмети» in 4.22.0) keeps a lump
+  label map of the 1024 copy, by what the matting network drew. `keepThings` (the tick of 4.22.0
+  and 4.23.0; gone from the panel in 4.24.0, still understood by the engine) keeps a lump
   that touches no border, is drawn by the network but for 3 %, and has no long thin dark part: so
   it also keeps a second person who stands apart and a lamp whose pole does not show as thin and
   dark, and it does NOT keep a thing cut by the border, a thing that touches gear (the lump is
@@ -4358,6 +4471,35 @@ Read on 2026-11-29, for 4.21.0:
 
 ### Traps already paid for
 
+- **The sandbox can be replaced in the middle of a turn** (2026-12-05, between two steps: `/tmp`
+  empty, HEAD at the first commit of `main`, the working tree whole). The recipe at the top of this
+  section brings the branch back; what was committed and pushed is all that is sure - the venv,
+  the probes, the silhouettes under `/tmp` are gone. So: commit and push after every step that
+  holds (with the IN PROGRESS note of section 3 saying where it stands), and keep in this file
+  what cannot be re-made by a command (a polygon, a row of numbers, what was viewed).
+- **Probes of 4.24.0, to be written again in a few lines each** (they lived in `/tmp`):
+  the border rule - wrap `ENG._border_reach` (`ENG._border_reach.__func__` is the real function,
+  put back `classmethod(wrapper)`; the same works inside `RC._engine_const`), pass a list as
+  `tried`, keep the mask before and after: the pieces with their verdicts and what was added;
+  the specks - `ENG._cloth_specks(rgb 0..1, dress_mask, core_u8, found=[])` gives every candidate
+  with its verdict; through `process` the same by wrapping it. Run his frames with
+  `OF.panel_params("Дальній план", ["removeStands=True", "mixOn=True", "mix=50"])` and
+  `eng.lama_sess = H.LightLama(0.0)` (a fill that reads only what is outside the mask: what is
+  left is what was not marked). All twelve frames, both rules: 5 minutes.
+- **Count what he circled by the regions the green lines enclose** (`аа.jpg`: ten ellipses on the
+  polo, two pairs touching - nine green pieces). Connected components of the complement of the
+  green, without the one that holds the corner pixel. The numbers of this file were first wrong
+  by that ("eight marks", "seven of eight").
+- **A drawn high-key frame (wall at 250, grain 1) reads as smoke all over with `smokeOn=True`**
+  (`H.STD` has it on): the search then leaves the wall alone and a check of the dust search shows
+  nothing. `check_reach` runs with `smokeOn=False`, as the built-in presets do.
+- **The same straight thing may be marked to the border by the search itself**: a peg, a hair
+  that runs into the border - no witness for the border rule (the former way already takes it,
+  with `smokeOn=False`). Arcs are (a ring, a loop, a hook), and a soft smudge.
+- **`_engine_const` and a rule held by two lines of defence**: a check that says "rule X keeps
+  thing T" must show that T is taken without X (the constants of X switched off for one call).
+  Three of the first ten things of `_lint_frame` were held by a second rule as well.
+
 - A check that asks only for a status code lets a second line of defence hide the first. Three
   defects of 4.21.0 were not caught at first: a header longer than the data still gave 400 (from a
   later rule, with another text); a layer that came back for a closed window was not made at once -
@@ -4435,7 +4577,8 @@ Read on 2026-11-29, for 4.21.0:
   checkout meanwhile. Create the folder in an earlier step than the `start_process` that uses it as cwd.
   WITHOUT the link the window test says SKIPPED and still counts as a result: the release run of
   4.23.0 printed "ALL CHECKS PASSED (60 results)" with that line in it. Read the lines of the
-  group `plugin`, not the count - "170 scenarios pass" must stand there.
+  group `plugin`, not the count - "172 scenarios pass" (4.24.0; 170 before) must stand there.
+  The full run takes 47 minutes since 4.24.0 (2802 s, 65 results).
 - An array saved with `np.save` under `/tmp` can come back with the start of its first row zeroed (seen on
   52 files: 1322 pixels of row 0 black). Scratch files only - but do not take such a row for a fault of
   the engine.
