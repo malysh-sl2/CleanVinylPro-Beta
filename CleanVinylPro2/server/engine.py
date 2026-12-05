@@ -2685,6 +2685,110 @@ class CleanVinylEngine:
                              "taken": why is None, "why": why})
         return out
 
+    # A small thing that the border of the frame cuts. The dust search leaves a strip along every border out (12 px
+    # of its working copy for spots, 14 px for specks and hairs): at the very border the backdrop level it compares
+    # with is a guess, and frames often darken there. So of a thing that lies AT the border only the part beyond
+    # the strip was marked, and the fill, reading the rest of it as backdrop, left it standing with a smudge beside
+    # it. The owner, 2026-12-05, on his 0Q5A0942: «залишело шнур» - a metal ring of 20 x 58 px at the left border:
+    # 365 of its 745 px were marked, and in his result it stood nearly whole, only greyer.
+    # Now a piece of the strip is marked too when all of this holds:
+    #   - the same search found it (it would have been marked anywhere else in the frame);
+    #   - it hangs together with a piece that IS marked beyond the strip - the search has hold of the thing already
+    #     (what lies in the strip alone stays as it was: nothing vouches for it);
+    #   - it is short along the border (BORDER_REACH_MAX): a long one is the edge of the backdrop, a wall, a
+    #     darkening of the frame;
+    #   - the thing ENDS there: beside what would be painted there is plain backdrop, no more of the same
+    #     (BORDER_REACH_HALF, _OPEN). Of a thing larger than the search can see - a black box, the leg of a stand
+    #     cut by the border - only the rim is found, and beside the rim lies the thing itself; painting the rim
+    #     would bite into it (the owner's `2.jpg`: a black box at the left border, a rod at the right one).
+    # What the person, the gear, the smoke protect is cut out of it as out of every mark. The shadow map is NOT
+    # asked: a small dark thing on a lit backdrop is itself "shadow" in that map (the ring of 0Q5A0942 reads 165 of
+    # 255 there), and inside real shadows both searches have raised their thresholds before the strip is read.
+    BORDER_REACH_MAX = 0.03       # the piece, along the border or across: of the long side
+    BORDER_REACH_RING = 6         # px: the width of the ring beside the piece that is looked at
+    BORDER_REACH_HALF = 0.5       # "more of the same" there: departs from the ring's level by this much of the piece's own
+    BORDER_REACH_FLOOR = 4.0      # ... and by at least so many levels of 255
+    BORDER_REACH_OPEN = 12        # px: the largest patch of "more of the same" that may lie in the ring
+
+    @classmethod
+    def _border_reach(cls, heal: np.ndarray, strip: np.ndarray, reach_w: int, hard_bad: np.ndarray, dil_k: int,
+                      gray: np.ndarray, tried: list | None = None) -> np.ndarray:
+        """
+        Extends the heal mask (uint8 0 / 1, full frame; edited in place and returned) into the strip along the
+        borders: see BORDER_REACH_MAX. `strip`: what the searches found inside the strip (uint8, non-zero = found;
+        zero elsewhere); `reach_w`: the width of the strip; `hard_bad`: where nothing may be marked (bool);
+        `dil_k`: the margin a mark gets; `gray`: the frame, uint8. `tried`: a list that receives every piece of
+        the strip with its numbers and verdict (reach, alone, large, part).
+        """
+        h, w = heal.shape[:2]
+        if not np.any(strip):
+            return heal
+        # the pieces: what the strip holds, together with the marks within reach of the strip
+        b = int(reach_w) + int(dil_k) + 2
+        band = np.zeros((h, w), dtype=np.uint8)
+        band[:b, :] = 1; band[-b:, :] = 1; band[:, :b] = 1; band[:, -b:] = 1
+        joined = (((heal > 0) & (band > 0)) | (strip > 0)).astype(np.uint8)
+        del band
+        n, lbl, st, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
+        del joined
+        if n <= 1:
+            return heal
+        in_strip = np.bincount(lbl[strip > 0], minlength=n)
+        marked = np.bincount(lbl[heal > 0], minlength=n)
+        max_dim = cls.BORDER_REACH_MAX * float(max(h, w))
+        ring_w = int(cls.BORDER_REACH_RING)
+        k_mark = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(dil_k), int(dil_k)))
+        k_ring = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * ring_w + 1, 2 * ring_w + 1))
+        # the window in which a piece is judged: wide enough to hold the marks that hang with it, to their far end
+        pad = max(int(dil_k) // 2 + ring_w + 2, int(round(max_dim)))
+        add = None
+        for i in range(1, n):
+            if in_strip[i] == 0:
+                continue
+            x, y, bw, bh = (int(v) for v in st[i, :4])
+            rec = {"x": x, "y": y, "w": bw, "h": bh, "strip_px": int(in_strip[i]), "marked_px": int(marked[i])}
+            verdict = "reach"
+            paint = None
+            if marked[i] == 0:
+                verdict = "alone"        # nothing of it is marked beyond the strip
+            elif max(bw, bh) > max_dim:
+                verdict = "large"
+            if verdict == "reach":
+                x0, y0, x1, y1 = max(0, x - pad), max(0, y - pad), min(w, x + bw + pad), min(h, y + bh + pad)
+                found = (lbl[y0:y1, x0:x1] == i) & (strip[y0:y1, x0:x1] > 0)
+                paint = cv2.dilate(found.astype(np.uint8), k_mark)
+                paint[hard_bad[y0:y1, x0:x1]] = 0
+                any_mark = heal[y0:y1, x0:x1] > 0
+                # everything that is painted there in one piece: the new part and every mark that hangs with it
+                _, joint = cv2.connectedComponents(((paint > 0) | any_mark).astype(np.uint8), connectivity=8)
+                ids = np.unique(joint[paint > 0])
+                whole = np.isin(joint, ids[ids > 0])
+                ring = (cv2.dilate(whole.astype(np.uint8), k_ring) > 0) & ~whole & ~any_mark
+                if np.count_nonzero(ring) >= 8:
+                    g = cv2.blur(gray[y0:y1, x0:x1], (3, 3)).astype(np.float32)
+                    ref = float(np.median(g[ring]))
+                    d = g[found] - ref
+                    sign = 1.0 if float(np.median(d)) >= 0.0 else -1.0
+                    depth = float(np.percentile(sign * d, 75))
+                    more = (ring & (sign * (g - ref) > max(cls.BORDER_REACH_FLOOR, cls.BORDER_REACH_HALF * depth)))
+                    open_px = 0
+                    if more.any():
+                        _, _, sb, _ = cv2.connectedComponentsWithStats(more.astype(np.uint8), connectivity=8)
+                        open_px = int(sb[1:, cv2.CC_STAT_AREA].max())
+                    rec.update(level=round(ref, 1), depth=round(sign * depth, 1), open_px=open_px)
+                    if open_px > cls.BORDER_REACH_OPEN:
+                        verdict = "part"     # the thing goes on beside what was found
+            rec["verdict"] = verdict
+            if tried is not None:
+                tried.append(rec)
+            if verdict == "reach":
+                if add is None:
+                    add = np.zeros((h, w), dtype=np.uint8)
+                np.maximum(add[y0:y1, x0:x1], paint, out=add[y0:y1, x0:x1])
+        if add is not None:
+            np.maximum(heal, add, out=heal)
+        return heal
+
     def _detect_spots_mask(
         self,
         img_rgb_u8: np.ndarray,
@@ -2766,6 +2870,9 @@ class CleanVinylEngine:
             | bright_on_dark
         ).astype(np.uint8)
         pad_s = max(4, min(12, int(0.012 * min(sh, sw))))
+        # (what the strip along the borders held - for _border_reach, at the end)
+        strip_s = spot_cand.copy()
+        strip_s[pad_s:-pad_s, pad_s:-pad_s] = 0
         spot_cand[:pad_s, :] = 0; spot_cand[-pad_s:, :] = 0; spot_cand[:, :pad_s] = 0; spot_cand[:, -pad_s:] = 0
 
         num_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(spot_cand, connectivity=8)
@@ -2874,6 +2981,8 @@ class CleanVinylEngine:
         fine_strong[shadow_work_bad & (bh_full <= thr_strong_shadow) & (th_full <= thr_top_shadow)] = 0
         fine_soft[hard_bad_work | shadow_work_bad] = 0
         pad_b = max(4, min(14, int(0.012 * min(fh, fw))))
+        strip_f = (fine_strong[:pad_b, :].copy(), fine_strong[-pad_b:, :].copy(),
+                   fine_strong[:, :pad_b].copy(), fine_strong[:, -pad_b:].copy())
         for arr in (fine_strong, fine_soft):
             arr[:pad_b, :] = 0; arr[-pad_b:, :] = 0; arr[:, :pad_b] = 0; arr[:, -pad_b:] = 0
 
@@ -2912,6 +3021,30 @@ class CleanVinylEngine:
             spot_full_dil = cv2.dilate(spot_full, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
             heal = np.maximum(spot_full_dil, fine_keep)
             heal[hard_bad_work] = 0
+            hard_bad_full = hard_bad_work
+        # a small thing that the border of the frame cuts goes whole (see BORDER_REACH_MAX)
+        strip = cv2.resize(strip_s, (w, h), interpolation=cv2.INTER_NEAREST)
+        del strip_s
+        for part, where in zip(strip_f, ((slice(None, pad_b), slice(None)), (slice(-pad_b, None), slice(None)),
+                                         (slice(None), slice(None, pad_b)), (slice(None), slice(-pad_b, None)))):
+            if fw != w or fh != h:
+                tgt = strip[int(round(where[0].start * h / fh)) if where[0].start else None:
+                            int(round(where[0].stop * h / fh)) if where[0].stop else None,
+                            int(round(where[1].start * w / fw)) if where[1].start else None:
+                            int(round(where[1].stop * w / fw)) if where[1].stop else None]
+                np.maximum(tgt, cv2.resize(part, (tgt.shape[1], tgt.shape[0]), interpolation=cv2.INTER_NEAREST), out=tgt)
+            else:
+                np.maximum(strip[where], part, out=strip[where])
+        del strip_f
+        reach_w = max(int(np.ceil(pad_s / scale)), int(np.ceil(pad_b * w / float(fw))))
+        tried_b = [] if info is not None else None
+        same = fw == w and fh == h
+        heal = self._border_reach(
+            heal, strip, reach_w, hard_bad_full, dil_k if same else 13,
+            L_work if same else cv2.cvtColor(img_rgb_u8, cv2.COLOR_RGB2GRAY), tried_b,
+        )
+        if info is not None:
+            info["border_reach"] = tried_b
         return heal, grain_sigma
 
     # What lies along the outline of the person is the person's (4.15.0). The owner's 0Q5A3610: a sheer tulle skirt
@@ -4791,6 +4924,10 @@ class CleanVinylEngine:
     #     apart than CLOTH_SPECK_GREY. Lint shows on black clothes; on white cloth what is lighter still is a
     #     fold, a button, a gap in a lock of hair; and a cake held in the hands is "clothes" to the mask - the
     #     sugar pearls of a red one went (0Q5A2507);
+    #   - what it ADDS to the cloth is light, not a colour: the three channels of what it adds are no further
+    #     apart than CLOTH_SPECK_TINT of their mean (and 4 levels). A spot of blue light on a black dress went,
+    #     and a round patch stood in its place (`3.jpg`: it adds 0, 17 and 58; lint adds 9, 9, 9; the brownish
+    #     crumb he circled 61, 46, 43 - 0.36 of the mean, the reddest speck of his frames 0.44, the blue 0.8..2.7);
     #   - it is LIGHTER than the cloth around it (the median of a window twice its largest size) by
     #     CLOTH_SPECK_SIGMAS times what that cloth is uneven by itself there - its weave, its grain: where a rim
     #     light makes the weave sparkle, only what stands out of the sparkle is a speck - and by CLOTH_SPECK_LEVEL
@@ -4826,12 +4963,25 @@ class CleanVinylEngine:
     #       with its skirt (what hangs together with it down to a third of it) it is still small, and of the two
     #         pixels right around that no more than CLOTH_SPECK_RING is light as well - the end of a lit ridge
     #         that the threshold broke off, the lit edge of a trouser leg (0942: each was closed with a flat
-    #         patch by the first draft).
+    #         patch by the first draft);
+    #   - the cloth right around it is ONE cloth: within those two pixels it differs by no more than
+    #     CLOTH_SPECK_STEP times what the speck stands out by. A dot of 7 levels at the edge of a black thing on
+    #     a grey one (a step of 48) was closed with the black, and the edge got a bump (0Q5A3413); around every
+    #     speck he circled the cloth differs by 0.1 to 0.8 of the speck;
+    #   - nothing LIT AND WARM is close: within CLOTH_SPECK_REACH sizes no more than CLOTH_SPECK_WARM of the
+    #     pixels is redder than blue by CLOTH_SPECK_WARM_BY and at least CLOTH_SPECK_WARM_LIT in red - skin in
+    #     the light, fair hair, a red dress. A hand in the shade on black cloth is as dark and as grey as the
+    #     cloth, the mask takes it for cloth, and the nail that catches the light is a perfect "speck": one
+    #     FINGERNAIL of 0Q5A3413 was painted over (the lit finger beside it: 4 % of the pixels there are warm;
+    #     around the specks of his 0942: none, 2 % beside the collar). The same keeps the glints in a lock of
+    #     hair and what lies along a red dress (0Q5A3522).
     # It is closed from the cloth around it, with the fine grain of the cloth beside it (_fill_specks), and the
     # layer is opened over it with a soft rim.
     # What this cannot know: a lone stud that does not shine, the gleam in the eye of a black soft toy held in
-    # the arms are light, small and alone on something dark and grey as well - the eraser of the window keeps a
-    # zone as it was. What stays: specks on coloured and on light clothes, on denim and knitwear; fibres (thin,
+    # the arms, the faint highlight on the rim of a black button (0942: two bits of one, 18 levels, went), one
+    # glint of a watch strap (0Q5A3522) are light, small and alone on something dark and grey as well - the
+    # eraser of the window keeps a zone as it was. What stays: specks on coloured and on light clothes, on denim
+    # and knitwear, within a few centimetres of skin, of fair hair and of red cloth; fibres (thin,
     # long, faint: nothing tells them from a thread of the cloth); a speck on a seam line or right at the outline
     # of the person; lint under hair of the colour of the cloth (the mask takes a black jacket under black hair
     # for hair, down to the chest). The window does not show the result (its pictures are five times smaller than
@@ -4858,6 +5008,11 @@ class CleanVinylEngine:
     CLOTH_SPECK_RAYS = 24         # ... the sides that are asked
     CLOTH_SPECK_LINE = 0.2        # a line through it that is this share as strong as it is: it is a bit of that line
     CLOTH_SPECK_RING = 0.12       # of the 2 px right around it, at most this share may be light as well
+    CLOTH_SPECK_TINT = 0.6        # what it adds: the channels no further apart than this share of their mean
+    CLOTH_SPECK_STEP = 1.5        # the cloth right around it differs by no more than this many times its height
+    CLOTH_SPECK_WARM = 0.01       # at most this share of the pixels there is lit and warm ...
+    CLOTH_SPECK_WARM_BY = 30.0    # ... "warm": red is above blue by this much, of 255 ...
+    CLOTH_SPECK_WARM_LIT = 90.0   # ... "lit": and red is at least this
 
     @classmethod
     def _cloth_specks(cls, rgb_f32: np.ndarray, dress_small: np.ndarray | None, core_mask_u8: np.ndarray | None,
@@ -4867,7 +5022,8 @@ class CleanVinylEngine:
         the rim it is closed with - or None when there is none. `rgb_f32`: the frame, 0..1; `dress_small`: the
         clothing mask (_build_dress_mask_small), 0..1, at any size; `core_mask_u8`: the people, at any size;
         `keep_small`: where the user wants the frame as it was (0..1, any size): nothing is looked for there.
-        `found`: a list that receives every candidate that was small enough, with its numbers and the verdict.
+        `found`: a list that receives every candidate that was small enough, with its numbers and the verdict
+        (speck, many, row, alike, busy, light, glint, colour, tint, wide, line, part, border, step, skin).
         """
         h, w = rgb_f32.shape[:2]
         if dress_small is None or core_mask_u8 is None:
@@ -5005,6 +5161,10 @@ class CleanVinylEngine:
                     tone = np.median(nearby, axis=0) * 255.0
                     if float(tone.max() - tone.min()) > cls.CLOTH_SPECK_GREY:
                         verdict = "colour"  # coloured cloth
+                    else:
+                        adds = rgb_f32[y0 + y:y0 + y + bh_i, x0 + x:x0 + x + bw_i][own].mean(axis=0) * 255.0 - tone
+                        if float(adds.max() - adds.min()) > max(cls.CLOTH_SPECK_TINT * float(adds.mean()), 4.0):
+                            verdict = "tint"    # coloured light, not a light thing
             if verdict == "speck":
                 # a thing of its own, 1: on every side the cloth gets darker than its lightest pixel ...
                 steps = np.arange(1, max(bw_i, bh_i) + 4)
@@ -5047,7 +5207,18 @@ class CleanVinylEngine:
                     elif not bool(worn[gy0:gy1, gx0:gx1][wide_t].all()):
                         verdict = "border"
                     else:
-                        grown = thing
+                        beside = np.percentile(lum[gy0:gy1, gx0:gx1][ring], (10, 90))
+                        if float(beside[1] - beside[0]) > cls.CLOTH_SPECK_STEP * peak:
+                            verdict = "step"    # two cloths meet there
+                        else:
+                            lit = rgb_f32[max(0, y0 + cy[j] - reach):y0 + cy[j] + reach + 1,
+                                          max(0, x0 + cx[j] - reach):x0 + cx[j] + reach + 1]
+                            warm = (lit[..., 0] - lit[..., 2] >= cls.CLOTH_SPECK_WARM_BY / 255.0) \
+                                & (lit[..., 0] >= cls.CLOTH_SPECK_WARM_LIT / 255.0)
+                            if float(np.count_nonzero(warm)) > cls.CLOTH_SPECK_WARM * warm.size:
+                                verdict = "skin"    # a hand, hair, a red dress is close
+                            else:
+                                grown = thing
             if found is not None:
                 found.append({"x": x0 + x, "y": y0 + y, "w": bw_i, "h": bh_i, "area": a_i, "peak": peak,
                               "others": others, "verdict": verdict})

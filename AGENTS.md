@@ -2490,8 +2490,14 @@ second plugin next to the installed one and lose his presets.
 > The owner's message of 2026-12-05 (section 1, the last entry) asks four things. State of each:
 > - specks on dark clothes: the search and the fill are in `engine.py` (`_cloth_specks`, `_fill_specks`,
 >   the story above `CLOTH_SPECK_ON`), wired into the clothing stage of `process` and of Apply. On his
->   frame 18 specks close, his circled ones but two. NO check in `tests/run_checks.py` yet, no defect.
-> - the ring at the border, «Рівняти одяг» on by default, the pill «Лишати предмети» removed: NOT begun.
+>   frame 17 specks close, his circled ones but two. Three rules came from looking at what closed on his
+>   other frames: `CLOTH_SPECK_TINT` (a spot of blue light went), `_STEP` (a bump on an edge), `_WARM` (a
+>   FINGERNAIL went: a hand in the shade is "cloth" to the mask). NO check in `tests/run_checks.py` yet.
+> - the ring at the border: in `engine.py` (`_border_reach`, the story above `BORDER_REACH_MAX`), called at
+>   the end of `_detect_spots_mask`. On his frame the ring is marked whole; with a stand-in network that
+>   reads only what is outside the mask it goes (0 px under 225). On his other frames what it adds is dust
+>   at the borders; a black box and a cable that the border cuts are left alone. NO check yet.
+> - «Рівняти одяг» on by default, the pill «Лишати предмети» removed: NOT begun.
 > - version numbers, manual, README, ZIP: still 4.23.0. Do not release from this state.
 > If you find this note, read the rest of section 3 as the state of 4.23.0 and finish from here.
 
