@@ -1896,7 +1896,18 @@ def check_specks():
            f"x{grain:.2f} of the grain around them; {int((changed > 0).sum())} px of the frame changed, all within 9 px of a speck, and the "
            f"layer shows exactly those" if not bad else "wrong:\n  " + "\n  ".join(bad))
 
-    # ---- 3. in the program: «Застосувати», the one-shot way, the eraser, a selection, the switch ---------------------------
+
+def check_lint():
+    """
+    The specks on dark clothes in the program (4.24.0; the rules themselves are in check_specks): «Застосувати», the
+    one-shot way, the eraser, a selection, the switch «Рівняти одяг».
+    """
+    img, core, g = _lint_frame()
+    h, w = img.shape[:2]
+    at = g["at"]
+    lum = lambda im: im.astype(np.float32) @ np.float32([0.299, 0.587, 0.114])  # noqa: E731
+    sil = cv2.resize(core, (1024, 1024), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+    places = [p for name in SPECKS_GO for p in at[name]]
     bad = []
     rgba = np.dstack([img, np.full((h, w), 255, np.uint8)])
     on = dict(H.STD, dressSmooth=True, dressStrength=45)
@@ -1984,7 +1995,7 @@ def check_specks():
     judge("«Застосувати» after the eraser", here_of(out_e), st_e, places, here_of(apply(CLOTH_SPECK_ON=2.0)[0]))
     if int(out_e[ky - 6:ky + 7, kx - 6:kx + 7, 3].max()) != 0:
         bad.append("«Застосувати» after the eraser: the erased place is still part of the layer")
-    report("specks", not bad, f"in the program: the one-shot way and «Застосувати» close all {len(every)} specks of the drawn garment and "
+    report("lint", not bad, f"in the program: the one-shot way and «Застосувати» close all {len(every)} specks of the drawn garment and "
            f"say so in the stats (what stands out where one was: {worst_p:.1f} / {worst_a:.1f} levels; the ironing alone leaves them "
            f"standing), the layer shows each whole, and no other pixel differs by more than a level from the same run without the speck "
            f"search; with «Рівняти одяг» "
@@ -6980,6 +6991,209 @@ def check_border():
            if not bad else "wrong:\n  " + "\n  ".join(bad))
 
 
+def _reach_frame(w=1500, h=2000):
+    """
+    Small things that the border of the frame cuts (4.24.0) - the metal ring at the left border of the owner's
+    0Q5A0942 drawn: wall and floor at L 250, the person of the drawn studio frame, and
+      ring   a ring of thin metal, cut by the left border (his: 20 x 58 px of a ring of 9 px metal, at 5760 px);
+      loop   a loop of wire at the right border;
+      eye    the eye of a bolt at the bottom border;
+      hook   a hook at the top border;
+      box    a black box and
+      rod    a thick black rod, each cut by a border: gear, larger than dust;
+      edge   the dark edge of the paper along the bottom border, 375 px long, with a bump.
+    Returns (frame, silhouette 1024, parts: bool maps).
+    """
+    img, sil = H.make_studio_image(w, h, n_dust=0, n_hair=0, seed=43)
+    person = cv2.resize(sil, (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+    f = img.astype(np.float32)
+    back = cv2.dilate(person.astype(np.uint8), np.ones((5, 5), np.uint8)) == 0
+    f[back] = 235.0 + 0.1 * f[back]
+    parts = {}
+
+    def put(name, draw, level):
+        nonlocal f
+        m = np.zeros((h, w), np.float32)
+        draw(m)
+        m = cv2.GaussianBlur(m, (0, 0), 1.0)
+        f = f * (1.0 - m[..., None]) + np.float32(level) * m[..., None]
+        parts[name] = m > 0.5
+
+    put("ring", lambda m: cv2.circle(m, (-4, int(0.86 * h)), 22, 1.0, 4, cv2.LINE_AA), 90.0)
+    put("loop", lambda m: cv2.circle(m, (w + 2, int(0.40 * h)), 20, 1.0, 4, cv2.LINE_AA), 70.0)
+    put("eye", lambda m: cv2.ellipse(m, (int(0.30 * w), h + 1), (13, 22), 0, 0, 360, 1.0, 4, cv2.LINE_AA), 60.0)
+    put("hook", lambda m: cv2.ellipse(m, (int(0.72 * w), -2), (12, 22), 0, 0, 360, 1.0, 4, cv2.LINE_AA), 70.0)
+    put("box", lambda m: cv2.rectangle(m, (0, int(0.20 * h)), (69, int(0.34 * h)), 1.0, -1), 14.0)
+    put("rod", lambda m: cv2.line(m, (w - 1, int(0.60 * h)), (w - 60, int(0.66 * h)), 1.0, 22, cv2.LINE_AA), 20.0)
+
+    def paper(m):
+        m[h - 9:, int(0.55 * w):int(0.80 * w)] = 1.0
+        cv2.circle(m, (int(0.62 * w), h - 12), 12, 1.0, -1, cv2.LINE_AA)
+
+    put("edge", paper, 90.0)
+    f += np.random.default_rng(47).normal(0.0, 1.0, (h, w, 1)).astype(np.float32)
+    return np.clip(f, 0, 255).astype(np.uint8), sil, parts
+
+
+def check_reach():
+    """
+    A small thing that the border of the frame cuts goes whole (4.24.0; BORDER_REACH_* of engine.py). The owner,
+    2026-12-05, on his result of 0Q5A0942: «дись у низу справа залишело шнур» - a metal ring at the left border,
+    circled. The dust search leaves a strip along every border out; of the ring only what lay beyond the strip was
+    marked, and it stood nearly whole in his result. Now the strip is marked too where the search has hold of the
+    thing beyond it, the thing is small, and it ends there.
+    """
+    # ---- 1. the rule itself, on drawn maps --------------------------------------------------------------------------
+    bad = []
+    w, h = 1500, 2000
+    strip_w, dil = 14, 13
+    k_mark = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (dil, dil))
+
+    def scene(kind):
+        """(the frame as grey, the marks of the search, what it found inside the strip, where nothing may be marked) - at the left border"""
+        gray = np.full((h, w), 250, np.uint8)
+        found = np.zeros((h, w), np.uint8)       # what the search found: beyond the strip it is marked, inside it kept apart
+        hard = np.zeros((h, w), bool)
+        if kind in ("small", "protected", "light"):
+            gray[496:505, 0:40] = 70             # a bar of 9 px that comes 40 px into the frame
+            found[496:505, 0:40] = 1
+            if kind == "protected":
+                hard[480:520, 0:10] = True       # (a hand at the border, over the end of the bar)
+                gray[480:520, 0:10] = 190
+            if kind == "light":
+                gray[...] = 40
+                gray[496:505, 0:40] = 220
+        elif kind == "alone":
+            gray[496:505, 0:10] = 70             # all of it lies in the strip
+            found[496:505, 0:10] = 1
+        elif kind == "long":
+            gray[900:1100, 0:9] = 90             # the edge of the paper, 200 px along the border, with a bump
+            cv2.circle(gray, (12, 1000), 14, 90, -1)
+            found[900:1100, 0:9] = 1
+            cv2.circle(found, (12, 1000), 14, 1, -1)
+        elif kind == "cable":
+            gray[1298:1303, 0:600] = 30          # a cable of 5 px that runs on into the frame; from 44 px on it is known gear
+            found[1298:1303, 0:44] = 1
+            hard[1290:1311, 44:600] = True
+        elif kind == "box":
+            gray[1500:1700, 0:70] = 14           # a black box; the search found a bit of its upper edge
+            found[1497:1503, 2:40] = 1
+        strip = found.copy()
+        strip[:, strip_w:] = 0
+        beyond = found.copy()
+        beyond[:, :strip_w] = 0
+        heal = cv2.dilate(beyond, k_mark)
+        heal[hard] = 0
+        return gray, heal, strip, hard
+
+    def turned(arrays, border):
+        """the scene of the left border, turned to another border"""
+        if border == "left":
+            return arrays
+        if border == "right":
+            return tuple(np.ascontiguousarray(a[:, ::-1]) for a in arrays)
+        if border == "top":
+            return tuple(np.ascontiguousarray(a.T) for a in arrays)
+        return tuple(np.ascontiguousarray(a.T[::-1, :]) for a in arrays)
+
+    def back(a, border):
+        return turned((a,), {"left": "left", "right": "right", "top": "top"}[border])[0] if border != "bottom" else np.ascontiguousarray(a[::-1, :].T)
+
+    want = {"small": "reach", "light": "reach", "protected": "reach", "alone": "alone", "long": "large", "cable": "part", "box": "part"}
+    verdicts = {}
+    for kind, verdict in want.items():
+        base = None
+        for border in ("left", "right", "top", "bottom"):
+            gray, heal, strip, hard = turned(scene(kind), border)
+            before = heal.copy()
+            tried = []
+            after = ENG._border_reach(heal, strip, strip_w, hard, dil, gray, tried)
+            got = sorted({t["verdict"] for t in tried})
+            verdicts.setdefault(kind, set()).update(got)
+            now = back((after > 0).astype(np.uint8), border) > 0
+            added = now & ~(back((before > 0).astype(np.uint8), border) > 0)
+            if border == "left":
+                base = added
+                if got != [verdict]:
+                    bad.append(f"'{kind}' at the left border: the verdict must be '{verdict}', it is {got}")
+                if kind in ("small", "light"):
+                    # the bar inside the strip, with the margin every mark has (6 px) and no more
+                    if not now[496:505, 0:strip_w].all() or added[:, strip_w + 7:].any() or added[:496 - 7].any() or added[505 + 7:].any():
+                        bad.append(f"'{kind}': the part of the thing inside the strip must be marked, with the margin of a mark and no more: "
+                                   f"{int(now[496:505, 0:strip_w].sum())} of {9 * strip_w} px of it are, {int(added.sum())} px were added")
+                elif kind == "protected":
+                    if now[480:520, 0:10].any() or not now[496:505, 10:strip_w].all():
+                        bad.append("'protected': what is protected (a hand at the border) is cut out of the new mark, the rest of the thing "
+                                   f"is marked: {int(now[480:520, 0:10].sum())} px on the hand, {int(now[496:505, 10:strip_w].sum())} of "
+                                   f"{9 * (strip_w - 10)} px of the bar beside it")
+                elif added.any():
+                    bad.append(f"'{kind}' must be left as it was: {int(added.sum())} px were marked")
+            elif not np.array_equal(added, base):
+                bad.append(f"'{kind}': the {border} border must be treated like the left one ({int(added.sum())} px added, {int(base.sum())} at the left)")
+    # nothing found in the strip: nothing happens, and nothing is computed
+    gray, heal, strip, hard = scene("small")
+    before = heal.copy()
+    if not np.array_equal(ENG._border_reach(heal, np.zeros_like(strip), strip_w, hard, dil, gray), before):
+        bad.append("with nothing found inside the strip the marks must stay as they were")
+    report("reach", not bad, "the rule on drawn maps, at each of the four borders alike: a small thing the border cuts is marked into the strip "
+           "(a dark one and a light one; a protected place is cut out of it); what lies in the strip alone, the edge of the paper along the "
+           "border, a cable that runs on into the frame and the upper edge of a black box are left as they were ("
+           + ", ".join(f"{k}: {'/'.join(sorted(v))}" for k, v in verdicts.items()) + ")" if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+    # ---- 2. in the program: a ring, a loop, an eye and a hook, one at each border --------------------------------------
+    bad = []
+    frame, sil, parts = _reach_frame(w, h)
+    rgba = np.dstack([frame, np.full((h, w), 255, np.uint8)])
+    params = dict(H.STD, smokeOn=False)          # (the plain wall of a drawn high-key frame reads as smoke with that tick on)
+    small, large = ("ring", "loop", "eye", "hook"), ("box", "rod", "edge")
+    zone = {k: cv2.dilate(v.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0 for k, v in parts.items()}
+
+    def run(**consts):
+        real = ENG._border_reach.__func__
+        tried = []
+
+        def spy(cls, heal, strip, reach_w, hard_bad, dil_k, gray, _tried=None):
+            return real(cls, heal, strip, reach_w, hard_bad, dil_k, gray, tried)
+
+        with _engine_const(_border_reach=classmethod(spy), **consts):
+            eng = H.make_engine(E, sil)
+            eng.lama_sess = H.LightLama(0.0)     # (a fill that reads only what is outside the mask: what is left is what was not marked)
+            oc = {}
+            out, _ = _quiet(eng.process, rgba, 8, dict(params), out_cache=oc)
+        a = out[..., 3:4].astype(np.float32) / 255.0
+        here = (frame.astype(np.float32) * (1.0 - a) + out[..., :3].astype(np.float32) * a).mean(axis=2)
+        return here, oc["heal_mask_full"] > 0, tried
+
+    src = frame.astype(np.float32).mean(axis=2)
+    here, heal, tried = run()
+    was, heal_was, _ = run(BORDER_REACH_MAX=0.0)
+    dark = lambda im, k: int((im[zone[k]] < 200).sum())  # noqa: E731
+    notes = []
+    for k in small:
+        notes.append(f"{k} {dark(src, k)} -> {dark(here, k)} (the former way {dark(was, k)})")
+        if dark(was, k) < 0.15 * dark(src, k):
+            bad.append(f"the frame of this check must be one where the former way leaves a part of the {k} ({dark(was, k)} of {dark(src, k)} dark px)")
+        if dark(here, k) != 0 or float(heal[parts[k]].mean()) < 0.999:
+            bad.append(f"the {k} must go whole: {dark(here, k)} of {dark(src, k)} dark px are left, {heal[parts[k]].mean() * 100:.0f}% of it is marked")
+    for k in large:
+        # (the edge of the paper lies on the floor, whose tone the program evens: it may move by some levels, it stays dark)
+        if heal[zone[k]].any() or dark(here, k) < 0.98 * dark(src, k) or (k != "edge" and float(np.abs(here - src)[zone[k]].max()) > 0.5):
+            bad.append(f"the {k} must stay as it is: {int(heal[zone[k]].sum())} px of it are marked, {dark(here, k)} of {dark(src, k)} dark "
+                       f"px are left, it changed by up to {np.abs(here - src)[zone[k]].max():.1f} levels")
+    reached = sum(1 for t in tried if t["verdict"] == "reach")
+    if reached != len(small):
+        bad.append(f"{len(small)} pieces of the strip must be taken, one per small thing: " + str([(t['verdict'], t['x'], t['y'], t['w'], t['h']) for t in tried]))
+    # the rule adds marks and takes none away; away from the borders nothing changes
+    inner = np.zeros((h, w), bool)
+    inner[40:-40, 40:-40] = True
+    if (heal_was & ~heal).any() or (heal != heal_was)[inner].any():
+        bad.append("the rule may only add marks, and only at the borders")
+    report("reach", not bad, "in the program (a drawn high-key frame, dark px under 200 before -> after): " + ", ".join(notes) + "; a black box "
+           "and a rod cut by the border stay untouched, the edge of the paper along it stays unmarked and as dark; no mark is added further "
+           "than 40 px from a border"
+           if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+
 def check_haze():
     """
     Smoke and the tools that move the tone (4.13.0, the owner's 0Q5A2507 with the smoke tick and an ordinary preset):
@@ -9594,14 +9808,14 @@ def check_plugin():
 GROUPS = [("convert", check_convert), ("process", check_process), ("stage", check_stage), ("quick", check_quick),
           ("session", check_session),
           ("white", check_white), ("gpu", check_gpu), ("fallback", check_fallback), ("fastwin", check_fastwin),
-          ("cyc", check_cyc), ("depth", check_depth), ("dress", check_dress), ("specks", check_specks), ("speed", check_speed), ("smoke", check_smoke),
+          ("cyc", check_cyc), ("depth", check_depth), ("dress", check_dress), ("specks", check_specks), ("lint", check_lint), ("speed", check_speed), ("smoke", check_smoke),
           ("haze", check_haze),
           ("empty", check_empty),
           ("format", check_format), ("scene", check_scene), ("stains", check_stains), ("seam", check_seam), ("mask", check_mask),
           ("brush", check_brush),
           ("dark", check_dark), ("gear", check_gear), ("stands", check_stands), ("things", check_things),
           ("click", check_click), ("bigfill", check_bigfill),
-          ("border", check_border),
+          ("border", check_border), ("reach", check_reach),
           ("shadow", check_shadow), ("undo", check_undo),
           ("exact", check_exact), ("restart", check_restart), ("mix", check_mix), ("sharp", check_sharp),
           ("edge", check_edge), ("line", check_line), ("hair", check_hair),

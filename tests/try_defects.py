@@ -5,6 +5,9 @@ Puts deliberate defects into the program, one at a time, and tells whether the s
     python tests/try_defects.py             # every defect of the list below
     python tests/try_defects.py seam cyc    # only the defects whose check group or name contains one of the words
     python tests/try_defects.py --list      # show the list, change nothing
+    python tests/try_defects.py --keep=DIR  # also write the whole output of every run to DIR/NN.txt: when a rule is
+                                            # new, read EVERY failed line once - a check can fail for a reason other
+                                            # than the one its words give
 
 A check that lets a defect through is a hole in the checks, not a proof that the code is right. For every defect
 the script replaces one exact piece of text in a program file, runs the check groups the defect belongs to
@@ -55,60 +58,101 @@ def panel(*texts):
 
 # (name, check groups - or panel(<text>, ...), file, exact text, replacement)
 DEFECTS = [
-    # ==== 4.23.0. «Рівняти одяг» keeps the texture of textured cloth. (The owner's 0Q5A0942, 2026-12-04: the mottle
-    # of soft jeans was flattened and the folds stayed - «розмило і не доріняло».) ====
-    # ---- Which cloth is textured
-    ("dress: the rule for textured cloth is off (the mottle of soft jeans is pulled onto the surface with the creases)", "dress", ENGINE,
-     "    DRESS_FLOOR = 3.0 ", "    DRESS_FLOOR = 0.0 "),
-    ("dress: no cloth counts as textured", "dress", ENGINE,
-     "    DRESS_CALM = 0.006 ", "    DRESS_CALM = 1.0 "),
-    ("dress: every cloth counts as textured (a calm dress is no longer ironed as it was)", "dress", ENGINE,
-     "    DRESS_CALM = 0.006 ", "    DRESS_CALM = 0.00001 "),
-    ("dress: the creases count when the texture is measured (a dress crumpled all over is taken for textured cloth)", "dress", ENGINE,
-     "        dep[y0:y1, x0:x1] = np.abs(lum[y0:y1, x0:x1] - CleanVinylEngine._cloth_lines(lum[y0:y1, x0:x1], m[y0:y1, x0:x1], sg))\n",
-     "        pass\n"),
-    ("dress: the level of a cloth is the plain mean of its blocks (the calm blocks do not decide: creases hide themselves)", "dress", ENGINE,
-     "        num = cv2.GaussianBlur(v / (level * level), (0, 0), sg, borderType=cv2.BORDER_CONSTANT)\n"
-     "        floor = np.where(den > 1e-3, 1.0 / np.sqrt(np.maximum(num, 1e-30) / np.maximum(den, 1e-3)), float(np.median(vals)))\n",
-     "        num = cv2.GaussianBlur(v * level, (0, 0), sg, borderType=cv2.BORDER_CONSTANT)\n"
-     "        floor = np.where(den > 1e-3, num / np.maximum(den, 1e-3), float(np.median(vals)))\n"),
-    # ---- What stands out from the texture
-    ("dress: what runs as a line is judged like a blotch (a crease on textured cloth needs the strength of a stain)", "dress", ENGINE,
-     "    DRESS_FLOOR_LINE = 2.25 ", "    DRESS_FLOOR_LINE = 3.0 "),
-    ("dress: no line ever stands out from textured cloth (its creases all stay)", "dress", ENGINE,
-     "            stays_lum += along * under(np.abs(along), k_line)\n", "            stays_lum += along\n"),
-    ("dress: every line stands out from textured cloth (the streaks of the mottle are ironed)", "dress", ENGINE,
-     "            stays_lum += along * under(np.abs(along), k_line)\n", "            pass\n"),
-    ("dress: the lines are averaged across the way they run", "dress", ENGINE,
-     "        dx, dy = -np.sin(phi).astype(ft), np.cos(phi).astype(ft)  # ... and along\n",
-     "        dx, dy = np.cos(phi).astype(ft), np.sin(phi).astype(ft)\n"),
-    ("dress: the lines are averaged over a third of the length (a mottle makes lines that short by itself)", "dress", ENGINE,
-     "        sig_l = 2.25 * sg\n", "        sig_l = 0.75 * sg\n"),
-    ("dress: the colour of the texture is not kept (the wash of denim is evened as a tint)", "dress", ENGINE,
-     "        stays_col = col_a * under(col_far, k)[..., None]\n", "        stays_col = col_a * 0.0\n"),
-    ("dress: what a wide copy cannot show is pulled in textured cloth too (the wide widths flatten the fine mottle)", "dress", ENGINE,
-     "                fine = textured[box]\n", "                fine = textured[box] * 0.0\n"),
-    ("dress: the blotches of the texture count as depth (a crease that crosses them is ironed in pieces)", "dress", ENGINE,
-     "                cls._cloth_keeps_texture(depth, r, m_src, lum_w, sig_ref, half, texture, cls.DRESS_FLOOR,\n"
-     "                                         cls.DRESS_FLOOR_LINE, blotches_only=True)\n",
-     "                pass\n"),
-    # ==== 4.23.0. A dark softbox at the border goes with its stand. (The same frame: «світло не забера збоку
-    # повністю» - the grid and the stand went, the dark grey softbox on the white wall stayed whole.) ====
-    ("border: the rule for dark gear is off (a dark grey softbox stays when its stand goes)", "border", ENGINE,
-     "    GEAR_DARK_DEPTH = 0.25\n", "    GEAR_DARK_DEPTH = 0.0\n"),
-    ("border: any thing darker than the wall is dark gear (a light grey panel goes)", "border", ENGINE,
-     "    GEAR_DARK_DEPTH = 0.25\n", "    GEAR_DARK_DEPTH = 0.05\n"),
-    ("border: a dark thing need not reach the border (a panel that hangs together with a taken stand goes, clear of the border)", "border", ENGINE,
-     "        edge = group[:, -2:] if right else group[:, :2]\n", "        edge = group\n"),
-    ("border: a thing cut by the frame is not closed at the border (its outline is open there: nothing is enclosed)", "border", ENGINE,
-     "        body[int(rows[0]):int(rows[-1]) + 1, -1 if right else 0] = 1\n", "        pass\n"),
-    ("border: a dark thing that touches the person goes (a bag in a hand, the shadow under a hem)", "border", ENGINE,
-     "        if bool((person & wide).any()):\n", "        if False:\n"),
-    ("border: a part of the body may be dark (an outline with a dark third goes whole)", "border", ENGINE,
-     "        if n_dark < self.GEAR_LIGHT_MIN * frame_px or n_dark < 0.5 * int(own.sum()):\n",
-     "        if n_dark < self.GEAR_LIGHT_MIN * frame_px:\n"),
-    ("border: the dark may go on beyond the body (a line in a cast shadow takes a piece of the shadow)", "border", ENGINE,
-     "        if int((dark & ring).sum()) > self.GEAR_DARK_LEAK * int(ring.sum()):\n", "        if False:\n"),
+    # ==== 4.24.0. «Рівняти одяг» takes the specks off dark clothes. (The owner's 0Q5A0942, 2026-12-05, seven places
+    # circled on the boy's black polo: «на одягу є прилишпше всякий мусор треба щоб приберало».) ====
+    # ---- What is a speck: each rule that keeps a thing that is none
+    ("specks: only the dot that is asked is of the row, not the others on its line (the last stitches of a row are taken)", "specks", ENGINE,
+     "            if rows_j.any():\n                in_row[j] = True\n                in_row[near[on_line[rows_j].any(axis=0)]] = True\n",
+     "            if rows_j.any():\n                in_row[j] = True\n"),
+    ("specks: no row is ever seen (stitches are taken one by one)", "specks", ENGINE,
+     "    CLOTH_SPECK_ROW = 4 ", "    CLOTH_SPECK_ROW = 4000 "),
+    ("specks: things that are alike are not asked (three studs are taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_ALIKE = 2 ", "    CLOTH_SPECK_ALIKE = 2000 "),
+    ("specks: what shines is a speck (a rhinestone is taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_GLINT = 190.0 ", "    CLOTH_SPECK_GLINT = 256.0 "),
+    ("specks: coloured light is a speck (the dot a phone screen throws through a weave is taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_TINT = 0.6 ", "    CLOTH_SPECK_TINT = 600.0 "),
+    ("specks: the cloth around a speck may be two cloths (a bump of the edge of a black panel is taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_STEP = 1.5 ", "    CLOTH_SPECK_STEP = 1500.0 "),
+    ("specks: a line through the dot is not asked (the lightest bit of a fibre is taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_LINE = 0.2 ", "    CLOTH_SPECK_LINE = 200.0 "),
+    ("specks: lit skin nearby is not asked (the nail of a hand in the shade is taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_WARM = 0.01 ", "    CLOTH_SPECK_WARM = 1.0 "),
+    ("specks: light cloth counts as dark (a dot on a light grey band is taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_CLOTH = 100.0 ", "    CLOTH_SPECK_CLOTH = 255.0 "),
+    ("specks: coloured cloth counts as grey (a dot on blue cloth is taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_GREY = 16.0 ", "    CLOTH_SPECK_GREY = 255.0 "),
+    ("specks: a speck may lie on the outline of the clothes (the dot 4 px inside the outline is taken)", "specks", ENGINE,
+     "                    elif not bool(worn[gy0:gy1, gx0:gx1][wide_t].all()):\n                        verdict = \"border\"\n", ""),
+    ("specks: anything above the grain is a candidate (a dot of 4.5 levels is taken)", "specks", ENGINE,
+     "    CLOTH_SPECK_LEVEL = 6.0 ", "    CLOTH_SPECK_LEVEL = 2.0 "),
+    ("specks: a speck is at most a third as large (the lint itself is too large: nothing goes)", "specks", ENGINE,
+     "    CLOTH_SPECK_SIZE = 0.0042 ", "    CLOTH_SPECK_SIZE = 0.0014 "),
+    ("specks: the zone the user keeps is looked at as well", "specks lint", ENGINE,
+     "            worn[kept > 0.02] = 0\n", "            pass\n"),
+    # ---- How it is closed
+    ("specks: the patch has no grain (a flat patch on a lit weave)", "specks", ENGINE,
+     "                flat[hy, hx] += np.clip(grain[best[1], best[2]], -lim, lim)\n", "                pass\n"),
+    ("specks: the patch is not shown by the layer", "specks", ENGINE,
+     "            np.maximum(alpha[y0:y1, x0:x1], np.maximum(a, hole.astype(np.float32)), out=alpha[y0:y1, x0:x1])\n", "            pass\n"),
+    ("specks: only the speck itself is closed, without its rim (a ring of it is left)", "specks", ENGINE,
+     "            out[gy0:gy1, gx0:gx1] |= cv2.dilate(grown.astype(np.uint8), np.ones((3, 3), np.uint8))\n",
+     "            out[gy0:gy1, gx0:gx1] |= (lbl[gy0:gy1, gx0:gx1] == i).astype(np.uint8)\n"),
+    # ---- In the program
+    ("lint: «Застосувати» does not look for specks", "lint", ENGINE,
+     "                    speck_alpha, cloth_specks = self._clean_cloth_specks(cleaned_f32, ds, sess.get(\"core_mask_u8\"), keep_small=erase_s)\n",
+     "                    speck_alpha = None\n"),
+    ("lint: the one-shot way does not look for specks", "lint", ENGINE,
+     "                speck_alpha, cloth_specks = self._clean_cloth_specks(cleaned_f32, dress_s_cached, core_mask_u8, keep_small=sel_out)\n",
+     "                speck_alpha = None\n"),
+    ("lint: with a selection the specks are looked for all over the frame (the stats count what the user does not get)", "lint", ENGINE,
+     "core_mask_u8, keep_small=sel_out)\n", "core_mask_u8, keep_small=None)\n"),
+    ("lint: «Застосувати» does not say how many specks it closed", "lint", ENGINE,
+     "                    \"cloth_specks\": cloth_specks,  # how many specks were closed on the clothes\n", ""),
+    ("lint: the specks are closed whether «Рівняти одяг» is on or off", "lint", ENGINE,
+     "                if dress_smooth and dress_strength > 0 and sess.get(\"dress_s\") is not None:\n",
+     "                if dress_strength > 0 and sess.get(\"dress_s\") is not None:\n"),
+    # ==== 4.24.0. A small thing that the border of the frame cuts goes whole. (The same frame: «дись у низу справа
+    # залишело шнур» - a metal ring at the left border, of which only the part beyond the search's strip was marked.) ====
+    ("reach: the rule is off (of a ring at the border the part in the strip stays)", "reach", ENGINE,
+     "    BORDER_REACH_MAX = 0.03 ", "    BORDER_REACH_MAX = 0.0 "),
+    ("reach: a piece of any length is taken (the edge of the paper along the border is marked)", "reach", ENGINE,
+     "    BORDER_REACH_MAX = 0.03 ", "    BORDER_REACH_MAX = 1.0 "),
+    ("reach: what lies in the strip alone is taken too (nothing vouches for it)", "reach", ENGINE,
+     "            if marked[i] == 0:\n                verdict = \"alone\" ", "            if False:\n                verdict = \"alone\" "),
+    ("reach: it is not asked whether the thing ends there (the end of a cable, the edge of a black box are bitten off)", "reach", ENGINE,
+     "    BORDER_REACH_OPEN = 12 ", "    BORDER_REACH_OPEN = 10 ** 9 "),
+    ("reach: only the new part is judged, not the marks that hang with it (the end of a cable goes)", "reach", ENGINE,
+     "                whole = np.isin(joint, ids[ids > 0])\n", "                whole = paint > 0\n"),
+    ("reach: what is protected is not cut out of the new mark (a hand at the border is painted)", "reach", ENGINE,
+     "                paint[hard_bad[y0:y1, x0:x1]] = 0\n", "                pass\n"),
+    ("reach: what the fine search found at the top and the bottom border is not kept (a hook and an eye stay)", "reach", ENGINE,
+     "        strip_f = (fine_strong[:pad_b, :].copy(), fine_strong[-pad_b:, :].copy(),\n",
+     "        strip_f = (fine_strong[:pad_b, :].copy() * 0, fine_strong[-pad_b:, :].copy() * 0,\n"),
+    ("reach: the piece is marked without the margin of a mark (a rim of the thing stays)", "reach", ENGINE,
+     "                paint = cv2.dilate(found.astype(np.uint8), k_mark)\n", "                paint = found.astype(np.uint8)\n"),
+    # ==== 4.24.0. The panel: «Рівняти одяг» is on from the start and is the user's own switch; the tick «Лишати
+    # предмети» is gone. («кнопка одягу за стантарно увімкнена має бути. галочку у горі лишити придмет не потрібно».) ====
+    ("panel: «Рівняти одяг» starts off", panel("«Рівняти одяг» is on from the first photo"), MAINJS,
+     "let dressSmoothEnabled = true;\n", "let dressSmoothEnabled = false;\n"),
+    ("panel: a preset decides about the clothing switch (every built-in preset switches it off)", panel("«Рівняти одяг» is on from the first photo"), MAINJS,
+     "    dressSmooth: dressSmoothEnabled,\n    dressStrength: clampSliderVal(\"gSlDress\", c.dressStrength ?? 45),\n",
+     "    dressSmooth: flag(c.dressSmooth, false),\n    dressStrength: clampSliderVal(\"gSlDress\", c.dressStrength ?? 45),\n"),
+    ("panel: the clothing switch is not saved (taken off, it is on again after a restart)", panel("«Рівняти одяг» taken off stays off"), MAINJS,
+     "    dressOn: dressSmoothEnabled,\n", ""),
+    ("panel: settings of 4.23.0 switch the clothing off (the value the last preset left is read)", panel("«Рівняти одяг» on a PC of 4.23.0"), MAINJS,
+     "  if (typeof s.dressOn === \"boolean\") dressSmoothEnabled = s.dressOn;\n",
+     "  if (typeof s.dressOn === \"boolean\") dressSmoothEnabled = s.dressOn;\n"
+     "  else if (s.cfg && typeof s.cfg === \"object\" && typeof s.cfg.dressSmooth === \"boolean\") dressSmoothEnabled = s.cfg.dressSmooth;\n"),
+    ("panel: a saved preset carries the clothing switch", panel("«Рівняти одяг» is on from the first photo"), MAINJS,
+     "  delete cfg.dressSmooth;   // (...and the clothing switch - see dressSmoothEnabled; its strength stays)\n", ""),
+    ("panel: every set of values still names 'keepThings'", panel("«Лишати предмети» is gone"), MAINJS,
+     "    dressSmooth: dressSmoothEnabled,\n    dressStrength: getSliderVal(\"gSlDress\"),\n",
+     "    dressSmooth: dressSmoothEnabled,\n    keepThings: false,\n    dressStrength: getSliderVal(\"gSlDress\"),\n"),
+    ("panel: the pill «Лишати предмети» is back on the top bar", panel("«Лишати предмети» is gone"), PLUGIN + "/index.html",
+     "          <div class=\"r4m-stands-pill\" id=\"dlgWrapStands\"", "          <div class=\"r4m-stands-pill\" id=\"dlgWrapThings\"></div>\n          <div class=\"r4m-stands-pill\" id=\"dlgWrapStands\""),
+    ("panel: after Apply nothing is said about the specks", panel("after Apply the panel says how many specks"), MAINJS,
+     "    const speckNote = Number(st.cloth_specks) > 0 ? ", "    const speckNote = false ? "),
 ]
 
 
@@ -148,6 +192,9 @@ def _stop(signum, frame):
 def main() -> int:
     for sig in (signal.SIGINT, signal.SIGTERM):  # stop = put the file back first (the `finally` blocks below)
         signal.signal(sig, _stop)
+    keep = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--keep=")), None)
+    if keep:
+        os.makedirs(keep, exist_ok=True)
     words = [a for a in sys.argv[1:] if not a.startswith("-")]
     chosen = [d for d in DEFECTS if not words or any(wd in _label(d[1]) or wd in d[0] for wd in words)]
     if "--list" in sys.argv:
@@ -204,6 +251,9 @@ def main() -> int:
                     shutil.rmtree(tmp, ignore_errors=True)
             # "Caught" means: a check said FAIL. A run that ended badly WITHOUT such a line did not finish - it
             # crashed, or was killed (out of memory when something heavy runs next to it). That proves nothing.
+            if keep:
+                with open(os.path.join(keep, f"{i:02d}.txt"), "w", encoding="utf-8") as f:
+                    f.write(name + "\n\n" + out)
             lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
             at = next((k for k, ln in enumerate(lines) if ln.startswith(("[FAIL]", "FAIL "))), None)
             caught = bool(code) and at is not None
