@@ -30,7 +30,8 @@ written here and in the repository.
   request or a virtual environment is: avoid the words, or explain them in one clause.
 - Say honestly what was not tested. Nothing can be run on Windows or in Photoshop from the sandbox, so **he is
   the only tester**. Ask him for a screenshot or for the text of `server\install.log` when something fails.
-- His PC: Windows 11 with a Ukrainian interface, NVIDIA RTX 5060 Ti, Photoshop with UXP plugins.
+- His PC: Windows 11 with a Ukrainian interface, NVIDIA RTX 5060 Ti with 16 GB (his words of 2026-12-05:
+  «16 памяті»), Photoshop with UXP plugins.
 - His folders (they are also the defaults in `CleanVinylPro2/folders.ini`):
 
   | What | Where |
@@ -703,6 +704,42 @@ written here and in the repository.
   and what is not known. Asked of him: is his RTX 5060 Ti the one with 8 GB or with 16 GB - the
   size of the models depends on it.
 
+- **2026-12-05, after reply #39** (about 19:40 UTC; one message, no files). His words, all of them:
+  «16 памяті. людей розділяє SAM 3 не добре поставили SAM 3.1 але не ідеально»
+  Read as: the card has 16 GB (the answer to reply #39). In his other plugin SAM 3 was tried first
+  and split the people badly; SAM 3.1 was put in and is better, but not ideal. No frame, no
+  screenshot, no word on WHAT is wrong - and he says "separates", so it is about who is who, not
+  about the edge. He expects the next step from here.
+  Done, all for that other plugin, nothing for this program:
+  - read the code of BBoxMaskPose (ICCV 2025, v2 of 2026; GitHub `MiraPurkrabek/BBoxMaskPose`,
+    GPL-3.0) - the published method for bodies close together - and took from its config files how
+    it prompts SAM: with stock SAM 2.1 six positive points on the person's joints (confidence over
+    0.3, spread apart), NO box, NO negative points, one mask; with its own fine-tuned SAM-pose2seg
+    the three most visible joints; the masks made exclusive afterwards; the loop run twice. Reply
+    #38 had advised a box and negative points on the other faces: reply #40 says to start from
+    theirs. The whole method needs MMPose and PyTorch 2.1 / CUDA 12.1, which no RTX 50 card runs;
+    only the SAM-pose2seg weights (358 MB, their own copy of the SAM 2 code) are worth taking;
+  - wrote `docs/people_map_reference.py` (numpy and OpenCV only): the mask brought to the photo in
+    the right order, a guided filter for the edge, one owner per pixel, a smoothed border between
+    two people, the matte shared out, body-part pieces that go whole to one person by the joints of
+    the skeleton, a fix by one click. Seven groups of checks on DRAWN pictures; 12 planted defects,
+    12 caught. Nothing of it ran with a model or on a photo, except the next point;
+  - measured on `0Q5A0942` what the mask grid of SAM 3 (288 cells, 13 x 20 px each on that frame)
+    costs at the outline, taking a mask that is perfect otherwise (the truth: the people against
+    the blown-out wall, section 4): cut last, smooth values - 0.8 px mean, 95 % within 2 px; steep
+    values - 1.5 to 2.2 px; cut FIRST, then enlarged - 2.5 to 3.0 px, 95 % within 6 to 7 px. The
+    guided filter (grey guide, r 10 to 14, eps 1e-4) halves the last (2.5 -> 1.2 px) and gives
+    nothing on the first. So the grid is NOT the limit - the sentence of `RETOUCH_MODELS.md` that
+    said so is corrected in the new text;
+  - `docs/RETOUCH_PEOPLE_SPLIT.md` (Ukrainian, for that agent): five kinds of error and the cure
+    for each, the points above, the online demo of BBoxMaskPose to try a frame before installing
+    anything, "a fix by one click is a must", what is not known.
+  Reply #40: a few lines for him, the picture `_local/0Q5A0942_people_places.jpg` (his frame with
+  the five hard places numbered: 1 the son's hand on the belly over the mother's hand, 2 his cheek
+  against the belly, 3 her fingers on his shoulder, 4 black polo on black jacket, 5 jeans against
+  jeans), the question WHICH of them go wrong (numbers, or a screenshot with the masks), and the
+  text in one code block.
+
 ## 2. What is in the repository
 
 | Path | What it is | Rule |
@@ -713,7 +750,7 @@ written here and in the repository.
 | `tests/` | self-checks that need no GPU, no models and no Photoshop; `tests/README.md` (Ukrainian) describes them | keep them passing |
 | `tools/` | `build_ccx.py`, `build_zip.py`, `serve_download.py`; `owner_frames.py` - a look at the owner's frames and results, his silhouette read from his own result (section 4) | |
 | `README.md` | the owner's own instruction (Ukrainian): download, install, how to continue with an agent | keep it true |
-| `docs/` | Three texts for the agent of the owner's other plugin (Retouch Studio), Ukrainian, each written at his request, none in the ZIP: `RETOUCH_MODELS.md` (2026-12-05: which models to take for each stage of that, two or three per stage, with links, sizes and licences read that day; none was run here); `RETOUCH_EACH_PERSON.md` (2026-12-05: how to retouch each person of a photo apart - advice, nothing of it is built here); `LAUNCH_SERVER_FROM_PHOTOSHOP.md`: how the panel starts the server - written on 2026-12-04 for the agent of the owner's other plugin, at his request; not in the ZIP | keep it true when the launcher changes |
+| `docs/` | Four texts and one code file for the agent of the owner's other plugin (Retouch Studio), Ukrainian, each written at his request, none in the ZIP: `RETOUCH_PEOPLE_SPLIT.md` with `people_map_reference.py` (2026-12-05: how to get people who touch apart - the prompting recipe of BBoxMaskPose, the steps around the models as tested code; `python docs/people_map_reference.py` runs its seven groups of checks, numpy and OpenCV only); `RETOUCH_MODELS.md` (2026-12-05: which models to take for each stage of that, two or three per stage, with links, sizes and licences read that day; none was run here); `RETOUCH_EACH_PERSON.md` (2026-12-05: how to retouch each person of a photo apart - advice, nothing of it is built here); `LAUNCH_SERVER_FROM_PHOTOSHOP.md`: how the panel starts the server - written on 2026-12-04 for the agent of the owner's other plugin, at his request; not in the ZIP | keep it true when the launcher changes |
 
 The original program (folder `CleanVinylPro/`, 7,812 files, 666 MB with a committed Windows `.venv`) was removed
 from the repository in 4.3.0 because the owner asked for it. It is still in the history (first commit
@@ -2668,7 +2705,7 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #39 (2026-12-05). The last release is 4.24.0:
+_Last updated: by the agent of the first session, after reply #40 (2026-12-05). The last release is 4.24.0:
 a small thing that the border of the frame cuts goes whole, «Рівняти одяг» takes the specks off dark
 clothes and is on from the start, the tick «Лишати предмети» is gone (the tool «Предмет» is as it was)._
 
@@ -2772,7 +2809,10 @@ clothes and is on from the start, the tick «Лишати предмети» is 
   On 2026-12-05, after reply #37 (section 1): thanks, no result of 4.24.0 yet; **the smoke tick is
   «не добре взагалі» and he does not use it** - to be worked on "later"; and a question for his
   other plugin, answered in words (reply #38, `docs/RETOUCH_EACH_PERSON.md`). The same day: «головна
-  проблема це моделі» - which models to take for it (reply #39, `docs/RETOUCH_MODELS.md`).
+  проблема це моделі» - which models to take for it (reply #39, `docs/RETOUCH_MODELS.md`); then
+  «людей розділяє SAM 3 не добре поставили SAM 3.1 але не ідеально» (reply #40,
+  `docs/RETOUCH_PEOPLE_SPLIT.md`). Three questions in a row about the other plugin: it is where
+  he works now.
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -3679,8 +3719,9 @@ clothes and is on from the start, the tick «Лишати предмети» is 
 
 ### Open questions (ask when he reports on 4.24.0)
 
-- Asked in reply #39, for his other plugin: does his RTX 5060 Ti have 8 GB or 16 GB? Write the answer
-  into section 1 (his PC) - the memory budget of this program's models depends on it as well.
+- Asked in reply #40, for his other plugin: WHICH of the five numbered places of `0Q5A0942` come
+  out wrong there (or a screenshot with the masks in colour). Until he says, do not guess the cure:
+  the text names one for each kind of error. (His card has 16 GB - answered, section 1.)
 - **THE SMOKE IS THE NEXT TASK** (his words of 2026-12-05: «ще потім з димом попрацюємо бо не добре
   взагалі тому кнопкою не користуюсь»). He did not say what is wrong, and reply #38 asked for it in
   one line: a frame with smoke, his result of it with the tick on, a few words. Until that comes:
@@ -4365,6 +4406,13 @@ python3 tools/build_ccx.py --check && python3 tools/build_zip.py --check
   `np.array_equal` of the two removal maps; three silhouettes per frame (none, `auto`, his own
   from `protected` where a result of his exists). That is how "nothing changes on the eleven
   older frames" was shown for the dark rule of 4.23.0.
+- **A true outline without any model** (2026-12-05, `0Q5A0942`): where the wall is blown out, the
+  people are simply everything darker - grey below 246 inside x 0.20..0.90, y 0.17..0.96, the
+  largest connected part, holes that are not wall filled. It is exact to the pixel ABOVE y 0.78;
+  below, the floor is not blown out and joins the people. The people cover 3.66 megapixels of the
+  box x 0.22..0.75, y 0.19..0.78. Good for measuring what any step does to an outline (reply #40
+  measured the cost of a mask grid with it); finer than the polygon silhouette below, which is
+  made at 1100 px.
 - **A high-key frame** (4.23.0, `0Q5A0942`). `protected` fails there: the blown-out backdrop (L 255)
   is equal to the last bit in his frame and in his result, so half of the wall counts as
   protected. Use `silhouette` with a polygon; the one of that frame (x,y in shares):
@@ -4557,6 +4605,11 @@ or anything else that lives on the internet, facts can be READ; nothing heavy ca
   (names and sizes of the files of each release); `gh api repos/<o>/<r>/readme` and
   `…/contents/<path>` (base64); `https://pypi.org/pypi/<package>/json` (version, `requires_python`,
   whether a wheel for Windows exists).
+- THE CODE of a method can be read the same way, and says more than its paper: the file list with
+  `gh api "repos/<o>/<r>/git/trees/HEAD?recursive=1" --jq '.tree[].path'`, a word with
+  `gh api -X GET search/code -f q='<word> repo:<o>/<r>' --jq '.items[].path'`. The config files of
+  BBoxMaskPose gave the numbers of reply #40, and they contradicted what reply #38 had advised
+  from memory.
 - NOT reachable from `bash`: the files of a release (`release-assets.githubusercontent.com`), Git
   LFS objects (a clone gives pointers of 134 bytes), anything on Hugging Face or Google Drive. So
   no real model can be run here, and an answer about models must say it: «я їх не запускав».
