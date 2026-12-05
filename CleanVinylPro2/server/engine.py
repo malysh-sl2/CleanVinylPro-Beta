@@ -7885,8 +7885,15 @@ class CleanVinylEngine:
                 _prog(89, "Делікатне вирівнювання одягу...")
                 dress_s_cached = self._build_dress_mask_small(dress_src_1024, core_mask_u8, max_dim=1024, tex_rms=dress_tex_1024)
                 del dress_src_1024, dress_tex_1024
-                # the specks first (lint on dark cloth, see CLOTH_SPECK_SIZE): the ironing then reads clean cloth
-                speck_alpha, cloth_specks = self._clean_cloth_specks(cleaned_f32, dress_s_cached, core_mask_u8)
+                # the specks first (lint on dark cloth, see CLOTH_SPECK_SIZE): the ironing then reads clean cloth.
+                # With a selection they are looked for inside it only (the layer shows nothing else, and the
+                # number in the stats is of what the user gets).
+                sel_out = None
+                if selection_alpha is not None:
+                    sel_out = 1.0 - np.clip(selection_alpha.astype(np.float32)
+                                            / (255.0 if selection_alpha.dtype == np.uint8 else ps_max), 0.0, 1.0)
+                speck_alpha, cloth_specks = self._clean_cloth_specks(cleaned_f32, dress_s_cached, core_mask_u8, keep_small=sel_out)
+                del sel_out
                 cleaned_f32, dress_alpha = self._smooth_dress_fabric(
                     cleaned_f32, dress_s_cached, dress_strength, fast_mode=fast_mode
                 )

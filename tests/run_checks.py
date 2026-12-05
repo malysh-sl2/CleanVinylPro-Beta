@@ -1627,6 +1627,371 @@ def check_dress():
            if not bad else "wrong:\n  " + "\n  ".join(bad))
 
 
+def _lint_frame(w=2100, h=3000, seed=61):
+    """
+    Lint on dark clothes (4.24.0) - the boy's black polo of the owner's 0Q5A0942 drawn, at the size of his frame's
+    people: a 'person' in a garment of dark grey cloth (44 of 255, with the roundness of a body, a weave and the
+    grain of a camera), a light grey band (150) and a blue cloth under it. On the dark cloth, each thing known
+    exactly -
+    what has to go:
+      lint        six light dots, 30 levels above the cloth, 4..5 px across (his are 3..7 px, 15..60 levels);
+      faint       one of 13 levels;
+      crumb       a crumb of 5 x 7 px, warm (his is: 61 / 46 / 43 above the cloth), lying on a seam - a lit ridge;
+      rim         a dot like the six, 9 px inside the outline of the person (5 px further out it has to stay);
+      kept        a dot like the six, where the user wants the frame as it was (`keep`);
+    and what has to stay:
+      stitches    a row of twelve dots like the six, 14 px apart;
+      glitter     170 of them in a patch of 110 px: a cloth that glitters;
+      studs       three round studs of 5 px;
+      rhinestone  a dot that shines (to 255);
+      bluelight   a dot of blue light, as the screen of a phone throws through a weave (his `3.jpg`);
+      edge        a dot of 11 levels right at the edge of a black panel (his 0Q5A3413: a bump of the edge);
+      thread      a thread of 9 levels with a lighter bit, and
+      fibre       a fibre of 5 levels - under what the search takes at all - with a bit of 14 levels;
+      tip         the tip of the light band reaching into the dark cloth;
+      button      a grey button of 30 px; large: a light spot of 16 px; level: a dot of 4.5 levels;
+      nail        a hand in the shade - as dark and as grey as the cloth, so the clothing mask takes it for cloth -
+                  with one finger in the light and a nail that catches it (his 0Q5A3413);
+      outline     a dot like the six, 4 px inside the outline of the person;
+      on_light, on_blue   a dot on the light band and one on the blue cloth; backdrop: two on the wall.
+    Returns (frame, silhouette uint8, ingredients: `at` - where each thing is, `clean` - the frame without what
+    has to go, `keep` - the zone of `kept`, 0..1).
+    """
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    img = np.full((h, w, 3), 118.0, np.float32)
+    core = np.zeros((h, w), np.uint8)
+    cx = w // 2
+    half = int(0.22 * w)
+    cv2.ellipse(core, (cx, int(h * 0.15)), (int(w * 0.07), int(h * 0.055)), 0, 0, 360, 255, -1)   # head
+    cv2.rectangle(core, (cx - half, int(h * 0.20)), (cx + half, int(h * 0.93)), 255, -1)
+    x0, x1 = cx - half, cx + half
+    volume = 0.55 + 0.45 * np.cos((xx - cx) / half * 1.35)
+    weave = 1.0 + rng.standard_normal((h, w)).astype(np.float32) * 0.012
+    for y_a, y_b, rgb in ((0.20, 0.72, (44, 42, 43)), (0.72, 0.79, (150, 150, 153)), (0.79, 0.93, (44, 62, 150))):
+        z = np.zeros((h, w), bool)
+        z[int(h * y_a):int(h * y_b), x0:x1] = True
+        img[z] = (np.float32(rgb)[None, None, :] * (volume * weave)[..., None])[z]
+    img[core.astype(bool) & (yy < h * 0.20)] = (205, 160, 135)
+    lint = np.zeros((h, w, 3), np.float32)          # what has to go, apart from everything else
+    at = {}
+    Y = lambda v: int(h * v)  # noqa: E731
+
+    def blob(name, x, y, sig, adds, into=None):
+        f = np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2.0 * sig * sig))
+        target = img if into is None else into
+        target += f[..., None] * np.float32(adds)[None, None, :]
+        at.setdefault(name, []).append((int(x), int(y)))
+
+    def disc(name, x, y, r, adds=None, rgb=None, soft=0.8):
+        f = np.clip((r - np.hypot(xx - x, yy - y)) / soft + 0.5, 0.0, 1.0)
+        if rgb is not None:
+            img[...] = img * (1.0 - f[..., None]) + np.float32(rgb)[None, None, :] * f[..., None]
+        else:
+            img[...] += f[..., None] * np.float32(adds)[None, None, :]
+        at.setdefault(name, []).append((int(x), int(y)))
+
+    def streak(p0, p1, level):
+        f = np.zeros((h, w), np.float32)
+        cv2.line(f, p0, p1, 1.0, 1, cv2.LINE_AA)
+        f = cv2.GaussianBlur(f, (0, 0), 0.9)
+        return f / float(f.max()) * level
+
+    # ---- what has to go ----
+    for dx, dy in ((-300, 0.30), (-120, 0.26), (60, 0.33), (250, 0.29), (-360, 0.52), (330, 0.55)):
+        blob("lint", cx + dx, Y(dy), 1.1, (30, 30, 30), into=lint)
+    blob("faint", cx + 150, Y(0.60), 1.2, (13, 13, 13), into=lint)
+    blob("kept", cx - 60, Y(0.30), 1.1, (30, 30, 30), into=lint)
+    blob("rim", x1 - 9, Y(0.58), 1.1, (30, 30, 30), into=lint)
+    seam = np.zeros((h, w), np.float32)
+    cv2.line(seam, (cx - 80, Y(0.405)), (cx + 240, Y(0.435)), 1.0, 2, cv2.LINE_AA)
+    img += (cv2.GaussianBlur(seam, (0, 0), 1.0) * 8.0)[..., None]
+    crumb = np.exp(-(((xx - (cx + 80)) / 1.7) ** 2 + ((yy - Y(0.42)) / 2.3) ** 2) / 2.0)
+    lint += crumb[..., None] * np.float32((61, 46, 43))
+    at["crumb"] = [(cx + 80, Y(0.42))]
+    # ---- what has to stay ----
+    for k in range(12):
+        blob("stitches", cx - 330 + 14 * k, Y(0.36) + k, 1.1, (30, 30, 30))
+    for _ in range(170):
+        blob("glitter", cx + 210 + int(rng.integers(0, 110)), Y(0.47) + int(rng.integers(0, 110)), 1.1, (30, 30, 30))
+    for dx, dy in ((0, 0), (20, 4), (8, 21)):
+        disc("studs", cx - 160 + dx, Y(0.47) + dy, 2.6, adds=(60, 60, 60))
+    blob("rhinestone", cx - 60, Y(0.55), 1.6, (215, 215, 215))
+    disc("bluelight", cx + 30, Y(0.63), 2.2, adds=(0, 17, 58), soft=1.5)
+    panel = np.zeros((h, w), bool)
+    panel[Y(0.64):Y(0.70), cx - 330:cx - 230] = True
+    img[panel] = (np.float32((9, 9, 9))[None, None, :] * weave[..., None])[panel]
+    blob("edge", cx - 227, Y(0.67), 1.1, (11, 11, 11))
+    img += streak((cx + 120, Y(0.24)), (cx + 330, Y(0.265)), 9.0)[..., None]
+    blob("thread", cx + 225, Y(0.2525), 1.2, (24, 24, 24))
+    img += streak((cx - 350, Y(0.245)), (cx - 200, Y(0.262)), 5.0)[..., None]
+    blob("fibre", cx - 275, Y(0.2535), 1.2, (14, 14, 14))
+    tip = np.zeros((h, w), np.float32)
+    cv2.fillPoly(tip, [np.array([[cx - 150, Y(0.72)], [cx - 90, Y(0.72)], [cx - 120, Y(0.72) - 34]], np.int32)], 1.0, cv2.LINE_AA)
+    img[...] = img * (1.0 - tip[..., None]) + (np.float32((150, 150, 153))[None, None, :] * volume[..., None]) * tip[..., None]
+    at["tip"] = [(cx - 120, Y(0.72) - 31)]
+    disc("button", cx - 250, Y(0.42), 15.0, rgb=(150, 150, 152))
+    disc("large", cx + 330, Y(0.40), 8.0, adds=(40, 40, 40))
+    blob("level", cx - 30, Y(0.48), 1.2, (4.5, 4.5, 4.5))
+    hand = np.zeros((h, w), np.float32)
+    cv2.ellipse(hand, (cx + 110, Y(0.685)), (60, 22), 0, 0, 360, 1.0, -1, cv2.LINE_AA)
+    img[...] = img * (1.0 - hand[..., None]) + np.float32((30, 27, 26))[None, None, :] * hand[..., None]
+    lit = np.zeros((h, w), np.float32)
+    cv2.ellipse(lit, (cx + 150, Y(0.685) - 12), (22, 4), 0, 0, 360, 1.0, -1, cv2.LINE_AA)
+    img[...] = img * (1.0 - lit[..., None]) + np.float32((205, 152, 132))[None, None, :] * lit[..., None]
+    nail = np.exp(-(((xx - (cx + 150)) / 1.6) ** 2 + ((yy - (Y(0.685) + 6)) / 1.3) ** 2) / 2.0)
+    img += nail[..., None] * np.float32((80, 70, 68))
+    at["nail"] = [(cx + 150, Y(0.685) + 6)]
+    blob("outline", x1 - 4, Y(0.45), 1.1, (30, 30, 30))
+    blob("on_light", cx - 200, Y(0.755), 1.2, (22, 22, 22))
+    blob("on_blue", cx + 100, Y(0.86), 1.2, (30, 30, 30))
+    for dx, dy in ((-700, 0.4), (720, 0.6)):
+        blob("backdrop", cx + dx, Y(dy), 1.2, (40, 40, 40))
+    keep = np.zeros((h, w), np.float32)
+    cv2.circle(keep, (cx - 60, Y(0.30)), 40, 1.0, -1)
+    img += rng.standard_normal((h, w, 3)).astype(np.float32) * 1.5
+    return (np.clip(img + lint, 0, 255).astype(np.uint8), core,
+            dict(at=at, keep=keep, clean=np.clip(img, 0, 255).astype(np.uint8), cx=cx))
+
+
+SPECKS_GO = {"lint": 6, "faint": 1, "crumb": 1, "rim": 1}       # what has to go on the frame of _lint_frame (and "kept", where not kept)
+# what has to stay, and the rule that holds each: (the verdict, the constants that switch that rule off)
+SPECKS_STAY = {
+    "stitches": ("row", dict(CLOTH_SPECK_ROW=10 ** 6)),
+    "studs": ("alike", dict(CLOTH_SPECK_ALIKE=10 ** 6)),
+    "rhinestone": ("glint", dict(CLOTH_SPECK_GLINT=256.0)),
+    "bluelight": ("tint", dict(CLOTH_SPECK_TINT=10.0 ** 6)),
+    "edge": ("step", dict(CLOTH_SPECK_STEP=10.0 ** 6)),
+    "fibre": ("line", dict(CLOTH_SPECK_LINE=10.0 ** 6)),
+    "nail": ("skin", dict(CLOTH_SPECK_WARM=1.0)),
+    "on_light": ("light", dict(CLOTH_SPECK_CLOTH=255.0)),
+    "on_blue": ("colour", dict(CLOTH_SPECK_GREY=255.0)),
+    "outline": ("border", None),
+}
+
+
+def check_specks():
+    """
+    Specks on dark clothes (4.24.0; CLOTH_SPECK_* of engine.py). The owner, 2026-12-05, on his result of 0Q5A0942
+    with seven places circled on the boy's black polo: «на одягу є прилишпше всякий мусор треба щоб приберало».
+    The clothing tool left them alone - it evens creases and stains and keeps what is fine. Since 4.24.0 «Рівняти
+    одяг» closes them too: a light dot of a few pixels, alone on dark grey cloth. What is like a speck and is none
+    stays - a row of stitches, glitter, studs, a stone that shines, a dot of coloured light, the edge of two
+    cloths, a thread, a fingernail of a hand in the shade - and so does every speck on light or coloured cloth.
+    """
+    img, core, g = _lint_frame()
+    h, w = img.shape[:2]
+    mask = _dress_mask(img, core)
+    f0 = img.astype(np.float32) / 255.0
+    at = g["at"]
+    lum = lambda im: im.astype(np.float32) @ np.float32([0.299, 0.587, 0.114])  # noqa: E731
+
+    def search(keep=None, **consts):
+        found = []
+        with _engine_const(**consts):
+            specks = ENG._cloth_specks(f0, mask, core, keep_small=keep, found=found)
+        return specks, found
+
+    def said(found, name):
+        """the verdicts of the candidates at every place of a thing: a list of sets"""
+        got = []
+        for x, y in at[name]:
+            got.append({q["verdict"] for q in found if abs(q["x"] + 0.5 * q["w"] - x) <= 6 and abs(q["y"] + 0.5 * q["h"] - y) <= 6})
+        return got
+
+    # ---- 1. what is a speck -------------------------------------------------------------------------------------
+    bad, notes = [], []
+    t0 = time.perf_counter()
+    specks, found = search(keep=g["keep"])
+    t_search = time.perf_counter() - t0
+    n_speck = sum(1 for q in found if q["verdict"] == "speck")
+    for name, n in SPECKS_GO.items():
+        got = said(found, name)
+        if sum(1 for s in got if s == {"speck"}) != n:
+            bad.append(f"'{name}' has to go: {n} of {n} must be specks, the search says {got}")
+    if n_speck != sum(SPECKS_GO.values()):
+        bad.append(f"{sum(SPECKS_GO.values())} things have to go on this frame, the search takes {n_speck}: "
+                   + str(sorted((q['x'], q['y']) for q in found if q['verdict'] == 'speck')))
+    for name, (verdict, _) in SPECKS_STAY.items():
+        got = said(found, name)
+        if any(s != {verdict} for s in got):
+            bad.append(f"'{name}' has to stay, by the rule '{verdict}': the search says {got}")
+    got = said(found, "glitter")
+    if any("speck" in s for s in got) or sum(1 for s in got if s & {"row", "many", "alike"}) < 0.9 * len(got):
+        bad.append(f"glitter has to stay, as a pattern (row / many / alike): {sum(1 for s in got if 'speck' in s)} of {len(got)} dots are "
+                   f"specks, {sum(1 for s in got if s & {'row', 'many', 'alike'})} are a pattern")
+    for name in ("thread", "tip", "button", "large", "level", "kept", "backdrop"):
+        got = said(found, name)
+        if any("speck" in s for s in got):
+            bad.append(f"'{name}' has to stay: the search says {got}")
+    # where the user wants the frame as it was: without the zone that dot is a speck like the others
+    _, found_all = search()
+    if said(found_all, "kept") != [{"speck"}] or said(found, "kept") != [set()]:
+        bad.append(f"a speck where the user wants the frame as it was must not even be looked at, and is a speck without that zone: "
+                   f"{said(found, 'kept')} / {said(found_all, 'kept')}")
+    # each rule is what holds its thing: switched off, the thing is taken
+    alone = {}
+    for name, (verdict, consts) in SPECKS_STAY.items():
+        if consts is None:
+            continue
+        _, found_off = search(keep=g["keep"], **consts)
+        alone[name] = sum(1 for s in said(found_off, name) if s == {"speck"})
+        if alone[name] == 0:
+            bad.append(f"the frame of this check must be one where the rule '{verdict}' is what keeps '{name}': without it the search "
+                       f"says {said(found_off, name)}")
+    _, found_off = search(keep=g["keep"], CLOTH_SPECK_ROW=10 ** 6, CLOTH_SPECK_NEAR=10 ** 6, CLOTH_SPECK_CROWD=10 ** 6, CLOTH_SPECK_ALIKE=10 ** 6)
+    alone["glitter"] = sum(1 for s in said(found_off, "glitter") if s == {"speck"})
+    if alone["glitter"] < 5:
+        bad.append(f"the frame of this check must be one where the rules for patterns are what keeps the glitter: without them "
+                   f"{alone['glitter']} of its dots are specks")
+    # no people, no clothes: nothing
+    if ENG._cloth_specks(f0, mask, np.zeros_like(core)) is not None or ENG._cloth_specks(f0, np.zeros_like(mask), core) is not None \
+            or ENG._cloth_specks(f0, None, core) is not None:
+        bad.append("without people or without clothes there is nothing to look for")
+    report("specks", not bad, f"what is a speck: on a drawn dark garment six dots of lint, a faint one, one near the outline and a crumb on a seam are taken "
+           f"({n_speck} of {len(found)} candidates, {t_search:.2f} s); a row of stitches, glitter ({len(at['glitter'])} dots), studs, a stone "
+           f"that shines, a dot of blue light, a dot at the edge of two cloths, a fibre, a thread, a fingernail of a hand in the shade, a dot "
+           f"at the outline, on light and on blue cloth and on the wall stay; each rule is what holds its thing (without it taken: "
+           + ", ".join(f"{k} {v}" for k, v in alone.items()) + "); a zone the user keeps is not looked at"
+           if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+    # ---- 2. how it is closed --------------------------------------------------------------------------------------
+    bad = []
+    out = f0.copy()
+    sil = cv2.resize(core, (1024, 1024), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+    alpha, n = H.make_engine(E, sil)._clean_cloth_specks(out, mask, core, keep_small=g["keep"])
+    out_u8 = np.clip(np.rint(out * 255.0), 0, 255).astype(np.uint8)
+    places = [p for name in SPECKS_GO for p in at[name]]
+    near = np.zeros((h, w), bool)
+    for x, y in places:
+        near[y - 9:y + 10, x - 9:x + 10] = True
+    if n != len(places):
+        bad.append(f"{len(places)} specks must be closed, the stats say {n}")
+    left_before = min(float((lum(img) - lum(g["clean"]))[y - 4:y + 5, x - 4:x + 5].max()) for x, y in places)
+    left = {p: float(np.abs(lum(out_u8) - lum(g["clean"]))[p[1] - 4:p[1] + 5, p[0] - 4:p[0] + 5].max()) for p in places}
+    on_seam = left.pop(at["crumb"][0])      # (the crumb lies on a seam of 8 levels: the patch has the tone around, not the ridge)
+    if max(left.values()) > 6.0:
+        bad.append(f"a closed speck must leave no more than the grain of the cloth (6 levels; its sigma is 1.1): up to "
+                   f"{max(left.values()):.1f} at {max(left, key=left.get)}")
+    if on_seam > 9.0:
+        bad.append(f"a crumb on a seam of 8 levels may leave the seam flat under it and no more (9 levels): {on_seam:.1f}")
+    changed = np.abs(out_u8.astype(np.int16) - img.astype(np.int16)).max(axis=2)
+    if int(changed[~near].max()) != 0:
+        ys, xs = np.nonzero((changed > 0) & ~near)
+        bad.append(f"nothing but the specks may change: {ys.size} px changed further than 9 px from them, e.g. at ({xs[0]}, {ys[0]})")
+    if alpha is None or float(alpha[changed > 1].min(initial=1.0)) < 0.5 or float(alpha[~near].max()) > 0.0:
+        bad.append("the layer must show the closed specks and nothing else: "
+                   + ("no alpha" if alpha is None else f"alpha down to {alpha[changed > 1].min(initial=1.0):.2f} on a changed pixel, "
+                      f"{alpha[~near].max():.2f} away from them"))
+    # the patch has the grain of the cloth (a flat patch on a lit weave shows)
+    hp = lambda im: lum(im) - cv2.GaussianBlur(lum(im), (0, 0), 1.2)  # noqa: E731
+    cloth = cv2.erode(core, np.ones((41, 41), np.uint8)) > 0           # (the dot at the rim is left out: the outline is no grain)
+    hole = (changed > 0) & near & cloth
+    ring = cv2.dilate(hole.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool) & ~cv2.dilate(hole.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    grain = float(hp(out_u8)[hole].std() / hp(g["clean"])[ring].std())
+    if not 0.6 < grain < 1.5:
+        bad.append(f"the patches must have the grain of the cloth around them: x{grain:.2f} of it")
+    report("specks", not bad, f"how a speck is closed: {n} specks of {left_before:.0f} levels and more leave at most {max(left.values()):.1f} "
+           f"(the grain of the cloth) - the crumb on a seam {on_seam:.1f}, the seam of 8 levels is flat under it; the patches have "
+           f"x{grain:.2f} of the grain around them; {int((changed > 0).sum())} px of the frame changed, all within 9 px of a speck, and the "
+           f"layer shows exactly those" if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+    # ---- 3. in the program: «Застосувати», the one-shot way, the eraser, a selection, the switch ---------------------------
+    bad = []
+    rgba = np.dstack([img, np.full((h, w), 255, np.uint8)])
+    on = dict(H.STD, dressSmooth=True, dressStrength=45)
+    every = places + at["kept"]
+    yy, xx = np.mgrid[0:h, 0:w]
+    person = cv2.erode(core, np.ones((25, 25), np.uint8)) > 0
+
+    def here_of(out_rgba):
+        a = out_rgba[..., 3:4].astype(np.float32) / 255.0
+        return np.clip(np.rint(img.astype(np.float32) * (1.0 - a) + out_rgba[..., :3].astype(np.float32) * a), 0, 255).astype(np.int16)
+
+    def height(image, x, y):
+        """how far the thing at (x, y) stands out of the cloth around it"""
+        box = lum(image)[y - 12:y + 13, x - 12:x + 13]
+        return float(box[8:17, 8:17].max() - np.median(box))
+
+    def judge(label, here, stats, gone, plain):
+        """`gone`: the specks that have to be closed; `plain`: the same run with the speck search switched off"""
+        if stats.get("cloth_specks") != len(gone):
+            bad.append(f"{label}: {len(gone)} specks must be closed, the stats say {stats.get('cloth_specks')}")
+        worst = max(height(here, x, y) for x, y in gone) if gone else 0.0
+        if worst > 7.0:
+            bad.append(f"{label}: a speck that had to go still stands {worst:.1f} levels out of the cloth")
+        far = np.ones((h, w), bool)
+        for x, y in gone:
+            far &= np.hypot(xx - x, yy - y) >= 10.0
+        moved = np.abs(here - plain).max(axis=2)
+        if int(moved[far].max()) > 1:
+            ys, xs = np.nonzero((moved > 1) & far)
+            bad.append(f"{label}: nothing but the specks may differ from the same run without the speck search (by more than a level, "
+                       f"further than 10 px from one): {ys.size} px, up to {int(moved[far].max())} levels, e.g. at ({xs[0]}, {ys[0]})")
+        return worst
+
+    def one_shot(params, sel=None, **consts):
+        with _engine_const(**consts):
+            out, st = _quiet(H.make_engine(E, sil).process, rgba, 8, dict(params), selection_alpha=sel)
+        return out, st
+
+    # the one-shot way
+    out_p, st_p = one_shot(on)
+    out_plain, _ = one_shot(on, CLOTH_SPECK_ON=2.0)
+    plain_p = here_of(out_plain)
+    worst_p = judge("one-shot", here_of(out_p), st_p, every, plain_p)
+    shown = min(int(out_p[y - 2:y + 3, x - 2:x + 3, 3].min()) for x, y in every)
+    if shown < 250:
+        bad.append(f"one-shot: the layer must show every closed speck whole: {shown} of 255 at one of them")
+    if min(height(plain_p, x, y) for x, y in every) < 10.0:
+        bad.append("the frame of this check must be one where the ironing alone leaves every speck standing (10 levels and more): "
+                   + ", ".join(f"{height(plain_p, x, y):.0f}" for x, y in every))
+    out_off, st_off = one_shot(dict(on, dressSmooth=False))
+    if st_off.get("cloth_specks") != 0 or int(out_off[..., 3][person].max()) != 0:
+        bad.append(f"one-shot with «Рівняти одяг» off: no speck may be closed and the people are no part of the layer: the stats say "
+                   f"{st_off.get('cloth_specks')}, the layer reaches {int(out_off[..., 3][person].max())} of 255 on them")
+    # inside a selection: three of the six, and nothing outside it
+    sel = np.zeros((h, w), np.uint8)
+    inside = at["lint"][:3]
+    for x, y in inside:
+        cv2.circle(sel, (x, y), 60, 255, -1)
+    out_s, st_s = one_shot(on, sel)
+    judge("one-shot in a selection", here_of(out_s), st_s, inside, here_of(one_shot(on, sel, CLOTH_SPECK_ON=2.0)[0]))
+    if int(out_s[..., 3][sel == 0].max()) != 0:
+        bad.append("one-shot in a selection: the layer reaches outside the selection")
+    # the window: «Застосувати»
+    eng = H.make_engine(E, sil)
+    r = _quiet(eng.start_session, rgba, 8, dict(on))
+
+    def apply(dress=True, **consts):
+        with _engine_const(**consts):
+            out, _, st = _quiet(eng.apply_session, r["session_id"], 100.0, False, dress, 45.0)
+        return out, st
+
+    out_a, st_a = apply()
+    worst_a = judge("«Застосувати»", here_of(out_a), st_a, every, here_of(apply(CLOTH_SPECK_ON=2.0)[0]))
+    shown_a = min(int(out_a[y - 2:y + 3, x - 2:x + 3, 3].min()) for x, y in every)
+    if shown_a < 250:
+        bad.append(f"«Застосувати»: the layer must show every closed speck whole: {shown_a} of 255 at one of them")
+    out_a0, st_a0 = apply(dress=False)
+    if st_a0.get("cloth_specks") != 0 or int(out_a0[..., 3][person].max()) != 0:
+        bad.append(f"«Застосувати» with «Рівняти одяг» off: no speck may be closed and the people are no part of the layer: the stats "
+                   f"say {st_a0.get('cloth_specks')}, the layer reaches {int(out_a0[..., 3][person].max())} of 255 on them")
+    # the eraser over one speck: that one stays, with the cloth around it
+    kx, ky = at["kept"][0]
+    _quiet(eng.edit_session_mask, r["session_id"], "stroke", [{"x": kx / w, "y": ky / h, "norm": 1}], 14.0, True, True, 45.0)
+    out_e, st_e = apply()
+    judge("«Застосувати» after the eraser", here_of(out_e), st_e, places, here_of(apply(CLOTH_SPECK_ON=2.0)[0]))
+    if int(out_e[ky - 6:ky + 7, kx - 6:kx + 7, 3].max()) != 0:
+        bad.append("«Застосувати» after the eraser: the erased place is still part of the layer")
+    report("specks", not bad, f"in the program: the one-shot way and «Застосувати» close all {len(every)} specks of the drawn garment and "
+           f"say so in the stats (what stands out where one was: {worst_p:.1f} / {worst_a:.1f} levels; the ironing alone leaves them "
+           f"standing), the layer shows each whole, and no other pixel differs by more than a level from the same run without the speck "
+           f"search; with «Рівняти одяг» "
+           f"off none is closed and the people are no part of the layer; in a selection only those inside it ({len(inside)}), and the "
+           f"layer ends with it; under the eraser a speck stays" if not bad else "wrong:\n  " + "\n  ".join(bad))
+
+
 def check_speed():
     bad = []
     n = 0
@@ -9229,7 +9594,7 @@ def check_plugin():
 GROUPS = [("convert", check_convert), ("process", check_process), ("stage", check_stage), ("quick", check_quick),
           ("session", check_session),
           ("white", check_white), ("gpu", check_gpu), ("fallback", check_fallback), ("fastwin", check_fastwin),
-          ("cyc", check_cyc), ("depth", check_depth), ("dress", check_dress), ("speed", check_speed), ("smoke", check_smoke),
+          ("cyc", check_cyc), ("depth", check_depth), ("dress", check_dress), ("specks", check_specks), ("speed", check_speed), ("smoke", check_smoke),
           ("haze", check_haze),
           ("empty", check_empty),
           ("format", check_format), ("scene", check_scene), ("stains", check_stains), ("seam", check_seam), ("mask", check_mask),
