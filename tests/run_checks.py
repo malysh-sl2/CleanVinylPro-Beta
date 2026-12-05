@@ -4858,8 +4858,10 @@ def check_http():
         n = struct.unpack_from("<I", body, 0)[0]
         meta = json.loads(body[4:4 + n].decode("utf-8"))
         # ("recomputed" is new: Apply says whether it had to compute the real frame itself; "smoke" is new: what
-        #  was seen of smoke in the frame)
-        meta["stats"] = {k: v for k, v in meta.get("stats", {}).items() if k not in ("elapsed_ms", "reused_stages", "recomputed", "smoke", "timing")}
+        #  was seen of smoke in the frame; "cloth_specks" is new: how many specks the clothing stage closed - none
+        #  here, that stage is off in the legacy regime, and the number must say so)
+        meta["stats"] = {k: v for k, v in meta.get("stats", {}).items()
+                         if k not in ("elapsed_ms", "reused_stages", "recomputed", "smoke", "timing") and not (k == "cloth_specks" and v == 0)}
         return meta, body[4 + n:]
 
     def norm(d):
@@ -4872,7 +4874,8 @@ def check_http():
         d = {k: v for k, v in d.items()
              if k not in ("session_id", "mask_png_b64", "quick", "scene", "smoke", "mask_share", "layer_share", "history", "rev", "exact", "things")}
         if "stats" in d:
-            d["stats"] = {k: v for k, v in d["stats"].items() if k not in ("elapsed_ms", "reused_stages", "smoke", "timing")}
+            d["stats"] = {k: v for k, v in d["stats"].items()
+                          if k not in ("elapsed_ms", "reused_stages", "smoke", "timing") and not (k == "cloth_specks" and v == 0)}
         return d
 
     bad = []
