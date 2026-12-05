@@ -605,6 +605,38 @@ written here and in the repository.
   a metal ring at the left border that is still only half taken. Asked for: his result of this
   frame made with 4.23.0, and a frame of any other cloth that comes out blurred or not ironed.
 
+- **2026-12-05, after reply #36** (about 07:14 UTC; one file, `аа.jpg`: his result of `0Q5A0942` made with
+  4.23.0, 3840 x 5760, saved by Photoshop 28.0 at 09:07:47 of his clock, with green ellipses drawn by him).
+  His words, all of them: «дись у низу справа залишело шнур. на одягу є прилишпше всякий мусор треба щоб
+  приберало. кнопка одягу за стантарно увімкнена має бути. галочку у горі лишити придмет не потрібно я
+  серію не роблю тільки збоку кнопку залиш.»
+  Read as four things:
+  1. "Somewhere at the bottom right a cord is left." Nothing dark is at the right or at the bottom border,
+     neither in the frame nor in his result (both scanned). The only thing left is at the bottom-LEFT
+     border, and one of his ellipses is on it: the metal ring that reply #36 called "half taken" (frame:
+     x 0..20, y 5008..5066, 745 px under 200, darkest 56 at the border). In his result it is nearly whole,
+     only greyer: 649 px under 190, darkest 112 (in his 4.22.0 result 683 px, 110). So "half taken" was true
+     only for the run here without the mixer brush; with `mixOn=True mix=50` the run here gives his picture
+     (602 px, 113) - he works with the mixer brush on. He wants the program to take it.
+  2. "On the clothes there is all sorts of stuck rubbish, it must be removed." Nine ellipses lie on the
+     boy's black polo: light dots of lint 2..6 px across, 15..80 levels above a cloth at 15..50 of 255; a
+     brownish crumb of 7 x 9 px on the seam of the shoulder; two faint loops of fibre. The polo carries
+     dozens of such dots, far more than he circled. No stage of the program looked at them.
+  3. "The clothing button has to be on by default." «Рівняти одяг» is a value of the PRESET, and every
+     built-in preset has it off: each new photo (the automatic preset) and each click on a preset switched
+     it off for him.
+  4. "The tick at the top, keep-the-thing, is not needed, I do not shoot series, leave only the button at
+     the side." The pill «Лишати предмети» of 4.22.0 / 4.23.0 goes; the tool «Предмет» (T) of the left bar
+     stays. The second time he says the tick is of no use to him (2026-12-04: "did not understand what it
+     is for") - reply #36 explained it as "the cake button on every photo", and that is what he does not
+     need.
+  What else his file shows: the softbox place has no pixel under 240 - it went completely, with the real
+  fill of his PC (the first sight of 4.23.0's gear rule on a real machine); the jeans keep 98 % of their
+  mottle (48 % in his 4.22.0 result), as measured here before the release. He said nothing about either,
+  nor about the folds of the jeans that reply #36 said are not ironed.
+  Read from this, not said by him: he zooms to 100 % and looks at dots of 3 px; he has «Рівняти одяг» on
+  for every frame and was switching it on by hand each time.
+
 ## 2. What is in the repository
 
 | Path | What it is | Rule |
@@ -2453,6 +2485,15 @@ second plugin next to the installed one and lose his presets.
     Photoshop.
 
 ## 3. Current state — update this at the end of every session
+
+> **IN PROGRESS (2026-12-05, the agent of the first session): 4.24.0 is being built and is NOT released.**
+> The owner's message of 2026-12-05 (section 1, the last entry) asks four things. State of each:
+> - specks on dark clothes: the search and the fill are in `engine.py` (`_cloth_specks`, `_fill_specks`,
+>   the story above `CLOTH_SPECK_ON`), wired into the clothing stage of `process` and of Apply. On his
+>   frame 18 specks close, his circled ones but two. NO check in `tests/run_checks.py` yet, no defect.
+> - the ring at the border, «Рівняти одяг» on by default, the pill «Лишати предмети» removed: NOT begun.
+> - version numbers, manual, README, ZIP: still 4.23.0. Do not release from this state.
+> If you find this note, read the rest of section 3 as the state of 4.23.0 and finish from here.
 
 _Last updated: by the agent of the first session, after reply #36 (2026-12-04). The last release is 4.23.0:
 a dark softbox at the border goes with its stand, «Рівняти одяг» keeps the texture of textured cloth, and

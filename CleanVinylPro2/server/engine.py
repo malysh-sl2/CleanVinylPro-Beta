@@ -4774,6 +4774,352 @@ class CleanVinylEngine:
         return cleaned_f32, alpha_full
 
     # ------------------------------------------------------------------
+    # 5b-1. Specks on dark clothes: lint, crumbs, dust
+    # ------------------------------------------------------------------
+    # The owner, 2026-12-05, his own result of 0Q5A0942 with ten green ellipses on the boy's black polo: «на одягу
+    # є прилишпше всякий мусор треба щоб приберало». At full size: light dots of lint, 2 to 6 px across and 15 to
+    # 80 levels above a cloth at 15..50 of 255, dozens of them; one brownish crumb of 7 x 9 px right on the seam
+    # of the shoulder; two faint loops of fibre (a line 1..2 px wide, 6..10 levels). No stage of the program
+    # looked at them: the dust search works on the backdrop and the person is protected, the ironing moves only
+    # the low layer of the cloth (what is finer than about 5 px rides on it).
+    # What is taken for a speck (_cloth_specks; everything is measured on the frame at its full size). Every rule
+    # stands for something that the first drafts closed on the owner's frames and that is no speck:
+    #   - it lies on cloth that is IRONED: where the clothing mask (_build_dress_mask_small) is at least half.
+    #     That leaves out the skin, the head and the hair on the shoulders, textured cloth (denim with its slubs,
+    #     knitwear, lace, tulle), the crisp edges inside a garment (a belt, a buckle) and a margin at the outline;
+    #   - the cloth under it is DARK and GREY: no lighter than CLOTH_SPECK_CLOTH, its three channels no further
+    #     apart than CLOTH_SPECK_GREY. Lint shows on black clothes; on white cloth what is lighter still is a
+    #     fold, a button, a gap in a lock of hair; and a cake held in the hands is "clothes" to the mask - the
+    #     sugar pearls of a red one went (0Q5A2507);
+    #   - it is LIGHTER than the cloth around it (the median of a window twice its largest size) by
+    #     CLOTH_SPECK_SIGMAS times what that cloth is uneven by itself there - its weave, its grain: where a rim
+    #     light makes the weave sparkle, only what stands out of the sparkle is a speck - and by CLOTH_SPECK_LEVEL
+    #     at least. (A dark dot on light cloth is not looked for: a buttonhole, the holes of a button, a stitch
+    #     are that.);
+    #   - it does not SHINE: its lightest pixel is under CLOTH_SPECK_GLINT (a rhinestone, the catchlight of a
+    #     glossy button, jewellery; the lightest speck he circled is at 130);
+    #   - it is small: no larger than CLOTH_SPECK_SIZE of the height of the people (and CLOTH_SPECK_MAX of the
+    #     long side) either way - about 7 mm on a grown person standing; a button is larger, and so is a logo;
+    #   - it is no part of a pattern. Three things say "pattern", and where one of them does, NONE of the dots
+    #     there is touched ("there": within CLOTH_SPECK_REACH sizes of it):
+    #       a row - CLOTH_SPECK_ROW other candidates lie on one line through it: stitches, the links of a chain
+    #         (the bracelet of 0Q5A3522 lost two of its highlights), a dotted line of a print, the bits a lit
+    #         edge breaks into. A speck that happens to lie on such a line stays with it: of the two dots he
+    #         circled on the sleeve, the one 3 px from the lit edge of the sleeve stays;
+    #       many - more than CLOTH_SPECK_NEAR others that are at least CLOTH_SPECK_PEER as strong as it is and
+    #         in no row: glitter, sequins, a dotted print;
+    #       alike - when it is more than a dot (CLOTH_SPECK_DOT px): CLOTH_SPECK_ALIKE others there of about its
+    #         own size (within x2): studs, pearls, the letters of a small label. Crumbs are not alike;
+    #   - it is an exception at its place: nine tenths of the cloth within CLOTH_SPECK_PLACE sizes of it depart
+    #     from their own level by less than 1 / CLOTH_SPECK_OVER of what it does. Beside a seam of denim, with its
+    #     ridge and its stitches, that is not so (measured on 0942: two bits of stitching 1.0 and 1.3 times that
+    #     level, every bit of lint 2.7 to 18 times);
+    #   - it is a thing of its own:
+    #       on every side (CLOTH_SPECK_RAYS rays from its lightest pixel, no further than its own size and 3 px)
+    #         the cloth gets darker than that pixel by CLOTH_SPECK_DROP of what the speck stands out by - the tip
+    #         of a light sleeve over a dark shirt is "lighter than the median around" too (a median rounds a
+    #         corner off), but on one side the light goes on;
+    #       no line runs through it that is CLOTH_SPECK_LINE as strong as it is (a tube 5 px wide along every
+    #         ray, 6 px long from 2 px beyond it) - else it is the lightest bit of that line: of a hair lying on
+    #         the dress (0Q5A2507: they came out dashed), of a thread. The crumb on the shoulder seam is ten
+    #         times the lit ridge of the seam it lies on, and goes;
+    #       with its skirt (what hangs together with it down to a third of it) it is still small, and of the two
+    #         pixels right around that no more than CLOTH_SPECK_RING is light as well - the end of a lit ridge
+    #         that the threshold broke off, the lit edge of a trouser leg (0942: each was closed with a flat
+    #         patch by the first draft).
+    # It is closed from the cloth around it, with the fine grain of the cloth beside it (_fill_specks), and the
+    # layer is opened over it with a soft rim.
+    # What this cannot know: a lone stud that does not shine, the gleam in the eye of a black soft toy held in
+    # the arms are light, small and alone on something dark and grey as well - the eraser of the window keeps a
+    # zone as it was. What stays: specks on coloured and on light clothes, on denim and knitwear; fibres (thin,
+    # long, faint: nothing tells them from a thread of the cloth); a speck on a seam line or right at the outline
+    # of the person; lint under hair of the colour of the cloth (the mask takes a black jacket under black hair
+    # for hair, down to the chest). The window does not show the result (its pictures are five times smaller than
+    # the frame, and a speck is a pixel there): the layer gets it at «Застосувати».
+    CLOTH_SPECK_ON = 0.5          # the clothing mask is at least this: the cloth is ironed there
+    CLOTH_SPECK_CLOTH = 100.0     # the cloth under it is dark: no lighter than this, of 255 ...
+    CLOTH_SPECK_GREY = 16.0       # ... and grey: its three channels are no further apart than this
+    CLOTH_SPECK_GLINT = 190.0     # it does not shine: its lightest pixel is under this
+    CLOTH_SPECK_SIZE = 0.0042     # the largest speck, as a share of the height of the people ...
+    CLOTH_SPECK_MAX = 0.004       # ... and of the long side of the frame, at most
+    CLOTH_SPECK_SIGMAS = 4.5      # it stands out by this many sigmas of the cloth around it ...
+    CLOTH_SPECK_LEVEL = 6.0       # ... and by this many levels of 255 at least
+    CLOTH_SPECK_REACH = 3.0       # "there": within this many sizes of it
+    CLOTH_SPECK_ROW = 4           # this many others on one line through it: a row ...
+    CLOTH_SPECK_ROW_OFF = 2.0     # ... "on the line": no further from it than this many pixels
+    CLOTH_SPECK_PEER = 0.6        # "many" counts the others that are at least this share as strong as it ...
+    CLOTH_SPECK_NEAR = 12         # ... more of them than this: a pattern
+    CLOTH_SPECK_CROWD = 72        # more candidates of any strength than this there: nothing is asked any more
+    CLOTH_SPECK_DOT = 12          # a speck of at least this many pixels is asked whether ...
+    CLOTH_SPECK_ALIKE = 2         # ... this many others there are about as large
+    CLOTH_SPECK_OVER = 2.0        # it stands out by this many times what 9/10 of the cloth around depart by ...
+    CLOTH_SPECK_PLACE = 1.3       # ... within this many sizes of it
+    CLOTH_SPECK_DROP = 0.65       # on every side the cloth is darker than its lightest pixel by this share of it
+    CLOTH_SPECK_RAYS = 24         # ... the sides that are asked
+    CLOTH_SPECK_LINE = 0.2        # a line through it that is this share as strong as it is: it is a bit of that line
+    CLOTH_SPECK_RING = 0.12       # of the 2 px right around it, at most this share may be light as well
+
+    @classmethod
+    def _cloth_specks(cls, rgb_f32: np.ndarray, dress_small: np.ndarray | None, core_mask_u8: np.ndarray | None,
+                      keep_small: np.ndarray | None = None, found: list | None = None) -> np.ndarray | None:
+        """
+        The specks on dark clothes (see CLOTH_SPECK_SIZE): a mask of the full frame, uint8 0 / 1 - each speck with
+        the rim it is closed with - or None when there is none. `rgb_f32`: the frame, 0..1; `dress_small`: the
+        clothing mask (_build_dress_mask_small), 0..1, at any size; `core_mask_u8`: the people, at any size;
+        `keep_small`: where the user wants the frame as it was (0..1, any size): nothing is looked for there.
+        `found`: a list that receives every candidate that was small enough, with its numbers and the verdict.
+        """
+        h, w = rgb_f32.shape[:2]
+        if dress_small is None or core_mask_u8 is None:
+            return None
+        worn_small = (dress_small >= cls.CLOTH_SPECK_ON).astype(np.uint8)
+        rows = np.flatnonzero((core_mask_u8 > 140).any(axis=1))
+        if rows.size == 0 or not np.any(worn_small):
+            return None
+        # how tall the people are, as a share of the long side of the frame
+        tall = float(rows[-1] - rows[0] + 1) / float(core_mask_u8.shape[0]) * float(h) / float(max(h, w))
+        long_side = float(max(h, w))
+        size = min(cls.CLOTH_SPECK_SIZE * tall, cls.CLOTH_SPECK_MAX) * long_side
+        if size < 2.0:
+            return None
+        size_i = int(np.ceil(size))
+        ys, xs = np.nonzero(worn_small)
+        ky, kx = h / float(worn_small.shape[0]), w / float(worn_small.shape[1])
+        pad = 4 * size_i + 8
+        x0, x1 = max(0, int(xs.min() * kx) - pad), min(w, int(np.ceil((xs.max() + 1) * kx)) + pad)
+        y0, y1 = max(0, int(ys.min() * ky) - pad), min(h, int(np.ceil((ys.max() + 1) * ky)) + pad)
+        cw, ch = x1 - x0, y1 - y0
+        worn = cv2.resize(worn_small, (w, h), interpolation=cv2.INTER_NEAREST)[y0:y1, x0:x1].copy()
+        if keep_small is not None and np.any(keep_small > 0.02):
+            kept = cv2.resize(keep_small.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)[y0:y1, x0:x1]
+            worn[kept > 0.02] = 0
+            del kept
+        if not np.any(worn):
+            return None
+        lum = np.clip(np.rint(cv2.cvtColor(np.ascontiguousarray(rgb_f32[y0:y1, x0:x1]), cv2.COLOR_RGB2GRAY) * 255.0),
+                      0, 255).astype(np.uint8)
+        # the cloth without what is small on it, and how far every pixel stands out of it
+        med = cv2.medianBlur(lum, 2 * size_i + 1)
+        up = cv2.subtract(lum, med)                       # (lighter only: it saturates at 0)
+        dev = cv2.absdiff(lum, med)
+        # How uneven the cloth is by itself around every pixel: the mean of what departs either way, with the
+        # specks themselves cut down to the common level, over the cloth only.
+        wf = worn.astype(np.float32)
+        k_s = 4 * size_i + 1
+        den = np.maximum(cv2.blur(wf, (k_s, k_s)), 1e-3)
+        common = float(np.median(dev[worn > 0]))
+        dev_c = np.minimum(dev, np.uint8(min(255, int(np.ceil(4.0 * common + 2.0))))).astype(np.float32)
+        sigma = 1.2533 * cv2.blur(dev_c * wf, (k_s, k_s)) / den
+        del dev_c, den, wf
+        thr = np.maximum(np.float32(cls.CLOTH_SPECK_LEVEL), np.float32(cls.CLOTH_SPECK_SIGMAS) * sigma)
+        del sigma
+        cand = ((up.astype(np.float32) > thr) & (worn > 0)).astype(np.uint8)
+        if not np.any(cand):
+            return None
+        n_c, lbl, st, cen = cv2.connectedComponentsWithStats(cand, connectivity=8)
+        bw, bh, area = st[:, cv2.CC_STAT_WIDTH], st[:, cv2.CC_STAT_HEIGHT], st[:, cv2.CC_STAT_AREA]
+        small_enough = (np.maximum(bw, bh) <= size) & (area >= 2)
+        small_enough[0] = False
+        idx = np.flatnonzero(small_enough)
+        if idx.size == 0:
+            return None
+        # what each of them stands out by at its lightest pixel
+        on = cand > 0
+        del cand
+        peaks = np.zeros(n_c, dtype=np.float32)
+        np.maximum.at(peaks, lbl[on], up[on].astype(np.float32))
+        del on
+        # the candidates from top to bottom, and how many lie around each (all of them, at once)
+        idx = idx[np.argsort(cen[idx, 1], kind="stable")]
+        cyf, cxf = cen[idx, 1], cen[idx, 0]
+        cy = np.clip(np.rint(cyf).astype(int), 0, ch - 1)
+        cx = np.clip(np.rint(cxf).astype(int), 0, cw - 1)
+        a_all = area[idx].astype(np.float32)
+        p_all = peaks[idx]
+        marks = np.zeros((ch, cw), dtype=np.float32)
+        np.add.at(marks, (cy, cx), 1.0)
+        reach = int(round(cls.CLOTH_SPECK_REACH * size))
+        around = cv2.boxFilter(marks, -1, (2 * reach + 1, 2 * reach + 1), normalize=False, borderType=cv2.BORDER_CONSTANT)
+        crowd = np.rint(around[cy, cx]).astype(int) - 1
+        del marks, around
+
+        def there(j):
+            lo, hi = np.searchsorted(cy, [cy[j] - reach, cy[j] + reach + 1])
+            near = np.flatnonzero(np.abs(cx[lo:hi] - cx[j]) <= reach) + lo
+            return near[near != j]
+
+        # the rows: a candidate with CLOTH_SPECK_ROW others on one line through it
+        in_row = np.zeros(idx.size, dtype=bool)
+        for j in np.flatnonzero((crowd >= cls.CLOTH_SPECK_ROW) & (crowd <= cls.CLOTH_SPECK_CROWD)):
+            near = there(j)
+            dy, dx = cyf[near] - cyf[j], cxf[near] - cxf[j]
+            far = np.maximum(np.hypot(dy, dx), 1e-6)
+            off = np.abs(dx[None, :] * (dy / far)[:, None] - dy[None, :] * (dx / far)[:, None])   # [line, other]
+            in_row[j] = bool((np.count_nonzero(off <= cls.CLOTH_SPECK_ROW_OFF, axis=1) >= cls.CLOTH_SPECK_ROW).any())
+
+        soft = cv2.blur(lum, (3, 3))      # (the grain evened a little: a ray is read pixel by pixel)
+        turn = np.arange(cls.CLOTH_SPECK_RAYS) * (2.0 * np.pi / cls.CLOTH_SPECK_RAYS)
+        ray_y, ray_x = np.sin(turn), np.cos(turn)
+        ring_k = np.ones((7, 7), np.uint8)
+        line_steps = np.arange(6, dtype=np.float32)
+        line_off = np.arange(-2, 3, dtype=np.float32)
+        busy_r = int(round(cls.CLOTH_SPECK_PLACE * size))
+        out = np.zeros((ch, cw), dtype=np.uint8)
+        n_ok = 0
+        for j, i in enumerate(idx):
+            x, y, bw_i, bh_i, a_i = (int(v) for v in st[i])
+            peak = float(p_all[j])
+            others = int(crowd[j])
+            verdict = "speck"
+            if others > cls.CLOTH_SPECK_CROWD:
+                verdict = "many"
+            elif in_row[j]:
+                verdict = "row"
+            elif others > cls.CLOTH_SPECK_NEAR or (a_i >= cls.CLOTH_SPECK_DOT and others >= cls.CLOTH_SPECK_ALIKE):
+                near = there(j)
+                others = int(np.count_nonzero((p_all[near] >= cls.CLOTH_SPECK_PEER * peak) & ~in_row[near]))
+                if others > cls.CLOTH_SPECK_NEAR:
+                    verdict = "many"
+                elif a_i >= cls.CLOTH_SPECK_DOT and int(np.count_nonzero((a_all[near] >= 0.5 * a_i) & (a_all[near] <= 2.0 * a_i))) \
+                        >= cls.CLOTH_SPECK_ALIKE:
+                    verdict = "alike"
+            grown = None
+            if verdict == "speck":
+                # an exception at its place
+                box = dev[max(0, cy[j] - busy_r):cy[j] + busy_r + 1, max(0, cx[j] - busy_r):cx[j] + busy_r + 1]
+                if peak < cls.CLOTH_SPECK_OVER * float(np.percentile(box, 90)):
+                    verdict = "busy"
+            if verdict == "speck":
+                own = lbl[y:y + bh_i, x:x + bw_i] == i
+                py, px = np.unravel_index(int(np.argmax(np.where(own, up[y:y + bh_i, x:x + bw_i], 0))), own.shape)
+                py, px = y + py, x + px
+                top = float(lum[py, px])
+                if float(med[py, px]) > cls.CLOTH_SPECK_CLOTH:
+                    verdict = "light"       # light cloth
+                elif top >= cls.CLOTH_SPECK_GLINT:
+                    verdict = "glint"       # it shines
+                else:
+                    # the colour of the cloth around it (the median of each channel within half a size)
+                    cr = max(3, size_i // 2)
+                    nearby = rgb_f32[y0 + max(0, py - cr):y0 + py + cr + 1, x0 + max(0, px - cr):x0 + px + cr + 1].reshape(-1, 3)
+                    tone = np.median(nearby, axis=0) * 255.0
+                    if float(tone.max() - tone.min()) > cls.CLOTH_SPECK_GREY:
+                        verdict = "colour"  # coloured cloth
+            if verdict == "speck":
+                # a thing of its own, 1: on every side the cloth gets darker than its lightest pixel ...
+                steps = np.arange(1, max(bw_i, bh_i) + 4)
+                ry = np.rint(py + ray_y[:, None] * steps[None, :]).astype(int)
+                rx = np.rint(px + ray_x[:, None] * steps[None, :]).astype(int)
+                # ... and no line runs through it: a tube 5 px wide along every ray, from 2 px beyond it on
+                far = 0.5 * max(bw_i, bh_i) + 2.0 + line_steps
+                ty = (y + 0.5 * (bh_i - 1)) + ray_y[:, None, None] * far[None, :, None] + ray_x[:, None, None] * line_off[None, None, :]
+                tx = (x + 0.5 * (bw_i - 1)) + ray_x[:, None, None] * far[None, :, None] - ray_y[:, None, None] * line_off[None, None, :]
+                ty, tx = np.rint(ty).astype(int), np.rint(tx).astype(int)
+                if min(ry.min(), rx.min(), ty.min(), tx.min()) < 0 or max(ry.max(), ty.max()) >= ch or max(rx.max(), tx.max()) >= cw:
+                    verdict = "wide"
+                elif top - float(soft[ry, rx].min(axis=1).max()) < cls.CLOTH_SPECK_DROP * peak:
+                    verdict = "wide"
+                else:
+                    along = up[ty, tx].max(axis=2).astype(np.float32).mean(axis=1)   # [ray]: the lightest of the tube, averaged
+                    if float(along.max()) - float(np.median(along)) > max(float(thr[py, px]) / cls.CLOTH_SPECK_SIGMAS,
+                                                                           cls.CLOTH_SPECK_LINE * peak):
+                        verdict = "line"
+            if verdict == "speck":
+                # 2: with its skirt (down to a third of it; half the threshold where that is more) it is still
+                # small, and nothing light lies right beside it
+                room = max(bw_i, bh_i) + 4
+                gx0, gy0, gx1, gy1 = max(0, x - room), max(0, y - room), min(cw, x + bw_i + room), min(ch, y + bh_i + room)
+                t_own = float(thr[py, px])
+                skirt = min(t_own, max(0.3 * peak, 0.5 * t_own))
+                light = (up[gy0:gy1, gx0:gx1].astype(np.float32) > skirt).astype(np.uint8)
+                n_g, lbl_g = cv2.connectedComponents(light, connectivity=8)
+                thing = lbl_g == lbl_g[py - gy0, px - gx0]
+                ty, tx = np.nonzero(thing)
+                if max(int(ty.max() - ty.min()), int(tx.max() - tx.min())) + 1 > size or int(ty.min()) < 2 or int(tx.min()) < 2 \
+                        or int(ty.max()) > gy1 - gy0 - 3 or int(tx.max()) > gx1 - gx0 - 3:
+                    verdict = "wide"
+                else:
+                    t_u8 = thing.astype(np.uint8)
+                    wide_t = cv2.dilate(t_u8, ring_k) > 0
+                    ring = wide_t & (cv2.dilate(t_u8, np.ones((3, 3), np.uint8)) == 0)
+                    if int(np.count_nonzero(light[ring])) > cls.CLOTH_SPECK_RING * int(np.count_nonzero(ring)):
+                        verdict = "part"
+                    elif not bool(worn[gy0:gy1, gx0:gx1][wide_t].all()):
+                        verdict = "border"
+                    else:
+                        grown = thing
+            if found is not None:
+                found.append({"x": x0 + x, "y": y0 + y, "w": bw_i, "h": bh_i, "area": a_i, "peak": peak,
+                              "others": others, "verdict": verdict})
+            if grown is None:
+                continue
+            out[gy0:gy1, gx0:gx1] |= cv2.dilate(grown.astype(np.uint8), np.ones((3, 3), np.uint8))
+            n_ok += 1
+        if n_ok == 0:
+            return None
+        full = np.zeros((h, w), dtype=np.uint8)
+        full[y0:y1, x0:x1] = out
+        return full
+
+    @staticmethod
+    def _fill_specks(rgb_f32: np.ndarray, specks: np.ndarray) -> tuple[np.ndarray, int]:
+        """
+        Closes every speck of the mask (uint8 0 / 1, see _cloth_specks) from the cloth around it, in place: the
+        tone is the weighted average of the cloth right around the hole, and on it lies the fine grain of the
+        cloth beside the hole (a flat patch on a lit weave shows) - of the side whose tone is nearest, and only
+        when that is the same cloth. Returns (alpha, how many): the alpha (float32 0..1, the full frame) is the
+        specks with a soft rim.
+        """
+        h, w = rgb_f32.shape[:2]
+        alpha = np.zeros((h, w), dtype=np.float32)
+        n_p, _, st, _ = cv2.connectedComponentsWithStats(specks, connectivity=8)
+        for i in range(1, n_p):
+            x, y, bw, bh = (int(v) for v in st[i, :4])
+            m = max(bw, bh) + 8
+            x0, y0, x1, y1 = max(0, x - m), max(0, y - m), min(w, x + bw + m), min(h, y + bh + m)
+            hole = specks[y0:y1, x0:x1] > 0
+            known = (~hole).astype(np.float32)
+            patch = rgb_f32[y0:y1, x0:x1]
+            sg = max(1.5, 0.6 * (0.5 * min(bw, bh) + 1.0))
+            den = cv2.GaussianBlur(known, (0, 0), sg)
+            if float(den[hole].min()) < 1e-3:
+                sg *= 2.0
+                den = cv2.GaussianBlur(known, (0, 0), sg)
+            tone = cv2.GaussianBlur(patch * known[..., None], (0, 0), sg) / np.maximum(den, 1e-3)[..., None]
+            flat = np.where(hole[..., None], tone, patch)
+            low = cv2.GaussianBlur(flat, (0, 0), 1.2)
+            grain = flat - low
+            hy, hx = np.nonzero(hole)
+            best = None
+            for dy, dx in ((0, bw + 3), (0, -(bw + 3)), (bh + 3, 0), (-(bh + 3), 0)):
+                sy, sx = hy + dy, hx + dx
+                if sy.min() < 0 or sx.min() < 0 or sy.max() >= hole.shape[0] or sx.max() >= hole.shape[1] or hole[sy, sx].any():
+                    continue
+                apart = float(np.abs(low[sy, sx] - low[hy, hx]).mean())
+                if best is None or apart < best[0]:
+                    best = (apart, sy, sx)
+            if best is not None and best[0] < 0.03:
+                lim = 3.0 * float(np.median(np.abs(grain[known > 0]))) + 1e-4
+                flat[hy, hx] += np.clip(grain[best[1], best[2]], -lim, lim)
+            np.clip(flat, 0.0, 1.0, out=flat)
+            patch[hole] = flat[hole]
+            a = cv2.GaussianBlur(cv2.dilate(hole.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32), (5, 5), 0)
+            np.maximum(alpha[y0:y1, x0:x1], np.maximum(a, hole.astype(np.float32)), out=alpha[y0:y1, x0:x1])
+        return alpha, n_p - 1
+
+    def _clean_cloth_specks(self, rgb_f32: np.ndarray, dress_small: np.ndarray | None, core_mask_u8: np.ndarray | None,
+                            keep_small: np.ndarray | None = None) -> tuple[np.ndarray | None, int]:
+        """
+        Finds the specks on dark clothes and closes them in place (see CLOTH_SPECK_SIZE). Returns (alpha, how
+        many): the alpha (float32 0..1, the full frame; None when nothing was closed) is where the layer has to
+        show the frame as it is now.
+        """
+        specks = self._cloth_specks(rgb_f32, dress_small, core_mask_u8, keep_small=keep_small)
+        if specks is None:
+            return None, 0
+        return self._fill_specks(rgb_f32, specks)
+
+    # ------------------------------------------------------------------
     # 5b-2. Cyclorama: removes the wall-to-floor corner line (the corner becomes a smooth "infinity cove" gradient)
     # ------------------------------------------------------------------
     @staticmethod
@@ -7357,15 +7703,21 @@ class CleanVinylEngine:
 
             # Optional Dress / Clothing Soft Wrinkle & Specular Smoothing (Skin/Hair/Edge Safe)
             dress_s_cached = None
+            cloth_specks = 0    # how many specks were closed on the clothes
             if dress_strength > 0 and dress_src_1024 is not None:
                 _prog(89, "Делікатне вирівнювання одягу...")
                 dress_s_cached = self._build_dress_mask_small(dress_src_1024, core_mask_u8, max_dim=1024, tex_rms=dress_tex_1024)
                 del dress_src_1024, dress_tex_1024
+                # the specks first (lint on dark cloth, see CLOTH_SPECK_SIZE): the ironing then reads clean cloth
+                speck_alpha, cloth_specks = self._clean_cloth_specks(cleaned_f32, dress_s_cached, core_mask_u8)
                 cleaned_f32, dress_alpha = self._smooth_dress_fabric(
                     cleaned_f32, dress_s_cached, dress_strength, fast_mode=fast_mode
                 )
                 np.maximum(final_alpha, dress_alpha, out=final_alpha)
                 del dress_alpha
+                if speck_alpha is not None:
+                    np.maximum(final_alpha, speck_alpha, out=final_alpha)
+                del speck_alpha
             elif dress_src_1024 is not None:
                 del dress_src_1024
 
@@ -7404,6 +7756,7 @@ class CleanVinylEngine:
                 "seam_px": seam_px,
                 "spot_px": spot_px,
                 "dress_smooth": dress_smooth_on,
+                "cloth_specks": cloth_specks,
                 "changed_px": changed_px,
                 "reused_stages": reused_stages,
                 "gpu": self.gpu_name,
@@ -9559,13 +9912,20 @@ class CleanVinylEngine:
 
                 # Optional full-res dress fabric smoothing (only once at Apply!)
                 dress_alpha_full = None
+                cloth_specks = 0
                 if dress_smooth and dress_strength > 0 and sess.get("dress_s") is not None:
                     if progress_cb is not None:
                         progress_cb(82, "Вирівнювання одягу у повній роздільності...")
                     ds = sess["dress_s"].copy()
                     erase_s = cv2.resize(sess["user_erase_u8"], (ds.shape[1], ds.shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
                     ds *= (1.0 - erase_s)
+                    # The specks on dark clothes (see CLOTH_SPECK_SIZE): only here, at full size - in the pictures
+                    # of the window a speck is less than a pixel. Where the eraser went, nothing is looked for.
+                    speck_alpha, cloth_specks = self._clean_cloth_specks(cleaned_f32, ds, sess.get("core_mask_u8"), keep_small=erase_s)
                     cleaned_f32, dress_alpha_full = self._smooth_dress_fabric(cleaned_f32, ds, float(dress_strength), fast_mode=fast_mode)
+                    if speck_alpha is not None:
+                        np.maximum(dress_alpha_full, speck_alpha, out=dress_alpha_full)
+                    del speck_alpha
 
                 # Layer opacity in Photoshop handles Blend 0..100 cleanly without double-scaling pixels/mask
                 combined_alpha_f = np.maximum(eff_full_f, dress_alpha_full) if dress_alpha_full is not None else eff_full_f
@@ -9590,6 +9950,7 @@ class CleanVinylEngine:
                     "changed_px": changed_px,
                     "make_mask": bool(make_mask),
                     "dress_smooth": bool(dress_smooth),
+                    "cloth_specks": cloth_specks,  # how many specks were closed on the clothes
                     "blend": float(blend),
                     "gpu": self.gpu_name,
                     "provider": self.provider_name,
