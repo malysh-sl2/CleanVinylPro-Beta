@@ -930,7 +930,7 @@ written here and in the repository.
   for byte its release `cvp2-v4.24.0`, and a check says so. The name is mine - he asked only for
   «іншою назвою»; it pairs with «Чистий Вініл Pro». If he wants another, the places are listed in
   «The second product».
-  The turn took more than three hours, most of it on the rules of the engine looked at on his frames
+  The turn took about three hours, most of it on the rules of the engine looked at on his frames
   at full size. He waited without a word. Reply #45: what was wrong in Retouch Studio, in two
   sentences; what the new plugin does and does not do; that nothing of it has run in Photoshop; the
   link; a before/after sheet of his own frame `0Q5A3522` (`tools/portrait/owner_sheet.py`).
@@ -1064,11 +1064,24 @@ The files:
   his Photoshop since its 1.6.7). `--quiet`: no window, `server.log`, and it leaves by itself after
   30 idle minutes. A frame lives in memory only: nothing of it is written to disk or to the log.
 - `server/setup_env.py` - `install | status | stop`, standard library only. `install`: the environment
-  `server\.venv`, `pip install -r requirements.txt` (numpy ≥ 2, opencv-python-headless ≥ 4.10 and < 6,
-  fastapi, uvicorn: about 60 MB for Windows and Python 3.12, where pip takes OpenCV 5.1 and numpy 2.5),
-  the self-test, the registry key of `cleanportrait://` with the same VBS as the cleaning writes.
+  `server\.venv`, `pip install -r requirements.txt`, the self-test, the registry key of
+  `cleanportrait://` with the same VBS as the cleaning writes. What it prints is kept in
+  `server\install.log` - the file he is asked to send. pip itself is shown on the screen as it is, with
+  its progress bars, and keeps its own record (`--log server\pip.log`, megabytes; removed after a good
+  installation). When the libraries cannot be installed, pip's exit code, its ERROR lines and its last
+  40 lines are copied from there into `install.log` (`keep_reason`).
   `status` returns 0 for a running server of THIS version, 1 for none (a server of another version of
   this program is asked to leave first), 3 when another program holds the port.
+- `server/requirements.txt` - four libraries, about 60 MB for Windows. **Each has an upper bound: the
+  newest version the checks were run with** (numpy < 2.5, opencv-python-headless < 5.2, fastapi < 0.166,
+  uvicorn < 0.56). pip's resolver, asked for Windows 64 bit and Python 3.11, 3.12, 3.13 and 3.14,
+  answers with the very versions of the sandbox - NumPy 2.4.6, OpenCV 5.1.0.95, FastAPI 0.165.2,
+  uvicorn 0.55.0, pydantic 2.14.4, starlette 1.10.0 (for Python 3.10: NumPy 2.2.6, FastAPI 0.162.5,
+  uvicorn 0.54.0 - never run). The question, with no download:
+  `pip install --dry-run --ignore-installed --platform win_amd64 --python-version 3.12`
+  `--only-binary=:all: --target /tmp/x -r requirements.txt --report r.json`.
+  Without the bound his Python 3.12 would get NumPy 2.5, which has no build for the Python 3.11 of the
+  sandbox and so was never run. Lift a bound only after the checks ran with the newer version.
 - `server/selftest.py`, `server/selftest_face.png` - the installer's proof that the retouch works on
   that PC: a public-domain portrait (the astronaut Eileen Collins, NASA; 256 px, enlarged four times).
   The same picture, with a pimple, a mole and a hair PLANTED, is the face of every check.
@@ -1093,14 +1106,27 @@ start address differ between `server.py`, `manifest.json`, `main.js`, `setup_env
 
 ```
 /tmp/cpenv/bin/python tests/portrait_checks.py           # 50 checks, half a minute: engine | http | setup
-/tmp/cpenv/bin/python tests/portrait_checks.py install   # 6 checks: the installer in a copy, with pip
+/tmp/cpenv/bin/python tests/portrait_checks.py install   # 7 checks: the installer in a copy, with pip
 CPP_PYTHON=/tmp/cpenv/bin/python node tests/portrait_panel.test.js    # 20 scenarios, 123 checks, 30 s
-/tmp/cpenv/bin/python tests/portrait_try_defects.py      # 23 planted defects, each must be noticed; 6 min
+/tmp/cpenv/bin/python tests/portrait_try_defects.py      # 24 planted defects, each must be noticed; 4 min
 python3 tools/build_portrait.py --check
 ```
 
-All of them passed on 2026-12-06 with OpenCV 4.14 and with OpenCV 5.1 (what pip gives a new
-installation); the engine alone was also run with 4.10. `portrait_panel.test.js` runs the real
+All of them passed on 2026-12-06, on the tree of the release, with OpenCV 5.1 (what pip gives a new
+installation: 57 checks, 123 of the panel, 24 defects planted and none missed); with OpenCV 4.14 the
+checks and the panel passed too (the defects were tried with it when there were 23); the engine alone
+was also run with 4.10. Three more things were done once, by hand:
+
+- `engine` and `http` with OpenCV 5.1, NumPy 2.4.6 and
+  `PYTHONWARNINGS=error::DeprecationWarning,error::FutureWarning,error::PendingDeprecationWarning`:
+  41 checks, none failed - nothing the engine or the server calls is announced for removal;
+- the ZIP as committed (`git show HEAD:CleanPortraitPro.zip`) was unpacked into «як у власника/Plugin
+  Photoshop/», installed by its own `setup_env.py install` (`CLEAN_PORTRAIT_TEST_PORT=18795`), and
+  its server retouched `0Q5A3522` over HTTP in 2.6 s: six layers, equal to the engine of the tree;
+- his frame `0Q5A3522` with «Волосинки на шкірі» at 50, 75 and 100, looked at five times enlarged
+  («Known limits» says what was seen).
+
+`portrait_panel.test.js` runs the real
 `main.js` against the real server and a stand-in for Photoshop that is strict where Photoshop is:
 everything that changes a document throws outside `executeAsModal`, a new layer appears above the
 selected one - INSIDE a group when a group is selected - and the picture of a document is what its
@@ -1108,7 +1134,9 @@ visible layers give. It found one fault on its first run (the caption of «До 
 «оригінал» after a new retouch).
 
 **Never run:** Photoshop, UXP, Windows, the three `.bat`, the registry key, the Adobe installer, Python
-3.12. Every Photoshop call of the panel is one the cleaning has been making on his PC, but for two:
+3.12 (the sandbox has 3.11 only; `uv python install 3.12` was tried - the file is a release asset of
+GitHub, a host out of reach here). Every Photoshop call of the panel is one the cleaning has been
+making on his PC, but for two:
 `doc.createLayerGroup({ name, fromLayers })` and `layer.delete()`. Both are wrapped: no group - the
 layers stay loose and the next press groups them; no delete - the old layer is switched off.
 
@@ -1143,6 +1171,14 @@ twice the rule that was "obviously" guilty was not.
 - no face is found on the three `0Q5A3610` frames (a dark profile). A profile, a very dark face and a
   face under about 48 px are not seen; the panel then says that no face was found;
 - a thick dark hair (2 px on a face of 430 px) is taken for a lock and stays; thin ones are mended;
+- **thin hairs can stay at the standard 50.** The woman of `0Q5A3522` - his own trial frame, the one of
+  `docs/AGENT_TEST.md` - has hairs across the cheek and across the forehead. At 50 the three found lie
+  on the cheek, and the forehead is untouched. At 100 the group at the top of the forehead is mended
+  too (frame x 1620…1700, y 885…1005; four or five strokes; by the numbers of the layer the same group
+  is found at 75) and one fainter hair lower on the forehead stays. The man of that frame gets one
+  "hair" at 100 (none at 50 and 75): a short skin fold beside the corner of his mouth, softened over
+  466 px by 21 levels at most - a false find, a mild one. The standard value was left at 50: a higher
+  one was not tried on the other frames. Reply #45 tells him to move the slider and names the fold;
 - where many hairs crossed a cheek, the mended skin looks a little smoother than the skin around;
 - a mended hair can leave a streak 2 to 3 levels LIGHTER than the skin beside it (the woman of
   `0Q5A3522`, beside the nose, frame x 1685…1687, y 1121…1186; found only at five times enlargement).
