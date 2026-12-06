@@ -180,6 +180,28 @@ def body_frame(k=4):
     return frame, facts
 
 
+def form_frame(k=4):
+    """(frame, facts): the body frame with two things on its skin that are neither blotches nor moles.
+
+    A crest - the back of a knuckle: a soft bright ridge, 26 levels high, with a few glints on its top. It is the
+    form of the body. And a bay: a notch of white that comes into the skin from its rim - a glint that has not the
+    colour of skin - with a quiet blotch at its tip, so that there is something to even right beside it."""
+    frame, facts = body_frame(k)
+    px0, py0, px1, py1 = facts["patch"]
+    img = frame.astype(np.float32)
+    yy, xx = np.mgrid[0:img.shape[0], 0:img.shape[1]].astype(np.float32)
+    cx, cy = px0 + 62, py0 + 300
+    img += (26.0 * np.exp(-((xx - cx) ** 2) / (2 * 5.0 ** 2)) * np.exp(-((yy - cy) ** 2) / (2 * 14.0 ** 2)))[..., None]
+    for dy in (-12, -5, 3, 10):
+        img[cy + dy, cx + (dy % 2)] += 30.0
+    bx, by = px0 + 280, py0 + 190
+    g = np.exp(-(((xx - bx) ** 2 + (yy - by) ** 2) / (2 * 14.0 ** 2)))
+    img += g[..., None] * np.array((7.0, -5.0, -4.0), np.float32)
+    bay = (px0 + 300, by - 7, px1, by + 7)
+    img[bay[1]:bay[3], bay[0]:bay[2]] = 250.0
+    return np.rint(np.clip(img, 0, 255)).astype(np.uint8), dict(facts, crest=(cx, cy), bay=bay)
+
+
 def ear_frame(k=4):
     """(frame, facts): the planted face with skin that goes on BEYOND the oval of its landmarks - a round piece of
     the colour of its skin, a little darker, set against the side of the face as an ear or a neck is - and a quiet
@@ -550,6 +572,35 @@ def check_engine():
           float(np.abs(adds_of(b_kind["body_tone"], body.shape))[rim_band].max()) <= 2.5,
           f"the tone layer adds at most {float(np.abs(adds_of(b_kind['body_tone'], body.shape))[rim_band].max()):.1f} levels within 6 px of the rim "
           f"(inside: up to {float(np.abs(adds_of(b_kind['body_tone'], body.shape))[inside_patch].max()):.1f})")
+
+    # ---- the form of a body, and a rim in the middle of smooth skin (16 bit: its layers are exact, not dithered)
+    form, ff = form_frame()
+    _, fl = P.retouch_frame(to16(form), finder(), who=who())
+    f_kind = {l["kind"]: l for l in fl}
+    f_tone, f_smooth = adds_of(f_kind["body_tone"], form.shape), adds_of(f_kind["body_smooth"], form.shape)
+    cx, cy = ff["crest"]
+    top = (slice(cy - 7, cy + 8), slice(cx - 3, cx + 4))
+    around = f_tone[cy - 30:cy + 31, cx - 30:cx + 31]
+    step = max(float(np.abs(np.diff(around, axis=0)).max()), float(np.abs(np.diff(around, axis=1)).max()))
+    tone_top, smooth_top = float(np.abs(f_tone[top]).max()), float(np.abs(f_smooth[top]).max())
+    check("engine: the form of a body stays - the crest of a knuckle is neither evened nor smoothed, and the tone "
+          "around it changes without a step (cut out like a mole, it stood as a pale patch with a hard edge)",
+          tone_top <= 1.0 and smooth_top <= 1.0 and step <= 1.5 and float(np.abs(around).max()) >= 2.0,
+          f"on the top of the crest the tone layer adds up to {tone_top:.2f} levels and the smoothness layer {smooth_top:.2f}; "
+          f"around it the tone layer adds up to {float(np.abs(around).max()):.1f}, neighbours differ by at most {step:.2f}")
+    bx0, by0, bx1, by1 = ff["bay"]
+    bay_rim = np.zeros(form.shape[:2], bool)
+    bay_rim[by0 - 2:by1 + 2, bx0 - 2:bx1] = True
+    bay_rim[by0:by1, bx0:bx1] = False
+    bay_far = np.zeros(form.shape[:2], bool)
+    bay_far[by0 - 14:by1 + 14, bx0 - 14:bx0 + 10] = True
+    bay_far[by0 - 8:by1 + 8, bx0 - 8:bx1] = False
+    f_abs = np.abs(f_tone).max(axis=2)
+    check("engine: beside a glint that has not the colour of skin the evening fades to nothing - the evened skin does "
+          "not end in a line around it",
+          float(f_abs[bay_rim].max()) <= 0.6 and float(f_abs[bay_far].max()) >= 2.0 and float(f_abs[by0:by1, bx0:bx1].max()) == 0.0,
+          f"the tone layer adds up to {float(f_abs[bay_rim].max()):.2f} levels within 2 px of the glint, "
+          f"{float(f_abs[bay_far].max()):.1f} at 8 to 14 px from it, {float(f_abs[by0:by1, bx0:bx1].max()):.1f} on it")
 
     # ---- two people
     pair = two_faces()

@@ -95,6 +95,15 @@ def smoothstep(x, lo, hi):
     return t * t * (3.0 - 2.0 * t)
 
 
+def soft_inside(hard, width):
+    """`hard` (0 or 1) with a rim that is soft on the INSIDE: next to nothing at every rim of it - the outline, a
+    hole, a bay - and 1 from `width` px inward. A correction weighted by it ends nowhere in a step. (A blurred
+    mask does not do that: at a rim it is one half, and beside a small hole - a glint that has not the colour of
+    skin - much more, so the skin evened around the glint ended in a line.) The side of the picture is no rim."""
+    d = cv2.distanceTransform((hard > 0.5).astype(np.uint8), cv2.DIST_L2, 3)
+    return smoothstep(d, 0.0, float(width)).astype(np.float32)
+
+
 def to_lab(rgb):
     """CIE Lab of float RGB 0..1 (L 0..100, a and b about -128..127). The document values are taken as sRGB."""
     return cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
@@ -285,7 +294,10 @@ class Region:
         u = self.u
         ext = skin.piece(self.lab, self.x0, self.y0, u) * (erode(self.oval, 1.0 * u) < 0.5) * (self.keep < 0.5)
         self.wide_hard = np.maximum(self.skin_hard, ext.astype(np.float32))
-        self.wide = np.clip(gauss(self.wide_hard, 0.6 * u), 0, 1) * self.wide_hard
+        wide = np.clip(gauss(self.wide_hard, 0.6 * u), 0, 1) * self.wide_hard
+        # inside the oval a correction may stop at the lips or at an eyebrow - their own edge hides it; beyond the
+        # oval the skin is told by its colour, and there a rim can lie in the middle of smooth skin
+        self.wide = wide * self.inner + np.minimum(wide, soft_inside(self.wide_hard, 1.5 * u)) * (1.0 - self.inner)
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -622,11 +634,20 @@ def smooth_skin(rgb, hard, soft, u):
 def calm_body(rgb, hard, soft, u):
     """(even tone, smoothness) for the skin of a body - the same two corrections as on a face, made in one go.
 
-    On a face the spots are mended and the moles found before anything is evened. On a body nothing is, and a small
-    loud thing - a mole, a red dot, a chain on the neck, a hair lying on a shoulder - spoils the evening around
-    itself: only the blurred part of it is taken away, which leaves a pale ring with the thing still in the middle.
-    So the loud things are found first and the skin is looked at once more WITHOUT them. The thing itself is not
-    touched; under it the tone of the skin around simply goes on, so it moves together with its surroundings."""
+    On a face the spots are mended and the moles found before anything is evened, and the landmarks say where the
+    nose and the lips are. On a body nothing says so, and two kinds of things stand out of the skin too much to be
+    blotches:
+
+    a SHARP thing - a mole, a red dot, a chain on the neck, a hair lying on a shoulder. Evened like skin, only the
+    blurred part of it would be taken away: a pale ring with the thing still in the middle. So the sharp things are
+    found first and the skin is looked at once more WITHOUT them. The thing itself is not touched; under it the
+    tone of the skin around simply goes on, so it moves together with its surroundings.
+
+    a SOFT thing - the crest of a knuckle, a tendon, the fold of an ear, the crease between the breasts. That is
+    the form of the body. It has no edge that a seam could hide behind, so it is not cut out: the tone is simply
+    evened less and less toward it, over a distance as wide as its slopes, and the thing stays whole - crest,
+    slopes and shadow. (Cut out like a mole, the crest of a knuckle stood as a pale patch with a hard edge on skin
+    evened flat around it; evened like a blotch, the fold of an ear went soft.)"""
     s_lo = max(0.5, 0.14 * u)
     s_mid = max(1.9 * s_lo, 0.55 * u)
 
@@ -636,24 +657,41 @@ def calm_body(rgb, hard, soft, u):
         c, _ = ncblur(rgb, mask, 5.0 * u)
         return a - b, b - c, np.minimum(wa, wb)
 
+    def grown(mask, radius):
+        r = max(1, int(round(radius)))
+        return cv2.dilate(mask.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+
+    def loudness(mid, y_mid):
+        return np.maximum(np.abs(y_mid) / TONE_Y, np.abs(mid - y_mid[..., None]).max(axis=2) / TONE_C)
+
     small, mid, _ = split(hard)
     y_mid = luma(mid)
-    loud = np.maximum(smoothstep(np.abs(small).max(axis=2) / SMOOTH_T, 1.6, 2.8),
-                      smoothstep(np.maximum(np.abs(y_mid) / TONE_Y, np.abs(mid - y_mid[..., None]).max(axis=2) / TONE_C), 1.3, 2.3))
-    r = max(1, int(round(1.0 * u)))
-    things = cv2.dilate(((loud > 0.5) & (hard > 0.5)).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+    on_skin = hard > 0.5
+    sharp = (np.abs(small).max(axis=2) > 2.2 * SMOOTH_T) & on_skin
+    # an edge, not a glint: a few bright pixels on the crest of a knuckle do not make it a mole
+    sharp &= gauss(sharp.astype(np.float32), 0.5 * u) > 0.12
     known = hard
-    if things.any():
+    if sharp.any():
+        # what stands out in the wide band belongs to a sharp thing only beside it: the inside of a large mole
+        things = grown(sharp | ((loudness(mid, y_mid) > 1.8) & on_skin & (grown(sharp, 2.0 * u) > 0)), 1.0 * u)
         small, mid, seen = split(hard * (1.0 - things))
-        known = smoothstep(seen, 0.25, 0.5) * hard         # where the skin beside a thing can speak for the place
+        # where the skin beside a thing can speak for the place; toward a thing this fades over one u, so that
+        # what is carried on under the thing meets the skin around it without a step
+        known = smoothstep(seen, 0.25, 0.5) * hard * smoothstep(gauss(1.0 - things.astype(np.float32), 0.6 * u), 0.5, 0.95)
         y_mid = luma(mid)
     c_mid = mid - y_mid[..., None]
     tone = (-0.75 * TONE_Y * np.tanh(y_mid / TONE_Y))[..., None] - TONE_C * np.tanh(c_mid / TONE_C)
-    if things.any():
+    # the form of the body: where the skin stands out far more than a blotch does, and around that place
+    form = smoothstep(loudness(mid, y_mid), 1.3, 2.3) * known
+    form = np.clip(gauss(grown(form > 0.5, 1.0 * u).astype(np.float32), 1.5 * u), 0.0, 1.0)
+    plain = 1.0 - smoothstep(form, 0.1, 0.6)
+    tone = tone * plain[..., None]
+    if sharp.any():
         fill, _ = ncblur(tone, known, 1.5 * u)
         tone = tone * known[..., None] + fill * (1.0 - known)[..., None]
     tone = tone * (soft * edge_calm(hard, 5.0 * u))[..., None]
-    smooth = (-SMOOTH_T * np.tanh(small / SMOOTH_T)) * (soft * known)[..., None]
+    # the smoothness too: the fine part of an edge - the rim of an ear against the temple - is its sharpness
+    smooth = (-SMOOTH_T * np.tanh(small / SMOOTH_T)) * (soft * known * plain)[..., None]
     return tone, smooth
 
 
@@ -1146,7 +1184,7 @@ def retouch_frame(img, finder, params=None, only=None, progress=None, live=True,
         hard = skin.piece(to_lab(rgb), x0, y0, label=label)
         if float(hard.sum()) < 200:
             continue
-        soft = np.clip(gauss(hard, 0.6 * skin.u), 0, 1) * hard
+        soft = soft_inside(hard, 1.5 * skin.u)
         tone, smooth = calm_body(rgb, hard, soft, skin.u)
         adds["body_tone"].add(x0, y0, tone * rest[..., None])
         adds["body_smooth"].add(x0, y0, smooth * rest[..., None])
