@@ -1,8 +1,9 @@
 // Renders the window sketch to pictures with a headless Chromium.
 //   npm install --prefix . puppeteer-core @sparticuz/chromium @fontsource-variable/inter
 //   node shot.mjs . out
-// Writes: sheet.png (index.html whole: the four steps at full size), w1.png .. w4.png (each step alone) and
-// board.png (board.html: step 2 at full size, the others small - the picture that reads in one look).
+// Writes: sheet.png (index.html whole: the four steps at full size), step1.png .. step4.png (each step with its
+// caption - a long sheet is shown tiny by a viewer that fits it into a window), w1.png .. w4.png (each window alone)
+// and board.png (board.html: step 2 at full size, the others small - the picture that reads in one look).
 import path from "node:path";
 import fs from "node:fs";
 
@@ -57,6 +58,20 @@ let page = await open("index.html", 1184);
 await page.screenshot({ path: path.join(out, "sheet.png"), fullPage: true });
 for (const id of ["w1", "w2", "w3", "w4"]) {
   await (await page.$("#" + id)).screenshot({ path: path.join(out, id + ".png") });
+}
+// each step with its caption above it: a picture that reads alone
+const steps = await page.evaluate(() => [...document.querySelectorAll(".step-cap")].map((cap) => {
+  const a = cap.getBoundingClientRect(), b = cap.nextElementSibling.getBoundingClientRect();
+  return { id: cap.nextElementSibling.id, top: Math.round(a.top + scrollY), bottom: Math.round(b.bottom + scrollY), cap: Math.round(a.height) };
+}));
+// four steps, each caption directly above its window and on one line
+if (steps.map((s) => s.id).join() !== "w1,w2,w3,w4" || steps.some((s) => s.cap > 44)) {
+  console.log("PROBLEMS steps " + JSON.stringify(steps));
+  process.exitCode = 1;
+}
+const width = await page.evaluate(() => document.documentElement.scrollWidth);
+for (const [i, s] of steps.entries()) {
+  await page.screenshot({ path: path.join(out, `step${i + 1}.png`), clip: { x: 0, y: s.top - 24, width, height: s.bottom - s.top + 52 } });
 }
 // what the board shows of the other steps: step 2 whole, of step 3 the photo field only
 fs.copyFileSync(path.join(out, "w2.png"), path.join(site, "shots", "w2.png"));

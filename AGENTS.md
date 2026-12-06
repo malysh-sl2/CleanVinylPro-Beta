@@ -780,9 +780,10 @@ written here and in the repository.
     58 places and has no Spectrum widget, the server has `/unload`, the pixels travel raw, 8 or 16 bit;
   - tried in the sandbox whether a program outside Photoshop can hand over layers without loss (his
     frame as 16 bit, the photo and four layers, groups, a mask, an Adobe RGB profile; section 4,
-    «A real browser, layered files»): a layered PSD in 3.4 s and a layered TIFF in 9.2 s, each read
-    back bit for bit by an independent reader - but the PSD of PhotoshopAPI carries no merged picture,
-    which Lightroom needs. Whether Photoshop and Lightroom take such files nobody has tried;
+    «A real browser, layered files»): a layered PSD in 3.4 s and a layered TIFF in 9.2 s, both read
+    back bit for bit - the PSD by an independent reader (`psd-tools`), the TIFF only by the libraries
+    that wrote it - but the PSD of PhotoshopAPI carries no merged picture, which Lightroom needs.
+    Whether Photoshop and Lightroom take such files nobody has tried;
   - looked up what cannot be tried here: «Edit In» of Lightroom Classic (Adobe's help), the driver of
     NVIDIA that moves a model into system memory without a word when the video memory is full (the
     likely reason why big models crawl beside an open Photoshop - not known for his PC), models that
@@ -807,6 +808,32 @@ written here and in the repository.
   from this one; he thinks about the whole path of a frame, from Lightroom to the print format; he
   fears most that the cleaning is broken; and a plan with a picture is what he can judge - he asked
   for exactly that before any work.
+
+- **2026-12-06, after reply #41** (about 08:00 UTC; one line; no file). His words, all of them: «Усі кроки в
+  повний розмір — у файлі _local/studio_sketch_all_steps.png дай кнопку не межу знайти». All but the last
+  five words is the closing line of reply #41, copied; his own: "give a button, I cannot find it".
+  What it shows: A FILE THAT A REPLY ONLY NAMES DOES NOT EXIST FOR HIM. He opens what `present_file` has
+  opened - that is his «кнопка» - and nothing else; `_local/` is no place he can look into. Reply #41 had
+  opened one picture and named the second by its path, as this file told it to ("name the file in the
+  reply"); that rule is rewritten (section 4, «When asking him about a place needs a picture»).
+  Not a word on the plan: none of the four questions, no README (the upload folder held the same 25
+  JPEGs and 11 PNGs; no new repository on his account, no comment on the pull request).
+  The sandbox had been replaced once more and `_local/` was gone with it. The pictures were made again
+  from `docs/studio_mockup` (section 4, «A real browser, layered files», has the commands). Three small
+  changes there, because he now looks at every step at full size:
+  - a sheet of 2368 x 6948 is of no use in a viewer that fits a picture into its window (`read_file`
+    gave it back 473 px wide), so `shot.mjs` also writes each step with its caption, `step1.png` ..
+    `step4.png` (2368 x 1796; the last 2368 x 1040), and fails when a caption wraps or loses its window;
+  - each caption of the sheet carries a small tag «ескіз — програми ще немає»: such a picture travels
+    without the note at the head of the sheet, maybe to the agent of his other plugin;
+  - the pill «До / Після» over the photo is opaque now (seen through, its end on the white photo was a
+    pale bar). The board he had seen changed in those pills only.
+  Reply #42, a few lines: five pictures, each opened with its own `present_file` - the four steps
+  (`_local/studio_step1_fon.png`, `studio_step2_lyudy.png`, `studio_step3_kadr.png`,
+  `studio_step4_zberehty.png`) and LAST, to be the one that stays open, the sheet he had asked for
+  (`_local/studio_sketch_all_steps.png`); what each shows, in his words, not where it lies; one line
+  that the README has not come. Whether his chat shows a button for every call or only for the last
+  is NOT KNOWN - read it from his next message.
 
 ## 2. What is in the repository
 
@@ -2773,7 +2800,7 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #41 (2026-12-06). The last release is 4.24.0:
+_Last updated: by the agent of the first session, after reply #42 (2026-12-06). The last release is 4.24.0:
 a small thing that the border of the frame cuts goes whole, «Рівняти одяг» takes the specks off dark
 clothes and is on from the start, the tick «Лишати предмети» is gone (the tool «Предмет» is as it was)._
 
@@ -2782,6 +2809,8 @@ crop and more canvas - working outside Photoshop, opened from Lightroom, with no
 Reply #41 gave him a plan (`docs/STUDIO_PLAN.md`) and a sketch of the window (`docs/studio_mockup/`). NOTHING
 IS BUILT, and nothing is to be built before he answers the first question of «Open questions»: he wrote
 «потім вирішим». The program of this repository is as 4.24.0 left it.
+Reply #42 (the same day) only opened for him the pictures of all four steps, which reply #41 had named by
+a path he could not find. The four questions of reply #41 are still open.
 
 - **Released:** 4.24.0, tag `cvp2-v4.24.0` (commit `a4d9ae9`), as a pre-release (2026-12-05). Direct download:
   `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.24.0/CleanVinylPro2.zip` (580,902 bytes).
@@ -2891,6 +2920,9 @@ IS BUILT, and nothing is to be built before he answers the first question of «O
   wish to have that retouch and this cleaning in one program, outside Photoshop, opened from
   Lightroom, with crop and more canvas - and first of all a plan and a picture (reply #41,
   `docs/STUDIO_PLAN.md`). The README of his plugin, which he meant to send, did not arrive.
+  On 2026-12-06, after reply #41 (section 1): one line - «дай кнопку не межу знайти», about the second
+  picture, which the reply had named by its path. Opened for him, each step as a picture of its own
+  (reply #42). A file he is not handed with `present_file` he does not have.
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -4586,9 +4618,13 @@ python3 tools/build_ccx.py --check && python3 tools/build_zip.py --check
   font with Cyrillic (`/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` is here; `cv2.putText`
   writes question marks).
   It is his client's photo: save it under `_local/` (git-ignored; `_local/0Q5A3610_plyama.jpg` that
-  time), open it in his viewer with `present_file` - the viewer holds one file, so present it LAST
-  in the turn - name the file in the reply, and never commit it or put it into a release or the
-  pull request. Try `present_file` on it before the documents say "shown". Look at the plain crop
+  time), open it in his viewer with `present_file` - the viewer holds one file, so the picture he
+  should see first is presented LAST in the turn - and never commit it or put it into a release or
+  the pull request. EVERY picture meant for him gets its own `present_file` call: a file that the
+  reply only names by its path he cannot find (2026-12-06: «дай кнопку не межу знайти», section 1).
+  In the reply say what each picture shows, not where the file lies. A picture much taller than wide
+  comes out tiny in a viewer: cut it into parts that read alone. Try `present_file` on it before the
+  documents say "shown". Look at the plain crop
   first - that smear needed no boost of contrast; when a boost is needed, the caption says so.
 - **Which of his frames are dark, and what a small change of a default does there** (4.17.0): the
   server's own measure is `eng._scene_info(eng._predict_fg_raw(frame, fast_mode=False), frame, w, h)`
@@ -4728,7 +4764,18 @@ or anything else that lives on the internet, facts can be READ; nothing heavy ca
   file covers (the ranges are in the package's `wght.css`).
 - Let the script that takes the picture FAIL on what the eye misses at a reduced size: a part of a
   window that holds more than fits (`scrollHeight > clientHeight`), a picture or a font that did
-  not load. `shot.mjs` does; three planted defects, three caught.
+  not load, a caption that wraps or no longer stands above its window. `shot.mjs` does; five planted
+  defects, five caught.
+- **The pictures of the sketch are not in the repository** (his client's photo), and `_local/` does not
+  outlive a replaced sandbox (2026-12-06, twice). To make them again, in `docs/studio_mockup`, 40 s:
+  `python3 -m venv /tmp/cvenv && /tmp/cvenv/bin/pip install -q numpy opencv-python-headless`;
+  `npm install --silent --no-audit --no-fund --prefix . puppeteer-core @sparticuz/chromium
+  @fontsource-variable/inter`; `/tmp/cvenv/bin/python make_assets.py /tmp/arena-coding-uploads .`;
+  `node shot.mjs . out` (must exit 0). In `out/`, with the names they had under `_local/` when he
+  got them: `board.png` (reply #41; `studio_sketch.png`), `sheet.png` (all four steps, 2368 x 6948;
+  `studio_sketch_all_steps.png`), `step1.png` .. `step4.png` (each step with its caption;
+  `studio_step1_fon.png`, `studio_step2_lyudy.png`, `studio_step3_kadr.png`,
+  `studio_step4_zberehty.png`), `w1.png` .. `w4.png` (the windows alone). Two runs give the same bytes.
 - Layered files, tried on `0Q5A0942` as 16 bit (3840 x 5760; the photo and four layers on top; 2
   cores): `pip install tifffile psdtags imagecodecs psd-tools PhotoshopAPI` all install here.
   - `PhotoshopAPI` 0.9.1 writes a PSD with groups, layer masks and a profile in 3.4 s (113 MB);
@@ -4738,7 +4785,8 @@ or anything else that lives on the internet, facts can be READ; nothing heavy ca
     every layer name.
   - `psdtags` 2026.1.29 with `tifffile` writes a layered TIFF in 9.2 s (190 MB; the merged picture
     is the ordinary image of the TIFF): merged picture and bottom layer bit for bit, the profile
-    equal. `TiffImageSourceData` needs `usermask=`; the short name of a layer is MacRoman - a
+    equal - read back with `tifffile` and `psdtags` themselves, no other reader of a layered TIFF was
+    tried. `TiffImageSourceData` needs `usermask=`; the short name of a layer is MacRoman - a
     Ukrainian name goes into `PsdString(PsdKey.UNICODE_LAYER_NAME, ...)`. Groups were not tried.
   - `psd.composite()` of `psd-tools` gives a white picture for such a 16-bit file: it is no witness
     of the order of the layers. A read-back at full size with every array as float needs more than
@@ -4750,10 +4798,11 @@ or anything else that lives on the internet, facts can be READ; nothing heavy ca
 
 ### Traps already paid for
 
-- **`read_file` shows the picture it showed before when the path is the same** (2026-12-06, three
-  times: the file on disk was new - other size, other checksum - and the picture was the old one; a
-  cure was "checked" on a picture made before it). Give every look a NEW file name. The first call
-  right after the `bash` that wrote the file says "File not found"; the second works.
+- **`read_file` can show the picture it showed before when the path is the same** (2026-12-06, seen
+  once for certain: the file on disk was new - other size, other checksum - and the picture was the
+  old one; a cure was "checked" on a picture made before it). Give every look a NEW file name. The
+  first call right after the `bash` that wrote the file says "File not found"; the second works
+  (seen again the same day, on two files at once).
 - **A file he says he sends may not arrive** (2026-12-06: «кидаю свій плагін редачмі», and the
   upload folder held what it held before). Count the folder against what this file knows before
   answering, look for a note of an attachment in the message, and say in the first line that
