@@ -879,7 +879,9 @@ def pale_skin_colour(lab, models, between=False):
 class FrameSkin:
     """Where bare skin is in the whole frame, told by the colour of the faces that were found: the frame is looked
     at small, and a piece of it is then cut out exactly at full size (`piece`). No model: a thing of the colour of
-    skin - a nude dress, a wooden floor in warm light - can be taken for skin; hair is told by its texture."""
+    skin - a nude dress, a wooden floor in warm light - can be taken for skin; hair is told by its texture. Skin
+    that a hard light has washed nearly white has not the colour of skin; it is taken in by where it lies
+    (`_take_glare`)."""
     WORK = 1500.0
 
     def __init__(self, img, regions):
@@ -947,7 +949,7 @@ class FrameSkin:
     def _take_glare(self, lab, where, u):
         """Skin in a glare: a belly or a shoulder lit so hard that the place is nearly white. By its colour it is not
         skin - a cream wall has the same - but it LIES IN skin and the skin passes into it without an edge. So a
-        washed-out place is taken for skin when skin is half or more of what surrounds it and the lightness changes
+        washed-out place is taken for skin when skin is half or more of what surrounds it and the colour changes
         slowly across their border; a strap, a window between an arm and the body have an edge there, a wall is not
         surrounded by skin. (Left out, the glare on a belly stood as a pale band with its grain in skin that was
         evened and smoothed.) `u` is the unit of the faces in px of this small picture."""
@@ -956,14 +958,17 @@ class FrameSkin:
             return
         ker = np.ones((3, 3), np.uint8)
         skin = self.mask.copy()                            # as it is before any glare is taken
-        # between plain skin and a glare the colour passes through what is neither; skin reaches a glare through it
-        between = pale_skin_colour(lab, self.models, between=True) & where
+        # how fast the colour changes, Lab units per pixel: an edge is where it jumps - in lightness or in colour (a
+        # forehead against a backdrop of its own lightness is an edge too)
+        steep = np.sqrt(sum(cv2.Sobel(lab[..., c], cv2.CV_32F, 1, 0, ksize=3) ** 2 +
+                            cv2.Sobel(lab[..., c], cv2.CV_32F, 0, 1, ksize=3) ** 2 for c in range(3))) / 8.0
+        # between plain skin and a glare the colour passes through what is neither; skin reaches a glare through
+        # it - but never across an edge
+        between = pale_skin_colour(lab, self.models, between=True) & where & (steep <= 3.0)
         reach = max(2, int(round(1.5 * u)))
         grown = skin.copy()
         for _ in range(reach):
             grown = (cv2.dilate(grown.astype(np.uint8), ker) > 0) & (between | skin)
-        L = lab[..., 0]
-        steep = np.hypot(cv2.Sobel(L, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(L, cv2.CV_32F, 0, 1, ksize=3)) / 8.0
         n, lbl, st, _ = cv2.connectedComponentsWithStats(pale.astype(np.uint8), 8)
         m = reach + 2
         wide_ker = np.ones((2 * reach + 1, 2 * reach + 1), np.uint8)

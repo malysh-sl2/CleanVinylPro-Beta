@@ -1037,7 +1037,7 @@ def check_setup():
             wrong.append(f"{name}: {got} bytes")
         elif digest and hashlib.sha256(open(path, "rb").read()).hexdigest() != digest:
             wrong.append(f"{name}: other contents")
-    check("setup: both model files are whole", not wrong, "; ".join(wrong))
+    check("setup: the four model files are whole", not wrong, "; ".join(wrong))
 
     # the batch files
     bad = []
