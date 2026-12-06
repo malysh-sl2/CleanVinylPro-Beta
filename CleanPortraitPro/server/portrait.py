@@ -44,9 +44,17 @@ def luma(rgb):
 
 
 def gauss(img, sigma):
+    """Gaussian blur. A wide one is made on a smaller copy of the picture: the result is smooth anyway, and a blur of
+    40 px over two million pixels is otherwise the slowest thing in the whole retouch."""
     if sigma <= 0.05:
         return img
-    return cv2.GaussianBlur(img, (0, 0), float(sigma), borderType=cv2.BORDER_REFLECT)
+    if sigma < 8.0:
+        return cv2.GaussianBlur(img, (0, 0), float(sigma), borderType=cv2.BORDER_REFLECT)
+    f = int(sigma // 4)
+    h, w = img.shape[:2]
+    small = cv2.resize(img, (max(1, w // f), max(1, h // f)), interpolation=cv2.INTER_AREA)
+    small = cv2.GaussianBlur(small, (0, 0), float(sigma) / f, borderType=cv2.BORDER_REFLECT)
+    return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
 
 
 def ncblur(img, weight, sigma, floor=1e-3):
@@ -81,17 +89,24 @@ def _poly(shape, pts, value=1.0):
 
 
 def dilate(mask, r):
+    """Grows a mask by r px with a round brush. A wide growth is read off the distance to the mask (fast at any r)."""
     r = int(round(r))
     if r <= 0:
         return mask
-    return cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+    if r <= 3:
+        return cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+    far = cv2.distanceTransform((mask <= 0.5).astype(np.uint8), cv2.DIST_L2, 3)
+    return (far <= r).astype(np.float32)
 
 
 def erode(mask, r):
     r = int(round(r))
     if r <= 0:
         return mask
-    return cv2.erode(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+    if r <= 3:
+        return cv2.erode(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+    deep = cv2.distanceTransform((mask > 0.5).astype(np.uint8), cv2.DIST_L2, 3)
+    return (deep > r).astype(np.float32)
 
 
 class Region:
@@ -366,7 +381,7 @@ def _ridges(rel, sigma_n):
     return best, idx, crest
 
 
-def find_hairs(region, strength, dbg=None):
+def _find_hairs(region, strength, dbg=None):
     """Stray hairs that lie on the skin, as a mask: thin, long, sharp dark lines. A lock, a fringe, a beard, lashes
     and brows are not stray hairs. The fine relief of the skin answers the same filter in short bits of every
     direction; a hair is an answer that keeps its direction for a long way. A crease of the skin is long too, but
@@ -645,3 +660,33 @@ def composite(rgb, result):
             layer, alpha = result["layers"][name]
             part[...] = part * (1.0 - alpha[..., None]) + layer * alpha[..., None]
     return out
+
+
+class _Small:
+    """A region shrunk for a search: the same masks at a smaller size (only what the search reads)."""
+
+    def __init__(self, region, k):
+        h, w = region.shape
+        size = (max(8, int(round(w * k))), max(8, int(round(h * k))))
+
+        def sm(a):
+            return cv2.resize(a, size, interpolation=cv2.INTER_AREA)
+
+        self.u = region.u * size[0] / float(w)
+        self.rgb = sm(region.rgb)
+        self.shape = self.rgb.shape[:2]
+        for name in ("skin_hard", "no_mend", "creases", "hairmass", "forehead", "nostrils"):
+            setattr(self, name, (sm(getattr(region, name)) > 0.5).astype(np.float32))
+        self.across = region.across
+
+
+def find_hairs(region, strength, dbg=None):
+    """Stray hairs on the skin of the face, as a mask of the region. A big face is searched at the size at which a
+    hair is a line one or two pixels wide - the filters are made for that - and the mask is enlarged afterwards."""
+    if region.u <= 5.5 or strength <= 0:
+        return _find_hairs(region, strength, dbg)
+    k = 4.5 / region.u
+    mask, info = _find_hairs(_Small(region, k), strength, dbg)
+    h, w = region.shape
+    big = cv2.resize(mask, (w, h), interpolation=cv2.INTER_LINEAR)
+    return (big > 0.35).astype(np.float32), info
