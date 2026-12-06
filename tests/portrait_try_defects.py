@@ -53,6 +53,8 @@ DEFECTS = [
     ("setup: the server of another program is asked to stop", "server/setup_env.py",
      "    if info.get(\"app\") != APP_NAME:\n        return False                                  # somebody else's program: not ours to stop\n",
      "", PY + ["setup"]),
+    ("setup: the reason pip gave is not kept in install.log", "server/setup_env.py",
+     "            keep_reason(rc, line)\n", "", PY + ["install"]),
     ("panel: its own layers stay on while the photo is read", "uxp-plugin/main.js",
      "  shown.forEach((l) => { l.visible = false; });\n", "", JS + ["second press"]),
     ("panel: the layers of the press before are not removed", "uxp-plugin/main.js",

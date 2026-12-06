@@ -751,6 +751,16 @@ def check_install():
         os.remove(os.path.join(app, "server", "models", "face_landmark_468.onnx"))
         rc, out, sec = install()
         check("install: a missing model file is named, and the installation stops", rc == 1 and "face_landmark_468.onnx" in out)
+        shutil.copy(os.path.join(APP_DIR, "server", "models", "face_landmark_468.onnx"), os.path.join(app, "server", "models"))
+        shutil.rmtree(os.path.join(app, "server", ".venv"))
+        with open(os.path.join(app, "server", "requirements.txt"), "w", encoding="utf-8") as f:
+            f.write("numpy==0.0.0.1\n")             # a version that does not exist: pip must fail, and at once
+        rc, out, sec = install()
+        last = open(log, encoding="utf-8").read().split("setup_env.py install =====")[-1]
+        check("install: when pip fails, the reason it gave is copied into server/install.log",
+              rc == 1 and "Бібліотеки не встановилися" in out
+              and any("ERROR" in row and "numpy==0.0.0.1" in row for row in last.splitlines()),
+              f"exit {rc}, {sec:.0f} s; the log of this attempt has {len(last.splitlines())} lines")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

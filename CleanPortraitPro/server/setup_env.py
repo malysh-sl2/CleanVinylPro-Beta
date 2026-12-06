@@ -8,7 +8,8 @@
     python setup_env.py stop       asks the running server to stop
 
 Only the standard library is used here: this file runs before any library is installed.
-What is printed during `install` is also written to server\\install.log.
+What is printed during `install` is also written to server\\install.log; when the libraries cannot be installed,
+the reason pip gave is copied there too (the full record of a failed pip stays in server\\pip.log).
 """
 import json
 import os
@@ -25,6 +26,7 @@ IS_WIN = sys.platform == "win32"
 ENV_PYTHON = os.path.join(ENV_DIR, "Scripts", "python.exe") if IS_WIN else os.path.join(ENV_DIR, "bin", "python")
 REQUIREMENTS = os.path.join(SERVER_DIR, "requirements.txt")
 LOG_PATH = os.path.join(SERVER_DIR, "install.log")
+PIP_LOG = os.path.join(SERVER_DIR, "pip.log")
 APP_NAME = "cleanportraitpro"
 URL_SCHEME = "cleanportrait"
 VBS_NAME = "launch_server_quiet.vbs"
@@ -34,8 +36,10 @@ MIN_OPENCV = (4, 10)
 _log = None
 
 
-def say(text: str = "") -> None:
-    print(text, flush=True)
+def say(text: str = "", show: bool = True) -> None:
+    """On the screen and into install.log; with show=False into the log only."""
+    if show:
+        print(text, flush=True)
     if _log:
         try:
             with open(_log, "a", encoding="utf-8") as f:
@@ -181,6 +185,24 @@ def libraries_ready():
     return rc == 0, out.strip().splitlines()[-1] if out.strip() else ""
 
 
+def keep_reason(rc: int, line: str) -> None:
+    """Into install.log only: why the libraries are not there. pip has said it on the screen, but the window gets
+    closed and the lines scroll away, while the log is the file the owner is asked to send."""
+    say(f"pip: код завершення {rc}", show=False)
+    if line:
+        say(f"перевірка бібліотек: {line}", show=False)
+    try:
+        with open(PIP_LOG, encoding="utf-8", errors="replace") as f:
+            rows = f.read().splitlines()
+    except OSError:
+        say("(файлу server\\pip.log немає: pip не запустився або не зміг його створити)", show=False)
+        return
+    said = [r for r in rows if "ERROR" in r or "WARNING" in r]
+    say("--- із server\\pip.log: рядки з помилками, далі останні 40 рядків ---", show=False)
+    for r in said[-20:] + ["..."] + rows[-40:]:
+        say("    " + r[:400], show=False)
+
+
 def quiet_vbs(root_dir: str, start_bat: str) -> str:
     """The little script Windows runs for cleanportrait:// - the address the button of the panel opens. It starts
     start_server.bat --quiet with NO window. (The same construction as the cleaning plugin's, which has been
@@ -253,12 +275,24 @@ def cmd_install() -> int:
         say(f"      уже встановлено: {line}")
     else:
         say("      завантажуємо з інтернету, близько 60 МБ, один раз...")
-        rc, _ = run([ENV_PYTHON, "-m", "pip", "install", "-r", REQUIREMENTS, "--disable-pip-version-check"])
+        try:
+            os.remove(PIP_LOG)                        # (pip adds to this file; only the last attempt is of use)
+        except OSError:
+            pass
+        rc, _ = run([ENV_PYTHON, "-m", "pip", "install", "-r", REQUIREMENTS, "--disable-pip-version-check",
+                     "--log", PIP_LOG])
         ready, line = libraries_ready()
         if rc != 0 or not ready:
+            keep_reason(rc, line)
+            if rc == 0 and line:
+                say(f"      {line}")                  # installed, yet they do not load: the reason Python gives
             say("[ПОМИЛКА] Бібліотеки не встановилися. Перевірте інтернет і запустіть install_windows.bat ще раз.")
             say("          Якщо помилка повторюється - надішліть файл server\\install.log.")
             return 1
+        try:
+            os.remove(PIP_LOG)                        # (megabytes of pip's notes; of use only when it failed)
+        except OSError:
+            pass
         say(f"      встановлено: {line}")
 
     say("[4/4] Самоперевірка: шукаємо обличчя на пробному фото і ретушуємо його...")

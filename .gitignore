@@ -24,6 +24,9 @@ CleanVinylPro2/server/launch_server_quiet.vbs
 CleanVinylPro2/server/launch_server_minimized.vbs
 CleanVinylPro2/server/presets.json
 CleanVinylPro2/server/_task_tmp.xml
+# ...and of Clean Portrait Pro (its *.log files fall under the line above)
+CleanPortraitPro/server/launch_server_quiet.vbs
+CleanPortraitPro/python_path.txt
 # Backups of the owner's settings (the panel button "Бекап налаштувань" writes them here on his PC)
 CleanVinylPro2/backup/
 
