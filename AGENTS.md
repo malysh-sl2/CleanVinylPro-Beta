@@ -1256,6 +1256,11 @@ the section «Друга програма: «Чистий Портрет Pro» X
 cleaning. Release 0.1.0: tag `cpp-v0.1.0` on commit `8ced01f`; the ZIP has 36 files, 1,861,655 bytes;
 the file under the tag was byte for byte the file of the tree. (The link itself answers with a
 redirect to `raw.githubusercontent.com`, which the sandbox cannot reach - as with the cleaning's.)
+Release 0.3.0: tag `cpp-v0.3.0` on commit `d14dcd9`; the ZIP has 40 files, 2,262,420 bytes; the file
+under the tag was byte for byte the file of the tree; that ZIP, unpacked, passes its own self-test with
+OpenCV 5.1. Pull request #1 names 0.3.0 in its title and in the section of the second program. This file
+was touched once more after the tag (this paragraph), as after 0.1.0 and 0.2.0.
+
 Release 0.2.0: tag `cpp-v0.2.0` on commit `563c690`; the ZIP has 40 files, 2,259,024 bytes; the file
 under the tag was byte for byte the file of the tree; that ZIP, unpacked, passes its own self-test with
 OpenCV 5.1. This file was touched once more after the tag (this paragraph), as after 0.1.0.
