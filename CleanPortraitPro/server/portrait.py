@@ -124,6 +124,9 @@ class Region:
         self.shape = self.rgb.shape[:2]
         self.pts = face.pts[:, :2] - np.array([self.x0, self.y0], np.float32)
         self._masks()
+        # moles and spots, filled in by retouch_face: a hair is never looked for THROUGH one of them (a dark dot with
+        # a bit of skin relief beside it reads as a line, and the mole would be mended away as "a hair")
+        self.blobs = np.zeros(self.shape, np.float32)
 
     def loop(self, idx):
         return self.pts[idx]
@@ -288,34 +291,37 @@ def heal(rgb, mask, clean, u):
     return rgb * (1.0 - soft) + (fill + grain) * soft, soft[..., 0]
 
 
-def find_spots(region, strength):
-    """Pimples, red marks and small dark specks on the skin, as a mask. Moles stay: a mole is dark and not red.
+_DEBUG = None
 
-    Each place is judged against the skin right around it, so shade and blush do not count."""
-    if strength <= 0:
-        return np.zeros(region.shape, np.float32), {"spots": 0, "moles_kept": 0}
+
+def _spot_pass(region, k):
+    """One search for small round marks on the skin at the sensitivity k (0..1).
+    Returns (mask of spots, mask of moles, number of spots, number of moles), the masks as uint8 0/1."""
     u, skin = region.u, region.skin_hard
+    zero = np.zeros(region.shape, np.uint8)
+    sel = skin > 0.5
+    if int(sel.sum()) < 400:
+        return zero, zero.copy(), 0, 0
     L, a = region.lab[..., 0], region.lab[..., 1]
-    k = strength / 100.0
     Ls, _ = ncblur(L, skin, 0.35 * u)
     As, _ = ncblur(a, skin, 0.35 * u)
     Lb, _ = ncblur(L, skin, 2.5 * u)
     Ab, _ = ncblur(a, skin, 2.5 * u)
     dL, dA = (Ls - Lb) * skin, (As - Ab) * skin
-    sel = skin > 0.5
-    if int(sel.sum()) < 400:
-        return np.zeros(region.shape, np.float32), {"spots": 0, "moles_kept": 0}
     sL = 1.4826 * float(np.median(np.abs(dL[sel] - np.median(dL[sel])))) + 1e-3
     sA = 1.4826 * float(np.median(np.abs(dA[sel] - np.median(dA[sel])))) + 1e-3
     t_a = max(1.4, (4.5 - 2.5 * k) * sA)                   # how much redder than the skin around
     t_l = max(1.6, (5.0 - 2.5 * k) * sL)                   # how much darker
     red, dark = dA > t_a, dL < -t_l
+    # how much of the skin around is dark specks: on stubble (and on freckles) it is a lot
+    specks = gauss((dark & sel).astype(np.float32), 3.0 * u) / np.maximum(gauss(skin, 3.0 * u), 0.05)
     # not at the rim of the skin and not beside hair: the tips of a fringe look like dark spots
     inner = (erode(skin, 1.5 * u) > 0.5) & (dilate(region.hairmass, 2.5 * u) < 0.5)
     cand = ((red | dark) & inner & (region.no_mend < 0.5)).astype(np.uint8)
     cand = cv2.morphologyEx(cand, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
     n, lbl, st, _ = cv2.connectedComponentsWithStats(cand, 8)
-    out = np.zeros(region.shape, np.uint8)
+    out, kept = zero, zero.copy()
+    H, W = region.shape
     a_min, a_max = 0.5 * u * u, 70.0 * u * u               # from a speck to a big pimple; a blotch is not a spot
     spots = moles = 0
     for i in range(1, n):
@@ -330,16 +336,66 @@ def find_spots(region, strength):
         m_dl, m_da = float(dL[y:y + bh, x:x + bw][m].mean()), float(dA[y:y + bh, x:x + bw][m].mean())
         field = float(Lb[y:y + bh, x:x + bw][m].mean())
         if m_dl < -max(5.0, 0.18 * field) or (area >= 1.5 * u * u and m_dl < -max(4.0, 0.12 * field) and m_da < 0.8 * t_a):
-            moles += 1                                     # clearly darker than the skin: a mole - it stays
+            kept[y:y + bh, x:x + bw][m] = 1                # clearly darker than the skin: a mole - it stays
+            moles += 1
             continue
+        # A spot stands out from the skin on EVERY side. The shady side of the nose or of a fold is dark and reddish
+        # too, but the shade goes on along it: there the "spot" is only the darkest bit of an edge.
+        pad = int(round(2.2 * u)) + 1
+        bx0, by0, bx1, by1 = max(0, x - pad), max(0, y - pad), min(W, x + bw + pad), min(H, y + bh + pad)
+        cm = lbl[by0:by1, bx0:bx1] == i
+        far = cv2.distanceTransform((~cm).astype(np.uint8), cv2.DIST_L2, 3)
+        ring = (far > 0.6 * u) & (far <= 2.0 * u) & sel[by0:by1, bx0:bx1]
+        cys, cxs = np.nonzero(cm)
+        rys, rxs = np.nonzero(ring)
+        quad = ((np.arctan2(rys - cys.mean(), rxs - cxs.mean()) + np.pi) / (0.5 * np.pi)).astype(np.int32) % 4
+        l_ring, a_ring = Ls[by0:by1, bx0:bx1][ring], As[by0:by1, bx0:bx1][ring]
+        # (the median of a side: another spot close by must not make a whole side "red")
+        sides = [(float(np.median(l_ring[quad == q])), float(np.median(a_ring[quad == q]))) for q in range(4)
+                 if int((quad == q).sum()) >= 6]
+        if len(sides) < 3:
+            continue                                       # no skin around it to compare with
+        l_spot, a_spot = float(Ls[by0:by1, bx0:bx1][cm].mean()), float(As[by0:by1, bx0:bx1][cm].mean())
+        darker = min(v[0] for v in sides) - l_spot
+        redder = a_spot - max(v[1] for v in sides)
+        if _DEBUG is not None:
+            _DEBUG.append((x + bw // 2, y + bh // 2, area / (u * u), m_dl, m_da, darker / t_l, redder / t_a,
+                           float(region.creases[y:y + bh, x:x + bw][m].mean()), float(specks[y:y + bh, x:x + bw][m].mean())))
+        if max(0.0, darker / t_l) + max(0.0, redder / t_a) < 0.5:
+            continue                                       # one of its sides is as dark and as red: the edge of a shade
+        if darker < -1.2 * t_l:
+            continue                                       # something much darker lies right beside it: a hair, a shade
+        if m_dl > 1.5:
+            continue                                       # lighter than the skin around: a lit rim, not a spot
+        if redder < 0.8 * t_a and float(specks[y:y + bh, x:x + bw][m].mean()) > 0.06:
+            continue                                       # one dark speck among many: stubble, freckles
         if m_dl < -0.5 * field:
             continue                                       # as dark as a hole: not skin at all
         if m_da < t_a and float(region.creases[y:y + bh, x:x + bw][m].mean()) > 0.5:
             continue                                       # dark but not red, beside the nose or the mouth: a shadow
         out[y:y + bh, x:x + bw][m] = 1
         spots += 1
-    mask = dilate(out.astype(np.float32), 0.45 * u + 0.5)
-    return mask, {"spots": spots, "moles_kept": moles}
+    return out, kept, spots, moles
+
+
+def find_spots(region, strength):
+    """Pimples, red marks and small dark specks on the skin. Moles stay: a mole is dark and not red.
+
+    Returns (mask of what to mend, info, mask of the moles that stay). Each place is judged against the skin right
+    around it, so shade and blush do not count. The moles are looked for at one fixed sensitivity, whatever the
+    slider says - also when the slider is at 0 - because other effects must know where they are."""
+    u = region.u
+    k = max(0.0, strength) / 100.0
+    out, kept, spots, moles = _spot_pass(region, max(k, 0.6))
+    if strength <= 0:
+        out, spots = np.zeros(region.shape, np.uint8), 0
+    elif k < 0.6:
+        out, _, spots, _ = _spot_pass(region, k)
+        out = out & (1 - kept)
+    mask = dilate(out.astype(np.float32), 0.45 * u + 0.5) if spots else np.zeros(region.shape, np.float32)
+    mole_mask = dilate(kept.astype(np.float32), 0.45 * u + 0.5) if moles else np.zeros(region.shape, np.float32)
+    mask = mask * (1.0 - mole_mask)
+    return mask, {"spots": spots, "moles_kept": moles}, mole_mask
 
 
 N_DIRS = 12
@@ -404,6 +460,7 @@ def _find_hairs(region, strength, dbg=None):
     t_lo, t_hi = (3.6 - 1.5 * k) * noise, (7.1 - 3.5 * k) * noise
     near = (erode(skin, 1.5 * u) > 0.5) & (region.no_mend < 0.5) & (region.creases < 0.5)
     near &= dilate(region.hairmass, 1.5 * u) < 0.5
+    near &= dilate(region.blobs, 1.0 * u) < 0.5            # a mole or a spot is not a piece of a hair
     thin = crest & (best > t_lo) & near
     run = 8.0 * u                                          # a hair keeps its direction at least this far
     three = np.ones((3, 3), np.uint8)
@@ -618,8 +675,10 @@ def retouch_face(rgb, face, params=None):
         info["note"] = "no skin found"
         return {"rect": (region.x0, region.y0, region.x1, region.y1), "layers": layers, "info": info}
     # 1. what is mended
-    spots, i1 = find_spots(region, p["spots"])
+    spots, i1, moles = find_spots(region, p["spots"])
+    region.blobs = np.maximum(spots, moles)
     hairs, i2 = find_hairs(region, p["hairs"])
+    hairs = hairs * (1.0 - moles)                          # a mole stays, whatever lies across it
     info.update(i1)
     info.update(i2)
     mend = np.maximum(spots, hairs)
@@ -631,6 +690,8 @@ def retouch_face(rgb, face, params=None):
     wide = even_tone(healed, region, p["tone"])
     wide = wide + tame_shine(healed + wide, region, p["shine"])
     wide = wide + lift_under_eyes(healed + wide, region, p["undereye"])
+    if float(moles.sum()) > 0:
+        wide = wide * (1.0 - np.clip(gauss(dilate(moles, 0.3 * region.u), 0.3 * region.u) * 1.3, 0, 1))[..., None]   # a mole stays as it is
     w_alpha = np.clip(gauss((np.abs(wide).max(axis=2) > 0.25 / 255.0).astype(np.float32), 0.6 * region.u) * 1.5, 0, 1)
     w_alpha = w_alpha * (region.skin > 0.01)
     if float(w_alpha.sum()) > 1:
@@ -675,7 +736,7 @@ class _Small:
         self.u = region.u * size[0] / float(w)
         self.rgb = sm(region.rgb)
         self.shape = self.rgb.shape[:2]
-        for name in ("skin_hard", "no_mend", "creases", "hairmass", "forehead", "nostrils"):
+        for name in ("skin_hard", "no_mend", "creases", "hairmass", "forehead", "nostrils", "blobs"):
             setattr(self, name, (sm(getattr(region, name)) > 0.5).astype(np.float32))
         self.across = region.across
 
