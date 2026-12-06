@@ -32,7 +32,9 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APP_DIR = os.path.join(ROOT, "CleanPortraitPro")
+# (CPP_APP_DIR points the checks at another copy of the folder - tests/portrait_try_defects.py proves with it that
+# they notice a broken one)
+APP_DIR = os.environ.get("CPP_APP_DIR") or os.path.join(ROOT, "CleanPortraitPro")
 SERVER_DIR = os.path.join(APP_DIR, "server")
 sys.path.insert(0, SERVER_DIR)
 
@@ -620,9 +622,12 @@ def check_setup():
         check("setup: the script that starts the server without a window is built exactly as the cleaning plugin's",
               True, "skipped: the folder CleanVinylPro2 is not here")
 
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build_portrait.py"), "--check"], capture_output=True, text=True)
-    check("setup: the package is up to date; one version, one port, one start address everywhere; CRLF in the batch files",
-          r.returncode == 0, (r.stdout.strip().splitlines() or [""])[-1][:150])
+    if os.environ.get("CPP_APP_DIR"):
+        check("setup: the package is up to date", True, "skipped: the checks look at a copy of the folder")
+    else:
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build_portrait.py"), "--check"], capture_output=True, text=True)
+        check("setup: the package is up to date; one version, one port, one start address everywhere; CRLF in the batch files",
+              r.returncode == 0, (r.stdout.strip().splitlines() or [""])[-1][:150])
 
     sizes = {"face_detection_yunet_2023mar.onnx": (232589, "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"),
              "face_landmark_468.onnx": (2687351, None)}
@@ -736,7 +741,7 @@ def check_install():
         check("install: what it said is kept in server/install.log",
               os.path.isfile(log) and "Самоперевірка пройшла." in open(log, encoding="utf-8").read())
         check("install: the little script for the start without a window is written (UTF-16, names start_server.bat --quiet)",
-              "start_server.bat"" --quiet" in open(os.path.join(app, "server", "launch_server_quiet.vbs"), encoding="utf-16").read())
+              'start_server.bat"" --quiet"""' in open(os.path.join(app, "server", "launch_server_quiet.vbs"), encoding="utf-16").read())
         rc, out, sec = install()
         check("install: a second installation downloads nothing", rc == 0 and "уже є і працює" in out and "уже встановлено" in out
               and "завантажуємо" not in out, f"exit {rc}, {sec:.0f} s")

@@ -589,7 +589,7 @@ function renderPeople() {
   if (!section || !box) return;
   const show = !!peopleState && peopleState.count > 1;
   section.style.display = show ? "block" : "none";
-  while (box.firstChild) box.removeChild(box.firstChild);
+  box.innerHTML = "";          // (the way the cleaning plugin empties its list of presets)
   if (!show) return;
   for (let n = 1; n <= peopleState.count; n++) {
     const chip = document.createElement("div");

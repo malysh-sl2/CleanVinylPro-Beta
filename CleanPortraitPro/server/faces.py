@@ -10,8 +10,17 @@ Coordinates are pixels of the frame that was given, x to the right, y down.
 import math
 import os
 
-import cv2
-import numpy as np
+# OpenCV 5 prints a warning of its own each time the detector is made ("Targets are not supported by the new graph
+# engine for now"): it means nothing here - the processor is the target anyway - and only worries who reads the window.
+os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+
+try:
+    cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
+except Exception:
+    pass
 
 MODELS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
 YUNET_FILE = "face_detection_yunet_2023mar.onnx"

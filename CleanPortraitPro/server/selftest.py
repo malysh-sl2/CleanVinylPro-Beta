@@ -14,11 +14,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main() -> int:
+    import faces          # (first: it quiets OpenCV's own chatter before OpenCV is loaded)
+    import portrait
     import cv2
     import numpy as np
-
-    import faces
-    import portrait
 
     t0 = time.monotonic()
     finder = faces.FaceFinder()

@@ -5,7 +5,8 @@
 //   node tests/portrait_panel.test.js "two people"    only the scenarios whose name has these words
 //
 // CPP_PYTHON  - the Python that has the server's libraries (default: python3)
-// CPP_PLUGIN_DIR - another copy of the plugin folder (to prove that the test notices a broken one)
+// CPP_APP_DIR - another copy of the folder CleanPortraitPro (tests/portrait_try_defects.py proves with it that the
+//               test notices a broken one)
 //
 // What stands in for Photoshop (below, makePhotoshop): documents with layers and groups, the picture of a document
 // as its visible layers give it, new layers appearing where Photoshop puts them - above the selected layer, which
@@ -18,8 +19,9 @@ const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
-const PLUGIN_DIR = process.env.CPP_PLUGIN_DIR || path.join(ROOT, "CleanPortraitPro", "uxp-plugin");
-const SERVER_DIR = path.join(ROOT, "CleanPortraitPro", "server");
+const APP_DIR = process.env.CPP_APP_DIR || path.join(ROOT, "CleanPortraitPro");
+const PLUGIN_DIR = path.join(APP_DIR, "uxp-plugin");
+const SERVER_DIR = path.join(APP_DIR, "server");
 const PYTHON = process.env.CPP_PYTHON || "python3";
 const PORT = 18793;
 const MAIN_SRC = fs.readFileSync(path.join(PLUGIN_DIR, "main.js"), "utf8");
@@ -50,7 +52,7 @@ function makeDom() {
       this.className = cls || "";
       this.style = {};
       this.textContent = "";
-      this.innerHTML = "";
+      this._html = "";
       this.children = [];
       this.handlers = {};
       this.kids = {};
@@ -66,12 +68,12 @@ function makeDom() {
         }
       };
     }
+    get innerHTML() { return this._html; }
+    set innerHTML(v) { this._html = String(v); this.children = []; }      // new contents: the old children are gone
     addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); }
     querySelector(sel) { return this.kids[sel] || null; }
     getBoundingClientRect() { return { left: 100, top: 0, width: 200, height: 14 }; }
     appendChild(c) { this.children.push(c); return c; }
-    removeChild(c) { this.children.splice(this.children.indexOf(c), 1); return c; }
-    get firstChild() { return this.children[0] || null; }
     async fire(type, event) {
       for (const fn of this.handlers[type] || []) await fn(Object.assign({ button: 0, preventDefault() {}, stopPropagation() {} }, event || {}));
     }
