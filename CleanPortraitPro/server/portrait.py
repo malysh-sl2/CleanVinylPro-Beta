@@ -3,7 +3,8 @@
 Everything here is ordinary image arithmetic (NumPy, OpenCV) on the processor; the only models are the two of
 faces.py that find the face and its landmarks. A frame is float32 RGB in 0..1 (the values of the document, gamma and
 all - nothing is converted). Lengths are measured in `u`, one hundredth of the size of the face, so a face of 300 px
-and a face of 1500 px get the same treatment.
+and a face of 1500 px get the same treatment. A frame may also be given as Photoshop gives it - 8 bit (0..255) or
+16 bit (0..32768): only the piece around a face is turned into float, never the whole frame.
 
 What comes out, for each face, is up to three pieces to be laid over the photo as ordinary layers:
   "skin"    - the photo plus the wide corrections (even tone, shine, under the eyes);
@@ -37,6 +38,25 @@ GLABELLA = [9, 107, 336, 55, 285, 8, 168]
 
 DEFAULTS = {"spots": 60, "hairs": 50, "tone": 40, "shine": 30, "undereye": 30, "eyes": 20, "teeth": 30}
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)
+
+
+FULL = {np.dtype(np.uint8): 255.0, np.dtype(np.uint16): 32768.0}     # white, as Photoshop counts it
+
+
+def to_unit(a):
+    """A piece of a frame as float32 0..1."""
+    full = FULL.get(a.dtype)
+    if full is None:
+        return np.ascontiguousarray(a, dtype=np.float32)
+    return np.minimum(a.astype(np.float32) * np.float32(1.0 / full), np.float32(1.0))
+
+
+def from_unit(a, dtype):
+    """float 0..1 back to the numbers of the document."""
+    full = FULL.get(np.dtype(dtype))
+    if full is None:
+        return np.ascontiguousarray(a, dtype=dtype)
+    return np.rint(np.clip(a, 0.0, 1.0) * full).astype(dtype)
 
 
 def luma(rgb):
@@ -120,7 +140,7 @@ class Region:
         self.x0, self.y0 = max(0, int(cx - half)), max(0, int(cy - half - 0.08 * size))
         self.x1, self.y1 = min(w, int(cx + half) + 1), min(h, int(cy + half - 0.08 * size) + 1)
         self.u = size / 100.0
-        self.rgb = np.ascontiguousarray(rgb[self.y0:self.y1, self.x0:self.x1]).astype(np.float32)
+        self.rgb = to_unit(rgb[self.y0:self.y1, self.x0:self.x1, :3])
         self.shape = self.rgb.shape[:2]
         self.pts = face.pts[:, :2] - np.array([self.x0, self.y0], np.float32)
         self._masks()
@@ -291,7 +311,7 @@ def heal(rgb, mask, clean, u):
     return rgb * (1.0 - soft) + (fill + grain) * soft, soft[..., 0]
 
 
-_DEBUG = None
+_DEBUG = None           # a developer's hook (tools/portrait): a list here collects the measures of every candidate
 
 
 def _spot_pass(region, k):
@@ -661,7 +681,7 @@ def whiten_teeth(rgb, region, strength):
 # One face
 # ----------------------------------------------------------------------------------------------------------------
 def retouch_face(rgb, face, params=None):
-    """Retouches one face of the frame `rgb` (float32 RGB 0..1, never changed).
+    """Retouches one face of the frame `rgb` (float32 RGB 0..1, or 8 / 16 bit as Photoshop gives it; never changed).
 
     Returns {"rect": (x0, y0, x1, y1) of the region in the frame, "layers": {name: (rgb, alpha)}, "info": {...}};
     each layer is the size of the region, its alpha is 0..1 and is zero where the layer has nothing to say."""
@@ -751,3 +771,83 @@ def find_hairs(region, strength, dbg=None):
     h, w = region.shape
     big = cv2.resize(mask, (w, h), interpolation=cv2.INTER_LINEAR)
     return (big > 0.35).astype(np.float32), info
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# A whole frame: every face, and the layers as Photoshop wants them
+# ----------------------------------------------------------------------------------------------------------------
+LAYER_ORDER = ("skin", "defects", "eyes")        # bottom first
+
+
+def frame_for_finder(img):
+    """An 8-bit BGR copy of the frame for the face models (they are OpenCV's and want BGR)."""
+    rgb = img[..., :3]
+    if rgb.dtype == np.uint16:
+        rgb = np.minimum(rgb >> 7, 255).astype(np.uint8)
+    elif rgb.dtype != np.uint8:
+        rgb = from_unit(rgb, np.uint8)
+    return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+
+def retouch_frame(img, finder, params=None, only=None, progress=None):
+    """Retouches every face of a frame - or only the people named in `only` (numbers from 1, left to right).
+
+    `img` is (H, W, 3 or 4) RGB(A), 8 or 16 bit as Photoshop gives it, or float 0..1; it is never changed.
+    Returns (people, layers):
+      people - left to right: {"n", "box": [x0, y0, x1, y1] of the face, "done": bool, "info": {...}};
+      layers - in the order they must lie, bottom first: {"person", "kind", "left", "top", "width", "height",
+               "rgba"}; "rgba" has the type of `img`, is cut to where the layer has something to say and is
+               transparent everywhere else.
+    """
+    def say(pct, text):
+        if progress is not None:
+            progress(int(pct), text)
+
+    say(5, "Шукаю обличчя...")
+    faces = finder.find(frame_for_finder(img))
+    wanted = None if only is None else {int(v) for v in only}
+    dtype = img.dtype
+    full = FULL.get(np.dtype(dtype), 1.0)
+    people, layers = [], []
+    todo = [n for n in range(1, len(faces) + 1) if wanted is None or n in wanted]
+    for n, face in enumerate(faces, start=1):
+        x, y = face.pts[:, 0], face.pts[:, 1]
+        person = {"n": n, "box": [int(x.min()), int(y.min()), int(math.ceil(x.max())), int(math.ceil(y.max()))],
+                  "done": False, "info": {}}
+        people.append(person)
+        if n not in todo:
+            continue
+        say(10 + 85 * todo.index(n) // max(1, len(todo)), f"Ретушую обличчя {n} з {len(faces)}...")
+        res = retouch_face(img, face, params)
+        person["done"], person["info"] = True, res["info"]
+        x0, y0 = res["rect"][0], res["rect"][1]
+        for kind in LAYER_ORDER:
+            if kind not in res["layers"]:
+                continue
+            rgb, alpha = res["layers"][kind]
+            a_int = np.rint(np.clip(alpha, 0.0, 1.0) * full) if full != 1.0 else alpha
+            ys, xs = np.nonzero(a_int > 0)
+            if ys.size == 0:
+                continue
+            t, b, l, r = int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
+            rgba = np.empty((b - t, r - l, 4), dtype)
+            rgba[..., :3] = from_unit(rgb[t:b, l:r], dtype)
+            rgba[..., 3] = from_unit(alpha[t:b, l:r], dtype)
+            layers.append({"person": n, "kind": kind, "left": x0 + l, "top": y0 + t, "width": r - l, "height": b - t,
+                           "rgba": rgba})
+    say(97, "Готово")
+    return people, layers
+
+
+def lay_over(img, layers):
+    """The frame with the layers laid over it the way Photoshop lays ordinary layers - for checks and pictures.
+    Returns float32 RGB 0..1."""
+    out = to_unit(img[..., :3]).copy()
+    for layer in layers:
+        t, l = layer["top"], layer["left"]
+        b, r = t + layer["height"], l + layer["width"]
+        rgba = to_unit(layer["rgba"])
+        a = rgba[..., 3:4]
+        out[t:b, l:r] = out[t:b, l:r] * (1.0 - a) + rgba[..., :3] * a
+    return out
+
