@@ -882,6 +882,37 @@ written here and in the repository.
   Read from this, not said by him: he judges an agent by whether it LOOKS - at the photo at full size, at
   the code - before it speaks; the three faults he names are one fault, speaking without having looked.
 
+- **2026-12-06, after reply #43** (about 10:57 and 11:05 UTC; two short messages; no file).
+  The first: «ні для ретуші потрібно агента». Five words that could be read four ways: the test must be
+  about retouch only; nothing is to change and the retouch is another agent's work; he wants an agent
+  that retouches photos itself; where does he get such an agent. Asked with `ask_user`, ONE question,
+  those four as options: he clicked «Де взяти такого агента» at once, then STOPPED the answer that was
+  being prepared and wrote the second: «Агент потрібен саме для того щоб создав плагін для ретуші рале
+  твого рівня» («рале» is «але»).
+  Read as: he needs an agent that will CREATE the retouch plugin, as good as the one of this chat - where
+  does he get one, how does he choose. He calls the thing «плагін для ретуші»; whether it lives inside
+  Photoshop or is the separate window of the sketch he has still not said.
+  What it shows:
+  - **a question with options to click (`ask_user`) gets his answer within a minute.** The four
+    questions of reply #41 and the five places of reply #40, asked as text, got none. When a message
+    of his can be read several ways: one question, four short options, plain Ukrainian;
+  - he stops a turn that goes on after his click: after an answer to `ask_user`, be quick and brief.
+  The facts he lacked, read that day in Arena's help
+  (<https://help.arena.ai/articles/5432423882-how-to-use-agent-mode>):
+  - every new Agent Mode chat is routed to a RANDOMLY chosen model, and its name is not shown, not
+    even after feedback;
+  - inside one chat the model stays the same to the end - but the system may switch it when a response
+    is likely to fail and would leave the session broken;
+  - so he cannot pick "the agent of this chat" for a new chat, and the agents he tried differ because
+    every chat was another draw. (Never say or guess which model runs a chat - also not here: say
+    that Arena uses different models.)
+  Reply #44, a dozen lines: those facts, and three ways. (1) HERE: this chat builds the retouch plugin
+  in a new folder under a new name; the cleaning is not touched and a check will prove it; one work
+  at a time. (2) A new chat: a draw each time; the test first; failed - close it; passed - all the
+  retouch work in that chat only, and never in the repository of the cleaning. (3) Paid programs
+  outside Arena where one picks the model oneself; which of them equals this chat cannot be said.
+  The first was advised. Asked for one word: «тут» or «новий чат».
+
 ## 2. What is in the repository
 
 | Path | What it is | Rule |
@@ -2847,7 +2878,7 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #43 (2026-12-06). The last release is 4.24.0:
+_Last updated: by the agent of the first session, after reply #44 (2026-12-06). The last release is 4.24.0:
 a small thing that the border of the frame cuts goes whole, «Рівняти одяг» takes the specks off dark
 clothes and is on from the start, the tick «Лишати предмети» is gone (the tool «Предмет» is as it was)._
 
@@ -2861,6 +2892,10 @@ a path he could not find. The four questions of reply #41 are still open.
 Reply #43 (the same day) gave him a TEST for other agents, at his request (`docs/AGENT_TEST.md`): he looks
 for one that can do the retouch work and found those he tried careless. What comes next is his: the answer
 of a candidate, maybe with its PNG - or silence on that and an answer to reply #41.
+Reply #44 (the same day) answered «де взяти агента твого рівня»: a new chat on Arena is a random model
+with a hidden name, so the one sure place is this chat. HE DECIDES between two words. «тут»: the retouch
+plugin is built here, in a new folder, the cleaning untouched («If he says «тут»» in «Open questions»).
+«новий чат»: he tries candidates with `docs/AGENT_TEST.md`. Until he says one of them, nothing is built.
 
 - **Released:** 4.24.0, tag `cvp2-v4.24.0` (commit `a4d9ae9`), as a pre-release (2026-12-05). Direct download:
   `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.24.0/CleanVinylPro2.zip` (580,902 bytes).
@@ -2975,6 +3010,8 @@ of a candidate, maybe with its PNG - or silence on that and an answer to reply #
   (reply #42). A file he is not handed with `present_file` he does not have.
   On 2026-12-06, after reply #42 (section 1): «поможи знайти агента який упорається» - a task to test
   another agent, and what its answer must be (reply #43, `docs/AGENT_TEST.md`).
+  On 2026-12-06, after reply #43 (section 1): «Агент потрібен саме для того щоб создав плагін для ретуші
+  але твого рівня» - where to get such an agent (reply #44: here, or a new chat and the test).
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -3890,6 +3927,23 @@ of a candidate, maybe with its PNG - or silence on that and an answer to reply #
   do not say which model runs this chat (the system prompt forbids it; say that Arena uses different
   models). If the candidate saw things the key does not list, HE decides whether they are real - he
   is the retoucher. The key is never to be pasted into a chat with a candidate.
+- **If he says «тут»** (reply #44: the retouch plugin is built in this chat). Nothing of the cleaning
+  may change - that is his condition since 2026-12-06 («щоб не спортив нашу чистку»). Begin with:
+  1. a new folder beside `CleanVinylPro2/` under a new name (the name is his; a working name is enough
+     to begin), with its own ZIP and its own tags - never a file added to the ZIP of the cleaning;
+  2. a check in `tests/` that fails when anything under `CleanVinylPro2/`, or `CleanVinylPro2.zip`,
+     differs from the tag of the last release of the cleaning (`git diff --quiet cvp2-v4.24.0 --
+     CleanVinylPro2 CleanVinylPro2.zip`), run with every check run and named in every reply;
+  3. what the plugin does FIRST is his choice: one question with options (`ask_user`) - the people
+     apart, the skin of one face, hairs and spots off a face. The three advice texts in `docs/` are the
+     design; `docs/STUDIO_PLAN.md` is the larger plan, on which he has not decided.
+  Ask once more for the code of Retouch Studio - a link to its repository if it is public on GitHub,
+  else `.js`, `.html`, `.json` as they are and `.py` renamed to `.txt` - for his «подивись що ми зробили
+  не так». If it does not come, begin from nothing. No model runs in this sandbox: every version says
+  what was run here (the code around the models, on drawn pictures and on his frames) and what was not.
+- **If he says «новий чат»**: give him, for the agent that passes, the starting pack in one message -
+  the three advice texts (he has them as code blocks of replies #38 to #40), the link to
+  `docs/STUDIO_PLAN.md`, and the rule that the repository of the cleaning is not connected to that chat.
 - **Asked in reply #41 (2026-12-06), on the plan of the new program** (`docs/STUDIO_PLAN.md`):
   1. a separate program as in the sketch - or does everything stay in Photoshop? Build NOTHING before
      he says. When he says yes: step 1 of the plan (the window, the way in from Lightroom, «Кадр», the
