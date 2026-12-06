@@ -44,7 +44,7 @@ DEFECTS = [
      "        self.wide_hard = np.maximum(self.skin_hard, ext.astype(np.float32))\n", "        self.wide_hard = self.skin_hard\n", PY + ["engine"]),
     ("engine: the face and the body both even the same skin", "server/portrait.py",
      "        rest = 1.0 - np.minimum(near.cut(x0, y0, x1, y1), 1.0)\n", "        rest = np.ones((y1 - y0, x1 - x0), np.float32)\n", PY + ["engine"]),
-    ("engine: a mole on the body is evened like a blotch", "server/portrait.py",
+    ("engine: a mole on the body is not left out when the skin is looked at (a ring of the old tone around it)", "server/portrait.py",
      "    if sharp.any():\n        # what stands out in the wide band", "    if False:\n        # what stands out in the wide band", PY + ["engine"]),
     ("engine: a grey wall in warm light is taken for skin", "server/portrait.py",
      "            if float(sure[yy:yy + bh, x:x + bw][part].mean()) < 0.20:\n", "            if float(sure[yy:yy + bh, x:x + bw][part].mean()) < -1.0:\n", PY + ["engine"]),

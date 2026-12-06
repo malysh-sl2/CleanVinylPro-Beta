@@ -143,8 +143,9 @@ def skin_of(region, light, colour=1.0):
 
 def body_frame(k=4):
     """(frame, facts): the planted face with a piece of "body" under it - a square of skin of the colour of that
-    face, with three quiet blotches and a mole on it - and, beside it, two things that are NOT skin: a square of
-    saturated red (a dress) and one of warm grey (a backdrop in warm light). All on plain grey."""
+    face, with three quiet blotches and a mole on it, and a fourth blotch with a mole in its middle - and, beside
+    it, two things that are NOT skin: a square of saturated red (a dress) and one of warm grey (a backdrop in warm
+    light). All on plain grey."""
     one, clean, facts = planted_frame(k)
     h, w = one.shape[:2]
     region = P.Region(one, facts["face"])
@@ -163,6 +164,11 @@ def body_frame(k=4):
     mole = (270, 250)
     g = np.exp(-(((xx - mole[0]) ** 2 + (yy - mole[1]) ** 2) / (2 * 3.2 ** 2)))
     patch += g[..., None] * np.array((-90.0, -85.0, -75.0), np.float32)
+    on_blotch = (90, 200)                                                               # a mole that sits on a blotch
+    g = np.exp(-(((xx - on_blotch[0]) ** 2 + (yy - on_blotch[1]) ** 2) / (2 * 14.0 ** 2)))
+    patch += g[..., None] * np.array((7.0, -5.0, -4.0), np.float32)
+    g = np.exp(-(((xx - on_blotch[0]) ** 2 + (yy - on_blotch[1]) ** 2) / (2 * 3.2 ** 2)))
+    patch += g[..., None] * np.array((-90.0, -85.0, -75.0), np.float32)
     x0, y0 = 120, h + 170
     canvas[y0:y0 + 360, x0:x0 + 360] = patch
     red = (x0 + 420, y0, x0 + 620, y0 + 200)
@@ -176,7 +182,7 @@ def body_frame(k=4):
     canvas += rng.normal(0, 1.5, canvas.shape)
     frame = np.rint(np.clip(canvas, 0, 255)).astype(np.uint8)
     facts = dict(facts, patch=(x0, y0, x0 + 360, y0 + 360), spots=[(x0 + cx, y0 + cy) for cx, cy in spots],
-                 body_mole=(x0 + mole[0], y0 + mole[1]), red=red, warm=warm)
+                 body_mole=(x0 + mole[0], y0 + mole[1]), mole_on_blotch=(x0 + on_blotch[0], y0 + on_blotch[1]), red=red, warm=warm)
     return frame, facts
 
 
@@ -585,6 +591,19 @@ def check_engine():
     check("engine: a mole on the body stays as dark against its skin as it was",
           bm_dark > 40 and abs(bm_dark_after - bm_dark) <= 0.04 * bm_dark,
           f"darker than the skin around by {bm_dark:.0f} levels, after by {bm_dark_after:.0f} (it moved by {bm_change:.0f} with its skin)")
+
+    # a mole on a blotch: how much redness is taken away right beside the mole, and a little farther from it
+    mb = bf["mole_on_blotch"]
+    took = ((b_full[..., 0] - b_full[..., 1]) - (b_in[..., 0] - b_in[..., 1])) * 255.0
+    took_near = float(took[disc(body.shape, mb, 9) & ~disc(body.shape, mb, 5)].mean())
+    took_far = float(took[disc(body.shape, mb, 16) & ~disc(body.shape, mb, 12)].mean())
+    mb_dark, mb_dark_after = (float((pic.mean(axis=2)[disc(body.shape, mb, 15) & ~disc(body.shape, mb, 9)].mean()
+                                     - pic.mean(axis=2)[disc(body.shape, mb, 2)].mean()) * 255.0) for pic in (b_in, b_full))
+    check("engine: a blotch under a mole is evened right up to the mole, and the mole stays as dark against it - no ring "
+          "of the old tone is left around a mole",
+          took_far <= -2.0 and took_near <= 0.6 * took_far and mb_dark > 40 and abs(mb_dark_after - mb_dark) <= 0.06 * mb_dark,
+          f"of the redness, {-took_near:.1f} levels are taken 5 to 9 px from the mole and {-took_far:.1f} at 12 to 16 px; the mole is "
+          f"darker than the skin beside it by {mb_dark:.0f} levels, after by {mb_dark_after:.0f}")
     b_changed = np.abs(b_full - b_in).max(axis=2) > 0
     not_skin = np.zeros(body.shape[:2], bool)
     for x0, y0, x1, y1 in (bf["red"], bf["warm"]):
