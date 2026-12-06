@@ -972,6 +972,42 @@ written here and in the repository.
     as a pale band - and each was worth curing before he saw it. Still: when a turn passes two hours,
     release what is honest and say what is still being looked at, rather than keep him without a word.
   Done after it: the last checks, release `cpp-v0.2.0`, reply #46.
+- **2026-12-06, on 0.2.0** (about 19:30 UTC by the clock of the sandbox, forty minutes after reply #46;
+  one message; TWO files, `1-2.jpg` and `2-2.jpg`, 3840 x 5760 each). A list of his folder of models,
+  as reply #46 had asked (it is in section 2, «His folder of models»), and:
+  «волося не прибрало, текстуру шкыри не зберело, має бути світловий малюнок, не замилено.  має бути
+  зроблена чистотка. ретуш має бути на жінки професіно»
+  The two files are ONE frame - a woman in low-key light, fair hair, a lock over the right half of her
+  face. **`2-2.jpg` is the original and `1-2.jpg` his result of 0.2.0** - the names suggest the
+  opposite. Told apart by running the engine of 0.2.0 on each and laying the outcome beside the other
+  file: what it makes of `2-2` is `1-2`; what it makes of `1-2` is not `2-2`. The two files differ on
+  the face and the skin only.
+  Read as, point by point:
+  - **0.2.0 WORKS IN HIS PHOTOSHOP.** His result, fitted as the original plus what each layer of the
+    engine adds, each at a free opacity, gives the STANDARD opacities of 0.2.0: he pressed the button
+    and saved. Whether the layers came in Linear Light or as the one ordinary layer cannot be read
+    from a picture - both give this picture. He reported no «ОДНИМ шаром»;
+  - «волося не прибрало»: the hairs across the face stayed. The search of 0.2.0 looked for DARK hairs
+    only; hers are fair hairs in the light;
+  - «текстуру шкіри не зберело … не замилено»: the standard «Гладкість» 20 took the fine band;
+  - «має бути світловий малюнок»: the standard «Блиск» 30 with the tone took 13.5 levels off the glare
+    of the forehead (its lightness smoothed over 2u, at the brightest place), 9.8 off the cheek, 8.6
+    off the nose: «Рівний тон» evened LIGHTNESS at the size of a blotch, and at that size lightness
+    is the light on a face;
+  - «має бути зроблена чистотка» - the word lies between two: «чистка» (a cleaning: spots, hairs) and
+    «частотка», the retouchers' word for frequency separation (the texture on one layer, tone and
+    colour on another, each worked on alone). His other words - texture kept, light kept, nothing
+    blurred - say what a «частотка» is for, so that is the likelier one. 0.3.0 answers both: the skin
+    is taken apart by size (section 2), and the spots - the search of 0.2.0 found NOTHING on that
+    face and kept the one dark mark of the forehead as a mole (20 px, 0.57 u²). Reply #47 named both
+    words. When he says which he meant, write it here;
+  - «ретуш має бути на жінки професійно»: the measure he judges by is a retoucher's - clean the skin,
+    keep its texture, keep the light. He is a photographer who retouches: answer in those three words.
+  What it shows: **he judges a version by its STANDARD values, on ONE frame, within the hour, and he
+  does not move sliders to look for a better picture** - the standard values ARE the program for him.
+  And asked plainly for a list, he sent it at once and in full.
+  Done in the same turn: 0.3.0 (section 2, «New in 0.3.0») and reply #47 with a sheet of that frame in
+  three columns - before, his 0.2.0, now (`owner_sheet.py --was`).
 
 ## 2. What is in the repository
 
@@ -1043,9 +1079,11 @@ cleaning. Work on it must never change a file under `CleanVinylPro2/`** - `tests
 compares the cleaning with its release tag.
 
 **0.1.0 RAN IN HIS PHOTOSHOP 28** («Є установив робе», section 1, «on 0.1.0»): the installer, the start of
-the server from the panel, the layers, the group. 0.2.0 has not run there yet.
+the server from the panel, the layers, the group. **0.2.0 ran there too**: he sent its result, and it
+equals what the engine computes at the standard values (section 1, «on 0.2.0»). 0.3.0 has not run there
+yet; it makes its layers exactly as 0.2.0 did - only what lies in them is new.
 
-What the owner gets (0.2.0). One button, «Ретушувати обличчя». The panel reads the picture of the
+What the owner gets (since 0.2.0). One button, «Ретушувати обличчя». The panel reads the picture of the
 document; the server finds every face and the bare skin and answers with layers FOR THE WHOLE FRAME; the
 panel lays them over the photo in one group, «Ретуш · Чистий Портрет», bottom first:
 
@@ -1065,10 +1103,16 @@ from a plugin is a History step, and a drag would push his older steps out of th
 default). An idea not tried: one modal scope for the whole drag (`interactive: true`), or stepping back
 (`doc.activeHistoryState`) before the last value is set - both need his Photoshop to be seen.
 
-Ten sliders, 0 to 100, 0 = "do not do this"; the standard values: spots 60, hairs 50, tone 40, smooth
-20, shine 30, undereye 30, eyes 20, teeth 30, body_tone 60, body_smooth 50 (`DEFAULTS` in `portrait.py`,
-`main.js`, `index.html` - the panel check compares the three). A slider at 0 still gets its layer, at
-opacity 0, so that it can be raised later.
+Ten sliders, 0 to 100, 0 = "do not do this"; the standard values since 0.3.0: spots 60, hairs 50,
+tone 60, **smooth 0, shine 0**, undereye 30, eyes 20, teeth 30, body_tone 60, **body_smooth 0**
+(`DEFAULTS` in `portrait.py`, `main.js`, `index.html` - the panel check compares the three). A slider at
+0 still gets its layer, at opacity 0, so that it can be raised later. **The standard values are a
+retoucher's: the two sliders that take the texture of the skin and the one that takes its light stand
+at 0.** 0.2.0 had them at 20, 30 and 50, and that was the «замилено» of his verdict. The panel keeps
+the sliders in `sliders.json` WITH the mark of the set of standard values they were moved from
+(`STANDARD_SET` in `main.js`, the version in which `DEFAULTS` last changed): a file with another mark,
+or none, is not restored - his panel held the very values of 0.2.0 - and the status line says once that
+the sliders stand at the new standard values. Change `STANDARD_SET` whenever `DEFAULTS` change.
 
 **Who is on the photo.** For each face the server says woman / man / child (`whois.py`, a 420 KB network)
 and how near the person is (`plan_of`: close / medium / far, by the size of the face against the shorter
@@ -1108,7 +1152,7 @@ Nothing that is registered is shared with the cleaning; both panels can be open 
 | | cleaning | portrait |
 |---|---|---|
 | folder, ZIP, `.ccx` | `CleanVinylPro2` | `CleanPortraitPro` |
-| name in Photoshop | «Чистий Вініл Pro 4.24.0» | «Чистий Портрет Pro 0.2.0» |
+| name in Photoshop | «Чистий Вініл Pro 4.24.0» | «Чистий Портрет Pro 0.3.0» |
 | plugin id | `com.cleanvinylpro2.photoshop` | `com.cleanportraitpro.photoshop` |
 | panel id | `cleanVinylPro2Panel` | `cleanPortraitProPanel` |
 | server port | 18746 | 18760 |
@@ -1220,15 +1264,44 @@ OpenCV 5.1. This file was touched once more after the tag (this paragraph), as a
 `python3 -m venv /tmp/cpenv && /tmp/cpenv/bin/pip install -r CleanPortraitPro/server/requirements.txt`):
 
 ```
-/tmp/cpenv/bin/python tests/portrait_checks.py           # 67 checks, 100 s: engine 42 | http 16 | setup 9
+/tmp/cpenv/bin/python tests/portrait_checks.py           # 73 checks, 140 s: engine 48 | http 16 | setup 9
 /tmp/cpenv/bin/python tests/portrait_checks.py install   # 7 checks: the installer in a copy, with pip
-CPP_PYTHON=/tmp/cpenv/bin/python node tests/portrait_panel.test.js    # 23 scenarios, 169 checks, 90 s
-/tmp/cpenv/bin/python tests/portrait_try_defects.py      # 48 planted defects, each must be noticed; 55 min
-/tmp/cpenv/bin/python tests/portrait_try_defects.py engine:   # only the 23 of the engine (27 min); any words
+CPP_PYTHON=/tmp/cpenv/bin/python node tests/portrait_panel.test.js    # 23 scenarios, 171 checks, 105 s
+/tmp/cpenv/bin/python tests/portrait_try_defects.py      # 58 planted defects, each must be noticed; 90 min
+/tmp/cpenv/bin/python tests/portrait_try_defects.py engine:   # only the 31 of the engine (55 min); any words
 python3 tools/build_portrait.py --check
 ```
 
-The numbers of the release (2026-12-06, the tree of the tag): with OpenCV 4.14 (`/tmp/cpenv`) 67 + 7 checks
+The numbers of release 0.3.0 (2026-12-06; the sandbox had been replaced, and its one environment was what
+`requirements.txt` installs - OpenCV 5.1.0, NumPy 2.4.6; nothing of 0.3.0 ran with OpenCV 4.14):
+73 + 7 checks and the 171 of the panel, none failed, on the tree of the tag. The 58 defects (engine 31,
+server 6, setup 3, panel 18) were all noticed - in seven runs, not one: the ten new ones (eight noticed;
+one MISSED and one stopped by the kernel - below - and both noticed when run again), the 23 engine
+defects of 0.2.0 (two runs side by side, 18 and 5), the nine of the server and the installer, the
+sixteen older ones of the panel. Between the first run and the last the files of the app changed in
+the manual only; `tests/portrait_checks.py` changed once (the pores, below), and the three defects that
+the checks of `relief_frame` notice were run again after it.
+
+What the defect runs of 0.3.0 found:
+
+- **the check of the texture passed with the leak planted.** The defect: what is taken from the relief
+  is not made coarse (`_evening` without its second blur), so the pores go down with it - 14 % at
+  100. The check measured grain that differed from pixel to pixel; such grain lies far from the size
+  of the relief and stayed untouched. Cured in the CHECK: `relief_frame` has pores now (the grain
+  blurred over 0.8 px, 3 levels), measured at the engine's own limit of the texture; allowed are 5 %
+  at the standard values and 7 % at 100, the defect gives 9 % and 14 %;
+- **a run killed for want of memory was reported as MISSED** (three runs of the engine checks side by
+  side; section 4, the traps of 0.3.0). The runner says KILLED now, and that is no verdict.
+
+**What the checks cannot say.** All 67 + 169 checks of 0.2.0 passed and all its 48 defects were noticed -
+and the owner called the result «замилено» within the hour. The checks said the program did what was
+meant; they could not say that what was meant was right. The standard values were the agent's taste,
+looked at on his frames by the agent alone. What the checks hold now is HIS measure, in numbers (`relief_frame`:
+bumps go, a glare keeps its height, pores keep their strength; the standard values) - and still only he
+says whether the picture is professional. Before a release, lay his frame beside the result at full size
+and ask the three questions in his words: is the skin clean, is the texture there, is the light there.
+
+The numbers of release 0.2.0 (2026-12-06, the tree of its tag): with OpenCV 4.14 (`/tmp/cpenv`) 67 + 7 checks
 and the 169 of the panel, none failed; with what `requirements.txt` installs (OpenCV 5.1.0, in
 `/tmp/env_req`) the 67 and the 169, none failed, and the `install` group itself installs 5.1 and passes
 the self-test with it. The 48 defects (engine 23, server 6, setup 3, panel 16) were all noticed - but
@@ -1253,8 +1326,18 @@ What the defect runs found - both are lessons, not accidents:
 - NOT PLANTED: a defect of the panel whose line had been edited after the list was written
   (`sameMode`). The runner says so and counts it as a failure.
 
-What they stand on. The face is the astronaut's with a pimple, a mole and a hair planted. Four more
+What they stand on. The face is the astronaut's with a pimple, a mole and a hair planted. Six more
 frames are made from it in `portrait_checks.py`:
+
+- `relief_frame` - a square of skin with the three things a retoucher tells apart by size: a soft glare
+  30 levels high and 90 px across (the LIGHT: must stay), bumps and pits of 9 levels and 7 px on the
+  slope of the glare and on plain skin (the RELIEF: must go, in the glare too), and pores - a grain of
+  3 levels a little coarser than a pixel (the TEXTURE: must stay). Grain that differs from pixel to
+  pixel proves nothing about the texture: the defect that lets the correction leak into it passed with
+  such grain, and fails with pores;
+- `shade_frame` - the planted face at 0.55 of its lightness, with a LIGHT hair on a cheek and, on the
+  chin, a dark dot as dark as the mole and a quarter of its size (0.85 u² as the search sees it; the
+  window is narrow - a softer dot is no mole at all, a larger one is a mole under either rule);
 
 - `body_frame` - a square of skin of the colour of that face with quiet blotches, a mole, and a mole in
   the middle of a blotch; beside it a red square (a dress) and a warm grey one (a wall in warm light);
@@ -1281,7 +1364,9 @@ and Linear Light; with 8 bits 128 is "nothing", 127 takes 1, 129 adds 2 - the ar
 description of the mode gives; the engine codes its layers for exactly that, with a fixed pattern of
 noise so that the average is right). It can refuse Linear Light three ways (`ps.fail.light`).
 
-**Never run:** 0.2.0 in Photoshop; UXP; Windows; Python 3.12 (the sandbox has 3.11 only; `uv python
+**Never run:** 0.3.0 in Photoshop (0.2.0 did run there - its picture is right; whether its layers came
+in Linear Light or as the one ordinary layer is not known); UXP and Windows by the agent;
+Python 3.12 (the sandbox has 3.11 only; `uv python
 install 3.12` was tried - the file is a release asset of GitHub, a host out of reach here). Of 0.1.0 the
 three `.bat`, the registry key, the Adobe installer, `createLayerGroup` and `layer.delete` DID run on his
 PC. New for his Photoshop in 0.2.0, read in Adobe's documentation (`ps-reference/classes/layer.md`,
@@ -1374,7 +1459,80 @@ New in 0.2.0:
   pixel up or down by a fixed pattern of noise (`_NOISE`, by the place in the frame) so that the
   average is exact; without it smooth skin would show bands at high opacities.
 
-**Known limits of 0.2.0** (seen on his frames; said to him in reply #46 and in `ІНСТРУКЦІЯ.txt`):
+New in 0.3.0 - the retouch as a retoucher does it («чистка», «текстура», «світловий малюнок» are his
+words, and the three things below are the answer to each):
+
+- **the skin is taken apart by SIZE** (`BAND_A`, `BAND_B`, `BAND_C` = 0.30u, 1.0u, 5.0u; the table
+  stands above `_bands` in `portrait.py`): TEXTURE under 0.30u (pores) is kept; RELIEF from 0.30u to
+  1.0u (bumps, pits, flaky patches, the fine red lines of a belly) is evened - that is the cleaning;
+  of a BLOTCH from 1.0u to 5.0u the colour is evened and the lightness hardly (`BLOTCH_Y` = 0.2 of
+  what 0.2.0 took: in lightness this size is already the light on the face); over 5.0u is the LIGHT,
+  never touched. «Рівний тон» (`even_tone`, and `calm_body` for the body) is the first two, «Гладкість»
+  (`smooth_skin`) takes the texture and stands at 0. Nothing is told from anything by a mask or a
+  guess here - only by size - so nothing is blurred;
+- the relief is "quiet" up to `RELIEF` = 0.11 of the LIGHTNESS OF THE PLACE, not up to so many levels:
+  a bump in a glare is as many levels as the glare is bright;
+- **what is taken away is itself made as coarse as the limit of the texture** (`_evening`: the relief
+  part is blurred once more at `BAND_A`). Two blurs do not cut a picture cleanly in two: without that
+  step the pores lost 14 % with the slider at 100 (4 % with it; 3 % at the standard 60). It costs
+  some of the cleaning: a planted bump 7 px across keeps 69 % of its height at the standard 60 and
+  48 % at 100;
+- measured on his frame `2-2` at the standard values, against 0.2.0 (the lightness smoothed over 2u at
+  the brightest place of each glare): forehead -2.2 levels (0.2.0: -13.5), cheek -2.2 (-9.8), nose
+  -1.6 (-8.6); smoothed over 4u: under 1 level; the relief of the lit forehead keeps 85 %, the texture
+  97 to 98 %. **The cleaning at the standard values is gentle** - that is the price of the light;
+- **two levers that do NOT buy more cleaning** (tried on `2-2` at the standard opacity; "top" is the
+  lightness smoothed over 2u at the brightest place of the forehead): `BAND_B` 1.0 → 1.8 brings the
+  unevenness of 1u to 3u from 96 % to 93 % and the top from -2.0 to -3.8 levels; `BLOTCH_Y` 0.2 → 1.0
+  brings it to 92 % and the top to -5.5. A limit on loudness does not tell the mottling of a forehead
+  from the glare it lies in: both are quiet, and the glare is the larger of the two - more strength
+  eats the light first. A stronger cleaning needs another way to tell them apart, not a larger number;
+- **light hairs** (`_find_hairs` looks for both kinds now; `_hair_lines` is one kind): a fair hair in
+  the light is a LIGHT line on darker skin, and 0.2.0 looked for dark lines only. But a thin light
+  line on skin is more often relief than hair - the lit ridge of a wrinkle, the gap between the dark
+  hairs of a fringe, a vein - so a light line has to answer `LIGHT_HAIR` = 1.3 times more than a dark
+  one, at least `LIGHT_FLOOR` = 0.05 of the lightness, and gets no allowance for being long. The first
+  draft, without these, took for hairs: the ridge of a wrinkle (the man of `0Q5A3534`), gaps in a
+  fringe (the boy of `0Q5A0942`), a vein (`1.jpg`). With them, at the standard 50, one light hair is
+  found on `2-2` and two on the woman of `0Q5A3522`, none on the other fourteen faces. A test that did
+  NOT tell hair from relief: "a dark line runs close by" - the real light hairs of `2-2` have such a
+  neighbour too;
+- **a tiny dark dot is cleaned, a mole stays** (`SPECK` = 1.0 u², about 2 mm across on a real face):
+  a dark mark under that size goes through the tests of a spot instead of being kept. What counts as
+  tiny grows with the spots slider - nothing at 0, the full `SPECK` from 60 on. The mark on the
+  forehead of `2-2` (0.57 u²) is cleaned. On six other faces of his (`0Q5A3522`, `0Q5A0942`,
+  `0Q5A3534`) five marks lose the protection - three of 0.81 to 0.94 u² on one face, two of 0.53 and
+  0.79 u² on another - and none of the five passes the tests of a spot: they stay as they were. Every
+  mark of 1.12 u² and more is a mole as before;
+- nothing of the panel's dealings with Photoshop changed.
+
+Looked at with the final engine of 0.3.0 - the standard values, both tone sliders at 100, every slider
+at 100 - beside the original: `2-2` (the face); `0Q5A0942` (the belly, the boy's cheek and ear, the
+woman's face); `0Q5A3522` (both faces: the fine dark hairs across the woman's cheek go, 5 found);
+`0Q5A3534` (both hands: the red of the knuckles goes, their form stays). Nothing wrong at the standard
+values or with the tone at 100; with every slider at 100, the streak of «Блиск» named below.
+
+**Known limits** (of 0.3.0; seen on his frames; said to him in replies #46 and #47 and in the manual):
+
+- **the hairs he meant mostly STAY.** On `2-2` the engine mends one fair hair on the forehead. The
+  hairs right of the eye - the ones that show - lie over the eye and the brow (`no_mend`) and inside
+  the lock that falls over the face (`hairmass`). There is no skin under them to mend from; it takes
+  a model that paints (his `lama.onnx`) and a mask of hair. He was told so in reply #47, with the
+  offer to write that blind for him to try;
+- **a fair lock in the light is taken for SKIN** (it has the colour, and its soft texture is no "mass
+  of fine lines"): on `2-2` the tone layer changes 10 to 17 % of the pixels of the lock by 2 to 3
+  levels, and one dark line inside it - a gap between strands - is "mended" as a hair (some 500 px by
+  more than 8 levels, up to 38). Hardly seen at the brightness of the frame; found with the shadows
+  lifted. The cure is the same mask of hair;
+- the lines under the eyes only soften a little (they are relief, and loud); nothing looks for them;
+- **«Блиск» set high on a face lit from behind paints an orange streak** beside the nose and along
+  the jaw (the woman of `0Q5A0942` at 100: there green -5 to -7 and blue -7 to -9 levels on average,
+  single pixels far more). It is `tame_shine`, the same code as in 0.2.0, whose standard 30 gave a
+  third of it. The standard is 0 now; NOT cured; the release notes of 0.3.0 name it;
+- a small bump keeps two thirds of itself at the standard values and half at 100: pores and small
+  bumps differ only in size, and the limit between them is where the pores start;
+- whether the result is PROFESSIONAL in his eyes is not known. Every check of 0.2.0 passed, and he
+  called it «замилено»;
 
 - no face is found on the three `0Q5A3610` frames (a dark profile). A profile, a very dark face and a
   face under about 48 px are not seen - and then NOTHING is retouched, the body neither: the colour of
@@ -1426,6 +1584,34 @@ in the root of the repository, version 2.0.35, several agents):
 - it is heavy: Torch environments, SAM 3.1, Sapiens2, MediaPipe, a process per model, the weights
   loaded anew at each press. Its engine listens on port 8765; its plugin id is
   `ua.agentmode.retouchstudio`.
+
+**His folder of models** - `D:\model AI fotoshop`, as he listed it on 2026-12-06 (section 1, «on 0.2.0»).
+Nothing of it can be run or even seen from the sandbox; what a file IS, is read from its name:
+
+- folders: `CleanVinyl_python_libs` (the libraries of the cleaning: `LIBS_DIR` in its `folders.ini`),
+  `Mask2Former_Large`, `retouch_photo_test_1.0.0`, `skin_compare_1.0.0` (by their names, trials of
+  other agents);
+- `lama.onnx`, `lama_fp32.onnx` - the inpainting model the cleaning uses. **For the hairs over an eye,
+  a brow, inside a lock: the one thing that can paint what is under a hair**;
+- `skin_deeplabv3plus_large_1366.onnx`, `…_small_1366.onnx`, `skin_deeplabv3plus_LICENSE_MIT.txt` - a
+  skin segmentation network (DeepLabV3+; 1366 is most likely the side of its input). **Would replace
+  `FrameSkin`**: skin in shade and in coloured light, cloth of the colour of skin, a fair lock;
+- `birefnet_portrait.onnx`, `bria-rmbg-2.0.onnx` - the outline of a person against the backdrop (for
+  hairs around a head on the backdrop). As far as the agent knows, BRIA RMBG 2.0 is not free for
+  commercial use: have the licence checked before a program of his carries or needs it;
+- `face_detection_yunet_2023mar.onnx` (the very file this program carries), `face_landmarker.task`
+  (MediaPipe's bundle for face landmarks; this program carries Face Mesh as `face_landmark_468.onnx`);
+- `sam2.1_hiera_tiny_encoder.onnx` / `_decoder.onnx`, `sam3.1_multiplex.pt`, `SAM-pose2seg_hiera_b+.pt`,
+  `vit_t_encoder.onnx` / `vit_t_decoder.onnx` (a small SAM), `rfdetr-seg-medium.onnx`,
+  `rtmdet-ins_s/m/x_640x640.onnx`, `dfine_seg_m_coco.pt`, `depth_anything_v2_small.onnx`,
+  `pytorch_model.pt` (unknown) - people and things, depth: what Retouch Studio selects with. Not
+  needed for the retouch of skin.
+
+What using one of them takes: this program has its own small environment WITHOUT ONNX Runtime; the models
+would run through the libraries of the cleaning or through one more `pip install` (ONNX Runtime); the
+names and sizes of a model's inputs and outputs are not known here (a ten-line script for him to run
+would print them - ask for its output BEFORE writing the code); and every version would be tried by him
+alone. Reply #47 offered it and asked which first: the hairs (LaMa) or the skin.
 
 What was taken from it: the YuNet model file; the facts that a UXP panel reaches a local server
 without any CORS header and that UXP silently drops CSS with `:not()` and `linear-gradient` (the panel
@@ -3338,22 +3524,32 @@ It stays installed on his PC beside the new plugin; nothing of the new one touch
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #46 (2026-12-06). Two programs. The
+_Last updated: by the agent of the first session, after reply #47 (2026-12-06). Two programs. The
 cleaning: the last release is 4.24.0, untouched since. The retouch of people, «Чистий Портрет Pro»:
-0.1.0 ran in his Photoshop; 0.2.0, sent with reply #46, has not run there yet._
+0.1.0 and 0.2.0 ran in his Photoshop; he called the result of 0.2.0 «замилено»; 0.3.0, sent with reply
+#47, answers that and has not run there yet._
 
-**The newest thing (reply #46): «Чистий Портрет Pro» 0.2.0**, tag `cpp-v0.2.0`, a pre-release:
+**The newest thing (reply #47): «Чистий Портрет Pro» 0.3.0**, tag `cpp-v0.3.0`, a pre-release:
+`https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.3.0/CleanPortraitPro.zip` (40 files,
+2,262,420 bytes). It answers his verdict on 0.2.0 (section 1, «on 0.2.0»): the skin is cleaned by size,
+its texture and the light stay, the standard values are a retoucher's, light hairs are found (section 2,
+«New in 0.3.0»). What comes next is his word on that picture - see «Open questions», the entry on 0.3.0 -
+and his choice of the first model to bring in (LaMa for the hairs, or the skin network). Reply #47 came
+with a sheet of his frame `2-2` in three columns - before, his own 0.2.0, now - shown in his viewer and
+never committed.
+
+Before it (reply #46): «Чистий Портрет Pro» 0.2.0, tag `cpp-v0.2.0`, a pre-release:
 `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.2.0/CleanPortraitPro.zip` (40 files).
 It answers his message on 0.1.0 (section 1, «on 0.1.0»); all about it is in section 2, «The second
-product». What comes next is his report - see «Open questions», the entry on 0.2.0. Reply #46 came with
+product». His report came the same evening (section 1, «on 0.2.0»): it ran, and he did not like what
+it made. **0.2.0 is the version on his PC until he installs 0.3.0.** Reply #46 came with
 a sheet of his frame `0Q5A0942` (the boy's cheek and ear; the belly at the standard sliders and at 100;
 the neck and chest), shown in his viewer and never committed (`tools/portrait/owner_sheet.py`).
 The ZIP of the tag: 40 files, 2,259,024 bytes. The checks and the planted defects of that tree: section 2,
 «The second product», «The numbers of the release».
 
 Before it (reply #45): 0.1.0, tag `cpp-v0.1.0`,
-`https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.1.0/CleanPortraitPro.zip` (1,861,655 bytes) -
-the version that is installed on his PC until he installs 0.2.0.
+`https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.1.0/CleanPortraitPro.zip` (1,861,655 bytes).
 
 **On the table since 2026-12-06:** the owner wants ONE program - the cleaning, the retouch of each person,
 crop and more canvas - working outside Photoshop, opened from Lightroom, with no risk for the cleaning.
@@ -4400,7 +4596,29 @@ plugin is built here, in a new folder, the cleaning untouched («If he says «т
   do not say which model runs this chat (the system prompt forbids it; say that Arena uses different
   models). If the candidate saw things the key does not list, HE decides whether they are real - he
   is the retoucher. The key is never to be pasted into a chat with a candidate.
-- **«Чистий Портрет Pro» 0.2.0 (reply #46).** 0.1.0 worked in his Photoshop; of 0.2.0 nothing is known.
+- **«Чистий Портрет Pro» 0.3.0 (reply #47).** Asked of him, in his own three words: is the texture of
+  the skin there; is the light pattern there; is the cleaning enough at the standard values, or with
+  «Рівний тон» at 100 - and which model first, LaMa for the hairs or the skin network. Read his answer
+  for:
+  1. «текстура»: if he still says it is lost - raise `BAND_A` (0.30u → 0.40u keeps coarser pores) or
+     lower the standard tone; look at HIS frame at full size first;
+  2. «світловий малюнок»: what is still taken is 2 levels at the core of a glare (section 2). If that is
+     too much: `BLOTCH_Y` to 0 and `BAND_B` to 0.8u;
+  3. the cleaning too weak (likely: at the standard values it is gentle): do NOT simply raise `BAND_B`
+     or `BLOTCH_Y` (section 2, «two levers»). The standard tone can go from 60 to 100 - a planted bump
+     then keeps 48 % instead of 69 %, texture and glare lose one point more. Past that it takes a new
+     way to tell the mottling inside a glare from the glare. Small bumps are healed only as spots,
+     and the spot search finds few on a face under hard light (its limits follow the face's own
+     roughness: `sL`, `sA` in `_spot_pass`);
+  4. the hairs: he was told which stay and why. If he says «LaMa»: ask him to run a ten-line script
+     that prints the inputs and outputs of `lama.onnx` (the cleaning already runs that file - read
+     `CleanVinylPro2/server` for how it is fed), write the path blind, and say plainly that he is the
+     only test. The detection is the hard half: a mask of hairs over an eye is not made yet;
+  5. the sliders after the update: did the panel say «У цій версії інші стандартні значення»?
+  Still open from before: do real pimples stay (neither frame had any).
+- **«Чистий Портрет Pro» 0.2.0 (reply #46)** - his message «on 0.2.0» (section 1) showed that it runs
+  and what he thinks of the picture. It answered none of the points below; all of them stay open for
+  0.3.0 as well. 0.1.0 and 0.2.0 worked in his Photoshop.
   Read his report for:
   1. the layers - is there ONE group «Ретуш · Чистий Портрет» with a layer for every slider, the
      layers of the sliders in the mode «Лінійне світло» (Linear Light)? Or does the status line say
@@ -4418,8 +4636,9 @@ plugin is built here, in a new folder, the cleaning untouched («If he says «т
      numbers (`KIND_FACTORS`, `PLAN_FACTORS`) are the agent's guess: ask for his;
   7. the cheek and the ear of the boy - is the line gone in his eyes?
   8. still open from 0.1.0: do real pimples stay («Прищі не було на цій фото»)?
-  Asked of him in reply #46: **the list of the folder `D:\model AI fotoshop`** (he wrote «у нашій папці
-  з моделями є різні моделі подивись» - it is on his PC and cannot be seen from here). When it comes:
+  Asked of him in reply #46 and SENT by him the same evening (it is in section 2, «His folder of
+  models»): **the list of the folder `D:\model AI fotoshop`** (he wrote «у нашій папці
+  з моделями є різні моделі подивись» - it is on his PC and cannot be seen from here). Thought before:
   a model that names body parts or skin (Sapiens2 is what Retouch Studio used for its skin mask) would
   replace `FrameSkin` - the weak part of 0.2.0 - but it needs Torch or ONNX Runtime with his video
   card, weighs gigabytes, and CANNOT BE RUN IN THE SANDBOX: every version of it would be tried by him
@@ -5415,6 +5634,41 @@ or anything else that lives on the internet, facts can be READ; nothing heavy ca
     whether Lightroom shows them.
 
 ### Traps already paid for
+
+Of «Чистий Портрет Pro» 0.3.0 (2026-12-06), paid for with his verdict «замилено» on 0.2.0:
+
+- **the standard values are the program.** He does not move sliders to look for a picture; he presses
+  the button and judges. Three standard values that looked "gentle" to the agent (smoothness 20, shine
+  30, body smoothness 50) were his whole complaint. A slider that takes away something a retoucher
+  keeps - texture, light - stands at 0;
+- **when he sends two pictures of one frame, find out which is the original before reading a word.**
+  The names said `1-2` then `2-2`; the result was `1-2`. Run the engine on each and see which outcome
+  is the other file (`retouch_frame` on both; the mean difference to the other file, taken where the
+  two files differ);
+- **his result can be read like a recipe**: (result - original) fitted by least squares as a sum of
+  what each layer adds at full opacity gives the opacity of every layer - the sliders he used. It said
+  he had used the standard values, and that 0.2.0 ran in his Photoshop;
+- **measure the light where he sees it**: the lightness smoothed over 2u, at the brightest place of a
+  glare, before and after. A percentile of the pixels mixes the light with the glints of the relief;
+- **two Gaussian blurs do not cut a picture into "texture" and "relief"**: each band holds a good part
+  of its neighbour. What is taken from the relief has to be made as coarse as the limit of the texture
+  (blurred once more), or pores go with it;
+- **grain that differs from pixel to pixel is no texture for a check**: it lies far from the size of
+  the relief, and a correction that leaks into the texture leaves it alone. Plant pores (a grain a
+  little coarser than a pixel) - the planted defect was MISSED with the first and noticed with these;
+- a thin LIGHT line on skin is relief far more often than hair. "A dark line runs close by" does not
+  tell them apart - the real light hairs of `2-2` have such a neighbour too; how strongly the line
+  answers does;
+- lift the shadows (gamma 0.6) before calling a low-key frame untouched: the lock of fair hair that
+  the engine works on as skin showed only then;
+- **three runs of the engine checks side by side do not fit into the sandbox** (4 GB, no swap; each
+  run grows past 1 GB): the kernel kills one, and the defect runner called that MISSED. It says
+  KILLED now. Two side by side are fine. To look at a frame while two run, give the engine a CROP of
+  the frame (1200 x 2000 px took 0.86 GB) - the people and the skin are found in a crop as well;
+- his word for a thing may be a retoucher's term with a typo in it («чистотка»): say both readings
+  back to him rather than pick one silently;
+- the planted mark for a rule of SIZE has a narrow window: a soft dot grows with its darkness. A disc
+  with a hard edge keeps its size (`shade_frame`).
 
 Of «Чистий Портрет Pro» 0.2.0 (2026-12-06), each cost a wrong picture or a wrong check:
 
