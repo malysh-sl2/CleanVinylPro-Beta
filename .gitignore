@@ -36,3 +36,11 @@ desktop.ini
 
 # Local experiments and previews made from real client photos - they must never get into the repository
 _local/
+
+# The window sketch (docs/studio_mockup): its pictures are made from a client photo, its fonts and its browser come from npm
+docs/studio_mockup/assets/
+docs/studio_mockup/shots/
+docs/studio_mockup/fonts/
+docs/studio_mockup/out/
+docs/studio_mockup/package.json
+docs/studio_mockup/package-lock.json

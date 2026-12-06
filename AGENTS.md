@@ -32,6 +32,12 @@ written here and in the repository.
   the only tester**. Ask him for a screenshot or for the text of `server\install.log` when something fails.
 - His PC: Windows 11 with a Ukrainian interface, NVIDIA RTX 5060 Ti with 16 GB (his words of 2026-12-05:
   «16 памяті»), Photoshop with UXP plugins.
+- How he works, read on 2026-12-06 from the EXIF of the 25 JPEGs he has sent (`Image.getexif()` of Pillow, tags
+  0x0131 and 0x0110): Canon EOS 5D Mark III with the EF 50mm f/1.4, 3840 x 5760; developed in **Lightroom
+  Classic** for Windows (15.1.1 in January 2026, 16.0 on 2026-11-11) and exported from it as full-size JPEGs;
+  retouched in Photoshop (27.2 in January, 28.0 since November). Every one of the 25 files is sRGB, 8 bit.
+  His three hand-made results are 5:7 with canvas added (section 4). Whether he ever uses «Edit In» of
+  Lightroom, and in which language his Lightroom is, is not known.
 - His folders (they are also the defaults in `CleanVinylPro2/folders.ini`):
 
   | What | Where |
@@ -740,6 +746,68 @@ written here and in the repository.
   jeans), the question WHICH of them go wrong (numbers, or a screenshot with the masks), and the
   text in one code block.
 
+- **2026-12-06, after reply #40** (about 06:30 UTC; one message; NO file reached the sandbox). His words,
+  all of them: «Дивись я тобі кидаю свій плагін редачмі інтегруй  його у наш щоб можна чистити не тільки фон
+  але і робити ретуш у тому плані як ти мені писав подивись що ми зробили не так і виправ і зроби свіріант
+  але щоб не спорти наш якщо ні то просто посто зроби нову версію у  новій папці з новою назвою щоб я міг
+  потім коригувати у іншому агенті і він не спортив нашу чистку фону. І взагалі я побачи що поза фотошопом
+  моделі працюють набагато швидше можливо це все працювало поза а потім готові всі слої переносились у
+  фотошоп головне щоб не портило якість і розмір фото. Можливо можна так щоб у лайтрум добавити кнопку
+  открить чере нашу програму на пк там робе чистку фону і ретуш з новими слоями і кадровкою фотоі щоб можна
+  розширити іфото і домалювати порожні місця де збільшив фото і ще можна  кадрувати. Напиши короткий план
+  для мене як краще а може і фото меню яби виглядало і як буда працювати потім вирішим.»
+  Read as five things:
+  1. «кидаю свій плагін редачмі» - he means to send the README of his other plugin (Retouch Studio).
+     NOTHING ARRIVED: `/tmp/arena-coding-uploads` held the same 25 JPEGs and 11 PNGs as before, no note of
+     an attachment came with the message, his GitHub account still shows two repositories. So what "we
+     did wrong" in that plugin cannot be seen from here.
+  2. Retouch and cleaning in one: integrate that plugin into ours, so that it retouches the way the
+     three texts of 2026-12-05 describe; mend what was done wrong there, make the agent's own variant -
+     WITHOUT SPOILING OURS; if that cannot be, a new version in a new folder with a new name, which he
+     can correct with another agent who then cannot spoil the cleaning.
+  3. Speed: outside Photoshop the models work much faster (he does not say which program he compared);
+     maybe all of it should work outside, and the finished layers be carried into Photoshop. The main
+     thing: neither the quality nor the size of the photo may suffer.
+  4. Lightroom: a button there, "open with our program on the PC", which cleans, retouches with new
+     layers, crops, enlarges the photo and paints in the empty places.
+  5. What he asks for NOW: a short plan for him, how it is best, maybe a picture of the menu - how it
+     would look and work. «потім вирішим»: he decides after reading. So NOTHING WAS BUILT.
+  Done, all of it for the plan:
+  - read from his own files how he works (the bullet near the top of this section): Lightroom Classic,
+    so «Edit In» with an additional external editor exists for him; 5:7 with canvas added is what he
+    makes by hand of every frame;
+  - read the panel and the server for what a second way in would need: `main.js` speaks to Photoshop in
+    58 places and has no Spectrum widget, the server has `/unload`, the pixels travel raw, 8 or 16 bit;
+  - tried in the sandbox whether a program outside Photoshop can hand over layers without loss (his
+    frame as 16 bit, the photo and four layers, groups, a mask, an Adobe RGB profile; section 4,
+    «A real browser, layered files»): a layered PSD in 3.4 s and a layered TIFF in 9.2 s, each read
+    back bit for bit by an independent reader - but the PSD of PhotoshopAPI carries no merged picture,
+    which Lightroom needs. Whether Photoshop and Lightroom take such files nobody has tried;
+  - looked up what cannot be tried here: «Edit In» of Lightroom Classic (Adobe's help), the driver of
+    NVIDIA that moves a model into system memory without a word when the video memory is full (the
+    likely reason why big models crawl beside an open Photoshop - not known for his PC), models that
+    paint in a canvas with an explicit mask (FLUX.1 Fill [dev]; no head-to-head test was found);
+  - drew the window: `docs/studio_mockup/` (static HTML, nothing in it works), rendered with a headless
+    Chromium that an npm package carries (section 4) - his frame `0Q5A0942` in it, his own result of
+    4.23.0 as the cleaned photo, mother and son outlined BY HAND (`people_0942.py`), not by a model;
+  - wrote `docs/STUDIO_PLAN.md` (Ukrainian; for him and for whoever builds it).
+  Reply #41, short: the README did not arrive and how to send it; the advice - the cleaning is not
+  touched; a NEW program in a new folder with a new name (working name «Вініл Студія»), a window of
+  its own outside Photoshop; three ways in (Lightroom «Edit In», a small button in Photoshop, a file
+  dropped on the window); the steps «Фон» (the same cleaning, asked of the cleaning server, not
+  copied), «Люди» (each person apart, a wrong hand mended by one click), «Кадр» (crop, 5:7, more
+  canvas, the new place painted in), «Зберегти» (one layered file: the same size, 16 bit and profile;
+  a group of layers per person); about speed - what is known (our cleaning already computes outside
+  Photoshop) and the likely cause, with the place in the Task Manager where he can see it; the order
+  of work in five steps, each one something he tries; what was tried here and what cannot be. With
+  the picture `_local/studio_sketch.png` (step «Люди» at full size, «Кадр» and the layers panel of
+  Photoshop small, the three ways in; 3224 x 2244; shown in his viewer, never committed), and four
+  questions (section 3, «Open questions»).
+  Read from this, not said by him: he no longer wants texts for the other agent but one program
+  from this one; he thinks about the whole path of a frame, from Lightroom to the print format; he
+  fears most that the cleaning is broken; and a plan with a picture is what he can judge - he asked
+  for exactly that before any work.
+
 ## 2. What is in the repository
 
 | Path | What it is | Rule |
@@ -750,7 +818,7 @@ written here and in the repository.
 | `tests/` | self-checks that need no GPU, no models and no Photoshop; `tests/README.md` (Ukrainian) describes them | keep them passing |
 | `tools/` | `build_ccx.py`, `build_zip.py`, `serve_download.py`; `owner_frames.py` - a look at the owner's frames and results, his silhouette read from his own result (section 4) | |
 | `README.md` | the owner's own instruction (Ukrainian): download, install, how to continue with an agent | keep it true |
-| `docs/` | Four texts and one code file for the agent of the owner's other plugin (Retouch Studio), Ukrainian, each written at his request, none in the ZIP: `RETOUCH_PEOPLE_SPLIT.md` with `people_map_reference.py` (2026-12-05: how to get people who touch apart - the prompting recipe of BBoxMaskPose, the steps around the models as tested code; `python docs/people_map_reference.py` runs its seven groups of checks, numpy and OpenCV only); `RETOUCH_MODELS.md` (2026-12-05: which models to take for each stage of that, two or three per stage, with links, sizes and licences read that day; none was run here); `RETOUCH_EACH_PERSON.md` (2026-12-05: how to retouch each person of a photo apart - advice, nothing of it is built here); `LAUNCH_SERVER_FROM_PHOTOSHOP.md`: how the panel starts the server - written on 2026-12-04 for the agent of the owner's other plugin, at his request; not in the ZIP | keep it true when the launcher changes |
+| `docs/` | `STUDIO_PLAN.md` and the folder `studio_mockup/` (2026-12-06: the PLAN of one program outside Photoshop - cleaning, each person, crop - and a sketch of its window; NOTHING of it is built, the owner decides; section 3). And four texts and one code file for the agent of the owner's other plugin (Retouch Studio), Ukrainian, each written at his request, none in the ZIP: `RETOUCH_PEOPLE_SPLIT.md` with `people_map_reference.py` (2026-12-05: how to get people who touch apart - the prompting recipe of BBoxMaskPose, the steps around the models as tested code; `python docs/people_map_reference.py` runs its seven groups of checks, numpy and OpenCV only); `RETOUCH_MODELS.md` (2026-12-05: which models to take for each stage of that, two or three per stage, with links, sizes and licences read that day; none was run here); `RETOUCH_EACH_PERSON.md` (2026-12-05: how to retouch each person of a photo apart - advice, nothing of it is built here); `LAUNCH_SERVER_FROM_PHOTOSHOP.md`: how the panel starts the server - written on 2026-12-04 for the agent of the owner's other plugin, at his request; not in the ZIP | keep it true when the launcher changes |
 
 The original program (folder `CleanVinylPro/`, 7,812 files, 666 MB with a committed Windows `.venv`) was removed
 from the repository in 4.3.0 because the owner asked for it. It is still in the history (first commit
@@ -2705,9 +2773,15 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #40 (2026-12-05). The last release is 4.24.0:
+_Last updated: by the agent of the first session, after reply #41 (2026-12-06). The last release is 4.24.0:
 a small thing that the border of the frame cuts goes whole, «Рівняти одяг» takes the specks off dark
 clothes and is on from the start, the tick «Лишати предмети» is gone (the tool «Предмет» is as it was)._
+
+**On the table since 2026-12-06:** the owner wants ONE program - the cleaning, the retouch of each person,
+crop and more canvas - working outside Photoshop, opened from Lightroom, with no risk for the cleaning.
+Reply #41 gave him a plan (`docs/STUDIO_PLAN.md`) and a sketch of the window (`docs/studio_mockup/`). NOTHING
+IS BUILT, and nothing is to be built before he answers the first question of «Open questions»: he wrote
+«потім вирішим». The program of this repository is as 4.24.0 left it.
 
 - **Released:** 4.24.0, tag `cvp2-v4.24.0` (commit `a4d9ae9`), as a pre-release (2026-12-05). Direct download:
   `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.24.0/CleanVinylPro2.zip` (580,902 bytes).
@@ -2813,6 +2887,10 @@ clothes and is on from the start, the tick «Лишати предмети» is 
   «людей розділяє SAM 3 не добре поставили SAM 3.1 але не ідеально» (reply #40,
   `docs/RETOUCH_PEOPLE_SPLIT.md`). Three questions in a row about the other plugin: it is where
   he works now.
+  On 2026-12-06, after reply #40 (section 1): no word on the five places of reply #40; instead the
+  wish to have that retouch and this cleaning in one program, outside Photoshop, opened from
+  Lightroom, with crop and more canvas - and first of all a plan and a picture (reply #41,
+  `docs/STUDIO_PLAN.md`). The README of his plugin, which he meant to send, did not arrive.
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -3719,6 +3797,20 @@ clothes and is on from the start, the tick «Лишати предмети» is 
 
 ### Open questions (ask when he reports on 4.24.0)
 
+- **Asked in reply #41 (2026-12-06), on the plan of the new program** (`docs/STUDIO_PLAN.md`):
+  1. a separate program as in the sketch - or does everything stay in Photoshop? Build NOTHING before
+     he says. When he says yes: step 1 of the plan (the window, the way in from Lightroom, «Кадр», the
+     layered file - no new model) in a NEW folder, `VinylStudio/`; `CleanVinylPro2/` is not touched
+     by it, and a check has to say so (its files against the ZIP of the last tag);
+  2. what ran faster outside Photoshop - which program, how many seconds there and here? (The likely
+     cause for big models, not known for his PC: «Shared GPU memory» of the Task Manager grows while
+     Retouch Studio works beside Photoshop.)
+  3. what has to be painted in when he enlarges the canvas: the backdrop only, or cut-off things and
+     people too? (The second needs a generative model and is the last step of the plan.)
+  4. the README and the code of Retouch Studio: the text pasted into a message; `.js`, `.html`,
+     `.json` attached as they are; `.py` renamed to `.txt` (section 5).
+  If he sends that code: read what calls SAM 3.1 on his PC - it is the one piece that already runs
+  there - and tell him what is wrong in plain words BEFORE proposing anything.
 - Asked in reply #40, for his other plugin: WHICH of the five numbered places of `0Q5A0942` come
   out wrong there (or a screenshot with the masks in colour). Until he says, do not guess the cure:
   the text names one for each kind of error. (His card has 16 GB - answered, section 1.)
@@ -4618,8 +4710,54 @@ or anything else that lives on the internet, facts can be READ; nothing heavy ca
 - The date: the sandbox clock (`date -u`) is right; the date in the session's own preamble can be
   weeks old.
 
+### A real browser, layered files (found 2026-12-06)
+
+- **A headless Chromium runs here**, though no browser is installed and the browser downloads of
+  Playwright and Puppeteer are out of reach: the npm package `@sparticuz/chromium` (158, 78 MB)
+  carries the binary. `npm install --prefix <dir> puppeteer-core @sparticuz/chromium`, then see
+  `docs/studio_mockup/shot.mjs` for the three things that make it start: the package unpacks the
+  libraries of its Chromium only when `AWS_EXECUTION_ENV=AWS_Lambda_nodejs22.x` is set BEFORE it is
+  loaded (else «Failed to launch the browser process: Code: 127»); once `/tmp/chromium` exists it
+  unpacks nothing more, so a binary left by a run without the variable has to be deleted; and the
+  flags `--no-sandbox --disable-gpu`. It starts in 2 s and takes a full-page picture at twice the size.
+  So a window that is a web page CAN be looked at and tested here - the panel of Photoshop never
+  could (jsdom draws nothing).
+- Its only fonts are the Open Sans of the package: Ukrainian letters are there; arrows, triangles and
+  emoji come out as empty boxes - draw them as SVG. `@fontsource-variable/inter` gives Inter with the
+  Cyrillic subset as two `.woff2` files; a script can list the characters of a page that neither
+  file covers (the ranges are in the package's `wght.css`).
+- Let the script that takes the picture FAIL on what the eye misses at a reduced size: a part of a
+  window that holds more than fits (`scrollHeight > clientHeight`), a picture or a font that did
+  not load. `shot.mjs` does; three planted defects, three caught.
+- Layered files, tried on `0Q5A0942` as 16 bit (3840 x 5760; the photo and four layers on top; 2
+  cores): `pip install tifffile psdtags imagecodecs psd-tools PhotoshopAPI` all install here.
+  - `PhotoshopAPI` 0.9.1 writes a PSD with groups, layer masks and a profile in 3.4 s (113 MB);
+    `psd-tools` 1.27 reads it back: 16 bit, the profile equal, the bottom layer bit for bit. BUT the
+    merged picture of the file is black - Lightroom shows that picture. The first layer added is
+    the top one; `pos_x`, `pos_y` are the CENTRE of a layer; `psd-tools` sees a NUL at the end of
+    every layer name.
+  - `psdtags` 2026.1.29 with `tifffile` writes a layered TIFF in 9.2 s (190 MB; the merged picture
+    is the ordinary image of the TIFF): merged picture and bottom layer bit for bit, the profile
+    equal. `TiffImageSourceData` needs `usermask=`; the short name of a layer is MacRoman - a
+    Ukrainian name goes into `PsdString(PsdKey.UNICODE_LAYER_NAME, ...)`. Groups were not tried.
+  - `psd.composite()` of `psd-tools` gives a white picture for such a 16-bit file: it is no witness
+    of the order of the layers. A read-back at full size with every array as float needs more than
+    the 3.9 GB of the sandbox: compare one layer at a time.
+  - `imagecodecs.cms_profile` knows "srgb" and "adobergb", not ProPhoto: the profile of the trial was
+    Adobe RGB. A real file from Lightroom brings its own profile - carry those bytes over unchanged.
+  - NOT tried, and it cannot be here: whether Photoshop opens these files with their layers and
+    whether Lightroom shows them.
+
 ### Traps already paid for
 
+- **`read_file` shows the picture it showed before when the path is the same** (2026-12-06, three
+  times: the file on disk was new - other size, other checksum - and the picture was the old one; a
+  cure was "checked" on a picture made before it). Give every look a NEW file name. The first call
+  right after the `bash` that wrote the file says "File not found"; the second works.
+- **A file he says he sends may not arrive** (2026-12-06: «кидаю свій плагін редачмі», and the
+  upload folder held what it held before). Count the folder against what this file knows before
+  answering, look for a note of an attachment in the message, and say in the first line that
+  nothing came and how to send it - do not answer as if it had been read.
 - **The sandbox can be replaced in the middle of a turn** (2026-12-05, between two steps: `/tmp`
   empty, HEAD at the first commit of `main`, the working tree whole). The recipe at the top of this
   section brings the branch back; what was committed and pushed is all that is sure - the venv,
@@ -5128,7 +5266,9 @@ So `.log`, `.bat`, `.zip`, `.ccx`, `.py`, `.ini`, `.psd`, TIFF and RAW cannot be
 - `server\install.log` → the text pasted into the message, or a copy renamed to `.txt`;
 - a photo with a bad result → JPEG, at most about five of his frames per message.
 
-Never ask him to upload program files: you have them in the repository.
+Never ask him to upload program files: you have them in the repository. (The files of his OTHER plugin
+are not here: for those, `.js`, `.html`, `.css` and `.json` can be attached as they are, `.py` only
+renamed to `.txt`, and a README pasted into the message always arrives.)
 
 ## 6. Delivering work — the part that went wrong before
 
