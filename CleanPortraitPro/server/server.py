@@ -9,7 +9,7 @@ the disk, not to the log. The processor does all the work - no video card, no in
 
 Requests ([uint32 length of the header][header as JSON][pixels], the same packet the cleaning plugin uses):
     GET  /health              who answers and whether it is ready
-    POST /retouch             a frame -> the layers of every face (or of the people named in the header)
+    POST /retouch             a frame -> the layers: the mended spots and hairs, and one layer for every slider
     GET  /progress?job_id=    how far a /retouch has got
     POST /shutdown            stop
 """
@@ -22,7 +22,7 @@ import time
 import traceback
 
 APP_NAME = "cleanportraitpro"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 APP_PORT = 18760
 IDLE_EXIT_SEC = 30 * 60
 SERVER_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -52,9 +52,11 @@ from fastapi.responses import JSONResponse, Response  # noqa: E402
 
 import faces  # noqa: E402
 import portrait  # noqa: E402
+import whois  # noqa: E402
 
 FINDER = None
 FINDER_ERROR = ""
+WHO = None                                   # says who a face is (a woman, a man, a child); the retouch works without
 WORK_LOCK = threading.Lock()                 # one frame at a time: the second request waits for the first
 PROGRESS: dict = {}
 LAST_USED = [time.monotonic()]
@@ -65,6 +67,11 @@ try:
 except Exception as exc:  # a model file is missing or OpenCV cannot read it
     FINDER_ERROR = f"{type(exc).__name__}: {exc}"
     print(f"[УВАГА] Моделі обличчя не завантажено: {FINDER_ERROR}", flush=True)
+try:
+    WHO = whois.WhoIs()
+except Exception as exc:
+    print(f"[УВАГА] Модель «хто на фото» не завантажено ({type(exc).__name__}: {exc}): усіх вважатиму жінками, "
+          "тип людини можна вибрати в панелі.", flush=True)
 
 # (No interactive documentation pages: the only caller is the plugin.)
 app = FastAPI(title="Clean Portrait Pro local server", version=APP_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
@@ -193,6 +200,20 @@ def clean_only(given):
     return out
 
 
+def clean_kinds(given) -> dict:
+    """What the user has said about who is who: {number of the person: "woman" | "man" | "child"}."""
+    out = {}
+    if isinstance(given, dict):
+        for key, kind in given.items():
+            try:
+                n = int(key)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= n <= 200 and kind in portrait.KINDS:
+                out[n] = kind
+    return out
+
+
 def set_progress(job_id, pct: int, stage: str, done: bool = False):
     if not job_id:
         return
@@ -215,6 +236,8 @@ def health():
         "error": FINDER_ERROR,
         "busy": BUSY[0] > 0,
         "defaults": portrait.DEFAULTS,
+        "live": list(portrait.LIVE_KEYS),
+        "who": WHO is not None,
         "opencv": cv2.__version__,
         "numpy": np.__version__,
         "python": sys.version.split()[0],
@@ -232,10 +255,10 @@ def progress(job_id: str = ""):
     return {"ok": True, "pct": p["pct"], "stage": p["stage"], "done": p["done"]}
 
 
-def _work(img, params, only, job_id):
+def _work(img, params, only, job_id, live, kinds):
     with WORK_LOCK:
         t0 = time.monotonic()
-        people, layers = portrait.retouch_frame(img, FINDER, params, only,
+        people, layers = portrait.retouch_frame(img, FINDER, params, only, live=live, kinds=kinds, who=WHO,
                                                 progress=lambda pct, text: set_progress(job_id, pct, text))
         return people, layers, time.monotonic() - t0
 
@@ -243,8 +266,12 @@ def _work(img, params, only, job_id):
 @app.post("/retouch")
 async def retouch(request: Request):
     """Header: width, height, channels (3 or 4), bitDepth (8 or 16), params {slider: 0..100}, only [numbers of the
-    people] or null, jobId. Answer: a packet whose header names the people found and the layers - each with
-    its place in the document and where its RGBA pixels lie in the block that follows the header."""
+    people] or null, kinds {number: "woman" | "man" | "child"} for the people the user has named, live (true unless
+    said otherwise), jobId. Answer: a packet whose header names the people found (with who each is and how near)
+    and the layers, bottom first - each with its kind, its blend mode ("normal" or "linearLight"), its opacity,
+    its place in the document and where its RGBA pixels lie in the block that follows the header. With live the
+    layers of the sliders hold their corrections at full strength and the opacity is the slider's value: the panel
+    moves a slider by changing that opacity. Without live there is one ordinary layer with everything in it."""
     if FINDER is None:
         return bad_request("Сервер не може працювати: " + (FINDER_ERROR or "моделі обличчя не завантажено") +
                            ". Запустіть install_windows.bat ще раз.", 503)
@@ -258,22 +285,23 @@ async def retouch(request: Request):
             return refused
         job_id = head.get("jobId") or None
         params, only = clean_params(head.get("params")), clean_only(head.get("only"))
+        live, kinds = head.get("live") is not False, clean_kinds(head.get("kinds"))
         set_progress(job_id, 3, "Фото отримано...")
-        people, layers, seconds = await run_in_threadpool(_work, img, params, only, job_id)
+        people, layers, seconds = await run_in_threadpool(_work, img, params, only, job_id, live, kinds)
         offset = 0
         listed = []
         for layer in layers:
             nbytes = int(layer["rgba"].nbytes)
-            listed.append({k: layer[k] for k in ("person", "kind", "left", "top", "width", "height")} |
+            listed.append({k: layer[k] for k in ("kind", "blend", "opacity", "left", "top", "width", "height")} |
                           {"offset": offset, "length": nbytes})
             offset += nbytes
         set_progress(job_id, 99, "Передаю шари у Photoshop...", done=True)
         h, w = img.shape[:2]
         done = [p["n"] for p in people if p["done"]]
-        print(f"[retouch] {w}×{h}, {img.dtype}: облич {len(people)}, зроблено {done}, шарів {len(layers)}, "
-              f"{seconds:.2f} с", flush=True)
+        print(f"[retouch] {w}×{h}, {img.dtype}: облич {len(people)}, зроблено {done}, шарів {len(layers)} "
+              f"({offset / 1e6:.0f} МБ), {seconds:.2f} с", flush=True)
         return packet_response({"ok": True, "width": w, "height": h, "bitDepth": 16 if img.dtype == np.uint16 else 8,
-                                "people": people, "layers": listed, "seconds": round(seconds, 2),
+                                "people": people, "layers": listed, "seconds": round(seconds, 2), "live": live,
                                 "params": dict(portrait.DEFAULTS) | params, "version": APP_VERSION},
                                [layer["rgba"] for layer in layers])
     except Exception as exc:

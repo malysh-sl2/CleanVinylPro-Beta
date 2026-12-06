@@ -130,12 +130,83 @@ def no_face(h=480, w=640):
     return np.clip(img, 0, 255).astype(np.uint8)
 
 
+def skin_of(region, light):
+    """Skin of the colour of a face at other lightnesses (`light` is an array of factors, 1 = as lit as the face):
+    the hue of that face, and as much colour as skin has at that lightness - RGB in levels."""
+    L0, (a0, b0) = region.skin_L, region.skin_ab
+    L = np.clip(L0 * np.asarray(light, np.float32), 5.0, 98.0)
+    gain = (L + 16.0) / (L0 + 16.0)
+    lab = np.dstack([L, a0 * gain, b0 * gain]).astype(np.float32)
+    return P.from_lab(lab) * 255.0
+
+
+def body_frame(k=4):
+    """(frame, facts): the planted face with a piece of "body" under it - a square of skin of the colour of that
+    face, with three quiet blotches and a mole on it - and, beside it, two things that are NOT skin: a square of
+    saturated red (a dress) and one of warm grey (a backdrop in warm light). All on plain grey."""
+    one, clean, facts = planted_frame(k)
+    h, w = one.shape[:2]
+    region = P.Region(one, facts["face"])
+    sel = region.skin_hard > 0.5
+    skin_rgb = np.median(region.rgb[sel], axis=0) * 255.0
+    rng = np.random.default_rng(11)
+    canvas = np.full((h + 700, w, 3), 118.0, np.float32)
+    canvas[:h] = one
+    yy, xx = np.mgrid[0:360, 0:360].astype(np.float32)
+    patch = skin_of(region, 0.80 + 0.18 * xx / 360.0)                                   # lit from one side
+    spots = []
+    for cx, cy in ((90, 100), (250, 120), (170, 270)):
+        g = np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * 14.0 ** 2)))
+        patch += g[..., None] * np.array((7.0, -5.0, -4.0), np.float32)                 # a quiet reddish blotch
+        spots.append((cx, cy))
+    mole = (270, 250)
+    g = np.exp(-(((xx - mole[0]) ** 2 + (yy - mole[1]) ** 2) / (2 * 3.2 ** 2)))
+    patch += g[..., None] * np.array((-90.0, -85.0, -75.0), np.float32)
+    x0, y0 = 120, h + 170
+    canvas[y0:y0 + 360, x0:x0 + 360] = patch
+    red = (x0 + 420, y0, x0 + 620, y0 + 200)
+    canvas[red[1]:red[3], red[0]:red[2]] = (176.0, 22.0, 30.0)
+    grey = skin_rgb.mean()
+    warm = (x0 + 420, y0 + 230, x0 + 620, y0 + 360)
+    canvas[warm[1]:warm[3], warm[0]:warm[2]] = 0.55 * (grey + 0.28 * (skin_rgb - grey))   # the hue of skin, a quarter of its colour
+    canvas += rng.normal(0, 1.5, canvas.shape)
+    frame = np.rint(np.clip(canvas, 0, 255)).astype(np.uint8)
+    facts = dict(facts, patch=(x0, y0, x0 + 360, y0 + 360), spots=[(x0 + cx, y0 + cy) for cx, cy in spots],
+                 body_mole=(x0 + mole[0], y0 + mole[1]), red=red, warm=warm)
+    return frame, facts
+
+
+def ear_frame(k=4):
+    """(frame, facts): the planted face with skin that goes on BEYOND the oval of its landmarks - a round piece of
+    the colour of its skin, a little darker, set against the side of the face as an ear or a neck is - and a quiet
+    reddish blotch lying right across the oval. Version 0.1.0 evened the tone inside the oval only: the half of
+    such a blotch that is inside went, the half outside stayed, with a line between them."""
+    one, clean, facts = planted_frame(k)
+    h, w = one.shape[:2]
+    face = facts["face"]
+    u = facts["u"]
+    region = P.Region(one, face)
+    pts = face.pts[:, :2]
+    side = pts[454]                                         # the side of the face, at the height of the cheek
+    out = side - pts[1]
+    out = out / (np.linalg.norm(out) + 1e-6)                # from the nose outward
+    centre = side + 7.0 * u * out
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    inside = (np.hypot(xx - centre[0], yy - centre[1]) <= 17.0 * u).astype(np.float32)
+    alpha = cv2.GaussianBlur(inside, (0, 0), 1.5)[..., None]
+    img = one.astype(np.float32) * (1 - alpha) + skin_of(region, np.full((h, w), 0.90, np.float32)) * alpha
+    g = np.exp(-(((xx - side[0]) ** 2 + (yy - side[1]) ** 2) / (2 * (2.6 * u) ** 2)))
+    img += g[..., None] * np.array((8.0, -5.0, -4.0), np.float32)
+    img += np.random.default_rng(7).normal(0, 1.5, img.shape) * alpha
+    return np.rint(np.clip(img, 0, 255)).astype(np.uint8), dict(facts, side=side, out=out, ear=inside > 0.5)
+
+
 def to16(img8):
     return (img8.astype(np.uint32) * 32768 // 255).astype(np.uint16)
 
 
-def laid(img, layers):
-    return P.lay_over(img, layers)
+def laid(img, layers, opacity=None):
+    return P.lay_over(img, layers, opacity)
 
 
 def levels(a, b):
@@ -147,14 +218,33 @@ def same_layers(a, b):
     if len(a) != len(b):
         return False
     for x, y in zip(a, b):
-        if any(x[key] != y[key] for key in ("person", "kind", "left", "top", "width", "height")):
+        if any(x[key] != y[key] for key in ("kind", "blend", "opacity", "left", "top", "width", "height")):
             return False
         if x["rgba"].dtype != y["rgba"].dtype or not np.array_equal(x["rgba"], y["rgba"]):
             return False
     return True
 
 
+def adds_of(layer, shape):
+    """What a Linear Light layer adds at full opacity, as a float picture of the frame (levels of 255)."""
+    out = np.zeros(shape[:2] + (3,), np.float32)
+    t, l = layer["top"], layer["left"]
+    on = P.to_unit(layer["rgba"][..., 3:4])
+    out[t:t + layer["height"], l:l + layer["width"]] = P.linear_light_adds(layer["rgba"]) * on * 255.0
+    return out
+
+
 ALL_OFF = {key: 0 for key in P.DEFAULTS}
+ALL_FULL = {key: 100 for key in P.LIVE_KEYS}
+_who = None
+
+
+def who():
+    global _who
+    if _who is None:
+        import whois
+        _who = whois.WhoIs()
+    return _who
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -187,15 +277,20 @@ def check_engine():
 
     before_hash = hashlib.sha256(frame.tobytes()).hexdigest()
     t0 = time.monotonic()
-    people, layers = P.retouch_frame(frame, finder())
+    people, layers = P.retouch_frame(frame, finder(), who=who())
     seconds = time.monotonic() - t0
     out = laid(frame, layers)
     f_in, f_clean = P.to_unit(frame), P.to_unit(clean)
     info = people[0]["info"] if people else {}
+    by_kind = {l["kind"]: l for l in layers}
     check("engine: the photo that was given is not changed", hashlib.sha256(frame.tobytes()).hexdigest() == before_hash)
-    check("engine: the layers are skin, defects, eyes - in this order, for person 1",
-          [(l["person"], l["kind"]) for l in layers] == [(1, "skin"), (1, "defects"), (1, "eyes")],
-          str([(l["person"], l["kind"]) for l in layers]))
+    listed = [(l["kind"], l["blend"], l["opacity"]) for l in layers]
+    live_kinds = [k for k in P.LIVE_KEYS if k in by_kind]
+    check("engine: the layers are the mended spots (ordinary) and then one Linear Light layer for a slider, in the "
+          "order of the sliders, each with the slider's value as its opacity",
+          listed[:1] == [("defects", "normal", 100)]
+          and listed[1:] == [(k, "linearLight", P.DEFAULTS[k]) for k in live_kinds]
+          and all(k in by_kind for k in ("tone", "smooth", "shine", "undereye", "eyes", "teeth")), str(listed))
 
     d_spot = disc((h, w), spot, 1.0 * u)
 
@@ -213,7 +308,9 @@ def check_engine():
 
     d_mole = disc((h, w), mole, 0.9 * u)
     mole_change = float(np.abs(out - f_in)[d_mole].max() * 255.0)
-    check("engine: the planted mole stays", mole_change <= 4.0, f"largest change on it {mole_change:.1f} levels")
+    mole_full = float(np.abs(laid(frame, layers, ALL_FULL) - f_in)[d_mole].max() * 255.0)
+    check("engine: the planted mole stays - also with every slider at 100", mole_change <= 4.0 and mole_full <= 6.0,
+          f"largest change on it {mole_change:.1f} levels, with the sliders at 100: {mole_full:.1f}")
     p100, l100 = P.retouch_frame(frame, finder(), {"spots": 100, "hairs": 100})
     mole_100 = float(np.abs(laid(frame, l100) - f_in)[d_mole].max() * 255.0)
     check("engine: the mole stays with both sliders of defects at 100", mole_100 <= 4.0,
@@ -223,16 +320,25 @@ def check_engine():
     check("engine: the hair search alone does not take the mole for a hair", mole_h <= 1.0, f"largest change {mole_h:.1f} levels")
 
     people_off, layers_off = P.retouch_frame(frame, finder(), ALL_OFF)
-    check("engine: every slider at 0 - no layer at all", len(layers_off) == 0 and len(people_off) == 1 and people_off[0]["done"],
-          f"layers {len(layers_off)}")
+    _, plain_off = P.retouch_frame(frame, finder(), ALL_OFF, live=False)
+    check("engine: every slider at 0 - nothing is mended, the layers of the sliders lie there at opacity 0 and the "
+          "photo looks as it was; asked for one ordinary layer, there is none",
+          "defects" not in [l["kind"] for l in layers_off] and all(l["opacity"] == 0 for l in layers_off) and len(layers_off) >= 5
+          and levels(laid(frame, layers_off), f_in) == 0.0 and plain_off == [] and people_off[0]["done"],
+          f"layers {[(l['kind'], l['opacity']) for l in layers_off]}, plain {len(plain_off)}")
 
-    changed = np.abs(out - f_in).max(axis=2) > 0
-    x0, y0, x1, y1 = people[0]["box"]
-    grow = 0.6 * face.size
-    far = np.ones((h, w), bool)
-    far[max(0, int(y0 - grow)):int(y1 + grow), max(0, int(x0 - grow)):int(x1 + grow)] = False
-    check("engine: nothing changes away from the face", int(changed.sum()) > 1000 and int((changed & far).sum()) == 0,
-          f"changed {int(changed.sum())} px, of them away from the face {int((changed & far).sum())}")
+    full = laid(frame, layers, ALL_FULL)
+    changed = np.abs(full - f_in).max(axis=2) > 0
+    region = P.Region(frame, face)
+    skin = P.FrameSkin(frame, [region])
+    k = skin.k
+    grown = cv2.dilate(skin.mask.astype(np.uint8), np.ones((5, 5), np.uint8))
+    allowed = cv2.resize(grown, (w, h), interpolation=cv2.INTER_NEAREST) > 0
+    allowed[region.y0:region.y1, region.x0:region.x1] |= (region.oval > 0.5) | (region.wide_hard > 0.5)
+    allowed = cv2.dilate(allowed.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    stray = int((changed & ~allowed).sum())
+    check("engine: nothing changes where there is neither the face nor skin", int(changed.sum()) > 1000 and stray == 0,
+          f"changed {int(changed.sum())} px, of them away from the face and the skin {stray}")
     tight = True
     inside = True
     for l in layers:
@@ -241,76 +347,229 @@ def check_engine():
         inside &= l["left"] >= 0 and l["top"] >= 0 and l["left"] + l["width"] <= w and l["top"] + l["height"] <= h
         inside &= l["rgba"].shape == (l["height"], l["width"], 4) and l["rgba"].dtype == np.uint8
     check("engine: every layer lies inside the photo and is cut to what it changes", tight and inside)
-    limit = float(np.abs(out - f_in).max() * 255.0)
-    check("engine: no wild pixel in the result", np.isfinite(out).all() and limit < 110, f"largest change {limit:.0f} levels")
+    limit = float(np.abs(full - f_in).max() * 255.0)
+    check("engine: no wild pixel in the result, with every slider at 100", np.isfinite(full).all() and limit < 110,
+          f"largest change {limit:.0f} levels")
 
-    one = {}
-    for key in P.DEFAULTS:
-        _, ls = P.retouch_frame(frame, finder(), dict(ALL_OFF, **{key: 80}))
-        one[key] = (sorted({l["kind"] for l in ls}), float(np.abs(laid(frame, ls) - f_in).mean() * 255.0 * 1000))
-    want = {"spots": ["defects"], "hairs": ["defects"], "tone": ["skin"], "shine": ["skin"], "undereye": ["skin"],
-            "eyes": ["eyes"], "teeth": ["eyes"]}
-    wrong = {k: v[0] for k, v in one.items() if v[0] != want[k]}
-    check("engine: each slider alone writes only into its own layer", not wrong,
-          str(wrong) if wrong else ", ".join(f"{k} -> {v[0][0]}" for k, v in one.items()))
-    weaker = []
-    for key in ("tone", "shine", "undereye", "eyes", "teeth"):
-        _, ls = P.retouch_frame(frame, finder(), dict(ALL_OFF, **{key: 20}))
-        low = float(np.abs(laid(frame, ls) - f_in).mean() * 255.0 * 1000)
-        if not (0 < low < one[key][1]):
-            weaker.append(f"{key}: 20 -> {low:.2f}, 80 -> {one[key][1]:.2f}")
-    check("engine: a slider at 80 changes more than at 20, and at 20 it changes something", not weaker, "; ".join(weaker))
+    # ---- the sliders: a layer of its own each, its opacity is the slider
+    alone = {}
+    for key in P.LIVE_KEYS:
+        if key in by_kind:
+            alone[key] = [float(np.abs(laid(frame, [by_kind[key]], {key: v}) - f_in).mean() * 255.0 * 1000) for v in (0, 20, 80)]
+    weaker = [f"{key}: {v}" for key, v in alone.items() if not (v[0] == 0.0 and 0 < v[1] < v[2])]
+    check("engine: the layer of a slider does nothing at opacity 0, something at 20 and more at 80", not weaker and len(alone) >= 6,
+          "; ".join(weaker) if weaker else ", ".join(f"{k} {v[1]:.0f}<{v[2]:.0f}" for k, v in alone.items()))
+    moved_p = dict(P.DEFAULTS, tone=85, smooth=5, shine=0, undereye=100, eyes=61, teeth=7, body_tone=3, body_smooth=99)
+    _, moved = P.retouch_frame(frame, finder(), moved_p, who=who())
+    same_pixels = len(moved) == len(layers) and all(
+        a["kind"] == b["kind"] and np.array_equal(a["rgba"], b["rgba"]) and (a["left"], a["top"]) == (b["left"], b["top"])
+        and b["opacity"] == (100 if b["kind"] == "defects" else int(moved_p[b["kind"]])) for a, b in zip(layers, moved))
+    check("engine: the layer of a slider holds the same pixels whatever the slider says - only its opacity is the "
+          "slider's value: moving a slider needs no new computation", same_pixels,
+          str([(l["kind"], l["opacity"]) for l in moved]))
+    worst = []
+    for name, params in (("standard", {}), ("all at 100", ALL_FULL), ("tone 85, the rest 0", dict(ALL_OFF, tone=85)),
+                         ("eyes 70, teeth 100", dict(ALL_OFF, eyes=70, teeth=100, spots=60, hairs=50))):
+        _, live_l = P.retouch_frame(frame, finder(), params, who=who())
+        _, one_layer = P.retouch_frame(frame, finder(), params, live=False, who=who())
+        diff = np.abs(laid(frame, live_l) - laid(frame, one_layer)) * 255.0
+        worst.append((name, float(diff.max()), float(diff.mean()), [(l["kind"], l["blend"]) for l in one_layer]))
+    check("engine: asked for ONE ordinary layer (a Photoshop that would not take Linear Light), the picture is the "
+          "same - to within the rounding of the 8-bit layers",
+          all(mx <= 8.0 and mean <= 0.25 and kinds == [("retouch", "normal")] for _, mx, mean, kinds in worst),
+          "; ".join(f"{name}: largest {mx:.1f}, mean {mean:.3f}" for name, mx, mean, _ in worst))
+    _, only_spots = P.retouch_frame(frame, finder(), dict(ALL_OFF, spots=80))
+    _, only_hairs = P.retouch_frame(frame, finder(), dict(ALL_OFF, hairs=80))
+    s_def = [l for l in only_spots if l["kind"] == "defects"]
+    h_def = [l for l in only_hairs if l["kind"] == "defects"]
+    check("engine: «spots» and «hairs» write into the layer of the mended places and nowhere else",
+          len(s_def) == 1 and len(h_def) == 1 and levels(laid(frame, only_spots), laid(frame, s_def)) == 0.0
+          and levels(laid(frame, only_hairs), laid(frame, h_def)) == 0.0
+          and float(np.abs(laid(frame, s_def) - f_in)[d_spot].max()) > 0 and float(np.abs(laid(frame, h_def) - f_in)[hair].max()) > 0)
 
-    again_p, again_l = P.retouch_frame(frame, finder())
+    # ---- a Linear Light layer says what was meant
+    rng = np.random.default_rng(3)
+    want = np.concatenate([np.full((64, 64, 3), v, np.float32) for v in (-7.3, -1.7, -0.5, 0.0, 0.4, 1.0, 2.5, 30.0)], axis=1) / 255.0
+    want = np.concatenate([want, (rng.uniform(-12, 12, want.shape) / 255.0).astype(np.float32)], axis=0)
+    coded = P.to_linear_light(want, np.ones(want.shape[:2], bool), 5, 9, np.uint8)
+    back = P.linear_light_adds(coded) * 255.0
+    bands = [abs(float(back[:64, i * 64:(i + 1) * 64].mean()) - v) for i, v in enumerate((-7.3, -1.7, -0.5, 0.0, 0.4, 1.0, 2.5, 30.0))]
+    coded16 = P.to_linear_light(want, np.ones(want.shape[:2], bool), 5, 9, np.uint16)
+    err16 = float(np.abs(P.linear_light_adds(coded16) * 255.0 - want * 255.0).max())
+    zero = P.to_linear_light(np.zeros((8, 8, 3), np.float32), np.ones((8, 8), bool), 0, 0, np.uint8)
+    check("engine: an 8-bit Linear Light layer says what was meant - on average exactly, at a pixel to within 2 levels; "
+          "a 16-bit one exactly; «nothing» is grey 128",
+          max(bands) < 0.06 and float(np.abs(back - want * 255.0).max()) <= 2.0 and err16 < 0.01
+          and bool((zero[..., :3] == 128).all()) and int(coded[..., 3].min()) == 255,
+          f"averages off by at most {max(bands):.3f} levels, a pixel by at most {float(np.abs(back - want * 255.0).max()):.2f}; 16 bit {err16:.4f}")
+
+    # ---- no correction ends in a line across the skin (0.1.0: a hard line between a cheek and an ear)
+    ear, ef = ear_frame()
+    ep, el = P.retouch_frame(ear, finder(), who=who())
+    e_tone = [l for l in el if l["kind"] == "tone"]
+    e_body = [l for l in el if l["kind"] == "body_tone"]
+    side, outward = ef["side"], ef["out"]
+    red_cut = np.zeros(ear.shape[:2], np.float32)
+    for l in e_tone + e_body:                             # with both sliders at 100: the face and what lies beyond it
+        add = adds_of(l, ear.shape)
+        red_cut += -(add[..., 0] - add[..., 1])
+    red_cut = cv2.GaussianBlur(red_cut, (0, 0), 1.5)       # (the rounding noise of the 8-bit layer averaged out)
+
+    def at(point):
+        return float(red_cut[int(round(point[1])), int(round(point[0]))])
+
+    # where the oval of the face - as the engine draws it on THIS frame - crosses the line through the blotch
+    e_face = finder().find(cv2.cvtColor(ear, cv2.COLOR_RGB2BGR))
+    cross = None
+    if len(e_face) == 1:
+        e_region = P.Region(ear, e_face[0])
+        q = side - np.array([e_region.x0, e_region.y0])
+        steps = np.arange(-40.0, 40.5, 1.0)
+        inside_oval = [e_region.oval[int(round(q[1] + t * outward[1])), int(round(q[0] + t * outward[0]))] > 0.5 for t in steps]
+        flips = [float(steps[i]) for i in range(1, len(steps)) if inside_oval[i - 1] and not inside_oval[i]]
+        cross = flips[0] if len(flips) == 1 else None
+    t0 = cross if cross is not None else 0.0
+
+    def planted(t):
+        """How much redder (R - G, levels) the planted blotch is, t px from its middle."""
+        return 13.0 * float(np.exp(-(t * t) / (2.0 * (2.6 * ef["u"]) ** 2)))
+
+    r_mid = at(side)
+    part_in, part_out = at(side + (t0 - 7.0) * outward) / planted(t0 - 7.0), at(side + (t0 + 7.0) * outward) / planted(t0 + 7.0)
+    along = [at(side + (t0 + t) * outward) for t in np.arange(-12.0, 12.5, 1.0)]
+    jump = max(abs(a - b) for a, b in zip(along, along[1:]))
+    check("engine: a blotch lying across the oval of the face is evened on BOTH sides of the oval, with no step "
+          "between them (0.1.0 stopped at the oval: a hard line between a cheek and an ear)",
+          cross is not None and abs(cross) <= 12.0 and len(e_tone) == 1 and r_mid > 4.0 and part_in > 0.25 and part_out > 0.25
+          and 0.5 < part_in / max(part_out, 1e-6) < 2.0 and jump < 0.2 * r_mid,
+          f"the oval crosses the blotch {'nowhere' if cross is None else f'{cross:+.0f} px from its middle'}; of the planted "
+          f"redness the tone layer takes {100 * part_in:.0f} % at 7 px inside the oval and {100 * part_out:.0f} % at 7 px "
+          f"outside; the largest step from one pixel to the next across the oval {jump:.2f} levels")
+    again_p, again_l = P.retouch_frame(frame, finder(), who=who())
     check("engine: the same photo twice gives the same layers, byte for byte", same_layers(layers, again_l))
 
     rgba = np.dstack([frame, np.full((h, w), 255, np.uint8)])
-    _, l_rgba = P.retouch_frame(rgba, finder())
+    _, l_rgba = P.retouch_frame(rgba, finder(), who=who())
     check("engine: a photo with a fourth channel gives the same layers", same_layers(layers, l_rgba))
 
     f16 = to16(frame)
-    p16, l16 = P.retouch_frame(f16, finder())
-    d16 = levels(laid(f16, l16), out)
+    p16, l16 = P.retouch_frame(f16, finder(), who=who())
+    diff16 = np.abs(laid(f16, l16) - out) * 255.0
     check("engine: a 16-bit photo gives 16-bit layers and the same picture",
-          all(l["rgba"].dtype == np.uint16 for l in l16) and len(l16) == 3 and d16 <= 1.01
-          and max(int(l["rgba"].max()) for l in l16) <= 32768,
-          f"differs from the 8-bit result by at most {d16:.2f} levels")
-    _, lf = P.retouch_frame(f_in, finder())
-    df = levels(laid(f_in, lf), out)
-    check("engine: a photo given as fractions 0..1 gives the same picture", df <= 1.01, f"differs by at most {df:.2f} levels")
+          all(l["rgba"].dtype == np.uint16 for l in l16) and [l["kind"] for l in l16] == [l["kind"] for l in layers]
+          and float(diff16.max()) <= 4.5 and float(diff16.mean()) <= 0.3 and max(int(l["rgba"].max()) for l in l16) <= 32768,
+          f"differs from the 8-bit result by at most {float(diff16.max()):.2f} levels, {float(diff16.mean()):.3f} on average")
+    _, lf = P.retouch_frame(f_in, finder(), who=who())
+    diff_f = np.abs(laid(f_in, lf) - out) * 255.0
+    check("engine: a photo given as fractions 0..1 gives the same picture", float(diff_f.max()) <= 4.5 and float(diff_f.mean()) <= 0.3,
+          f"differs by at most {float(diff_f.max()):.2f} levels")
 
+    # ---- who is who, and how near
+    as_child_p, as_child = P.retouch_frame(frame, finder(), kinds={1: "child"}, who=who())
+    kid = {l["kind"]: l for l in as_child}
+    ratio = float(np.abs(adds_of(kid["tone"], frame.shape)).mean() / max(1e-6, np.abs(adds_of(by_kind["tone"], frame.shape)).mean()))
+    check("engine: the woman of the trial photo is called a woman; called a child by the user, she gets a lighter hand "
+          "and no whiter teeth",
+          people[0]["kind"] == "woman" and 15 <= people[0]["age"] <= 60 and as_child_p[0]["kind"] == "child"
+          and "teeth" in by_kind and "teeth" not in kid and 0.5 < ratio < 0.7,
+          f"called {people[0]['kind']}, {people[0]['age']} years; as a child the tone layer is {ratio:.2f} of the woman's")
+    no_who_p, _ = P.retouch_frame(frame, finder())
+    check("engine: without the model that says who it is the retouch still works (everybody is a woman)",
+          no_who_p[0]["kind"] == "woman" and no_who_p[0]["done"])
+    check("engine: how near a person is - by the size of the face in the frame",
+          people[0]["plan"] == "close" and P.plan_of(430, (1024, 1024)) == "close" and P.plan_of(430, (2400, 3000)) == "medium"
+          and P.plan_of(390, (5760, 3840)) == "far", f"the trial photo: {people[0]['plan']}")
+
+    # ---- the skin of the body
+    body, bf = body_frame()
+    bp, bl = P.retouch_frame(body, finder(), who=who())
+    b_in = P.to_unit(body)
+    b_full = laid(body, bl, ALL_FULL)
+    b_kind = {l["kind"]: l for l in bl}
+    px0, py0, px1, py1 = bf["patch"]
+
+    def blotch(pic):
+        """How much redder the three planted blotches are than the skin of the patch around them, levels."""
+        red = (pic[..., 0] - pic[..., 1]) * 255.0
+        vals = []
+        for cx, cy in bf["spots"]:
+            ring = disc(pic.shape, (cx, cy), 40) & ~disc(pic.shape, (cx, cy), 26)
+            vals.append(float(red[disc(pic.shape, (cx, cy), 7)].mean() - red[ring].mean()))
+        return float(np.mean(vals))
+
+    b_before, b_std, b_after = blotch(b_in), blotch(laid(body, bl)), blotch(b_full)
+    d_bm = disc(body.shape, bf["body_mole"], 4)
+    bm_change = float(np.abs(b_full - b_in)[d_bm].max() * 255.0)
+    bm_dark = float((b_in.mean(axis=2)[disc(body.shape, bf["body_mole"], 30) & ~disc(body.shape, bf["body_mole"], 14)].mean()
+                     - b_in.mean(axis=2)[disc(body.shape, bf["body_mole"], 2)].mean()) * 255.0)
+    bm_dark_after = float((b_full.mean(axis=2)[disc(body.shape, bf["body_mole"], 30) & ~disc(body.shape, bf["body_mole"], 14)].mean()
+                           - b_full.mean(axis=2)[disc(body.shape, bf["body_mole"], 2)].mean()) * 255.0)
+    check("engine: the skin of a body is found by the colour of the face and evened: quiet blotches fade, with the "
+          "sliders at 100 nearly to nothing",
+          "body_tone" in b_kind and "body_smooth" in b_kind and b_before > 5.0 and b_after < 0.35 * b_before and b_after < b_std < b_before,
+          f"blotches redder than the skin around by {b_before:.1f} levels, standard {b_std:.1f}, at 100: {b_after:.1f}")
+    check("engine: a mole on the body stays as dark against its skin as it was",
+          bm_dark > 40 and abs(bm_dark_after - bm_dark) <= 0.12 * bm_dark,
+          f"darker than the skin around by {bm_dark:.0f} levels, after by {bm_dark_after:.0f} (it moved by {bm_change:.0f} with its skin)")
+    b_changed = np.abs(b_full - b_in).max(axis=2) > 0
+    not_skin = np.zeros(body.shape[:2], bool)
+    for x0, y0, x1, y1 in (bf["red"], bf["warm"]):
+        not_skin[y0 - 12:y1 + 12, x0 - 12:x1 + 12] = True
+    plain_grey = np.ones(body.shape[:2], bool)
+    plain_grey[:h] = False
+    plain_grey[py0 - 14:py1 + 14, px0 - 14:px1 + 14] = False
+    inside_patch = np.zeros(body.shape[:2], bool)
+    inside_patch[py0 + 40:py1 - 40, px0 + 40:px1 - 40] = True
+    check("engine: what only looks like skin is left alone - a red dress, a grey backdrop in warm light, plain grey",
+          int((b_changed & not_skin).sum()) == 0 and int((b_changed & plain_grey).sum()) == 0
+          and float((b_changed & inside_patch).sum()) > 0.6 * float(inside_patch.sum()),
+          f"changed px: on the red and the warm grey {int((b_changed & not_skin).sum())}, on plain grey "
+          f"{int((b_changed & plain_grey).sum())}, of the middle of the skin {100.0 * (b_changed & inside_patch).sum() / inside_patch.sum():.0f} %")
+    edge = np.abs(b_full - b_in).max(axis=2) * 255.0
+    rim_band = np.zeros(body.shape[:2], bool)
+    rim_band[py0:py1, px0:px1] = True
+    rim_band[py0 + 6:py1 - 6, px0 + 6:px1 - 6] = False
+    check("engine: at the rim of a piece of skin the corrections of the tone fade out - no bright or dark line along it",
+          float(np.abs(adds_of(b_kind["body_tone"], body.shape))[rim_band].max()) <= 2.5,
+          f"the tone layer adds at most {float(np.abs(adds_of(b_kind['body_tone'], body.shape))[rim_band].max()):.1f} levels within 6 px of the rim "
+          f"(inside: up to {float(np.abs(adds_of(b_kind['body_tone'], body.shape))[inside_patch].max()):.1f})")
+
+    # ---- two people
     pair = two_faces()
-    pp, pl = P.retouch_frame(pair, finder())
+    pp, pl = P.retouch_frame(pair, finder(), who=who())
     xs = [p["box"][0] for p in pp]
     check("engine: two people are numbered left to right and both are retouched",
           len(pp) == 2 and xs == sorted(xs) and [p["n"] for p in pp] == [1, 2] and all(p["done"] for p in pp)
-          and sorted({l["person"] for l in pl}) == [1, 2], f"people {len(pp)}, boxes start at x {xs}")
-    p2, l2 = P.retouch_frame(pair, finder(), only=[2])
+          and [l["kind"] for l in pl][:3] == ["defects", "tone", "smooth"], f"people {len(pp)}, boxes start at x {xs}")
+    p2, l2 = P.retouch_frame(pair, finder(), only=[2], who=who())
     half = pair.shape[1] // 2
-    left_changed = int((np.abs(laid(pair, l2) - P.to_unit(pair)).max(axis=2) > 0)[:, :half - 40].sum())
-    check("engine: «only person 2» leaves person 1 alone",
-          [p["done"] for p in p2] == [False, True] and {l["person"] for l in l2} == {2} and left_changed == 0
-          and same_layers(l2, [l for l in pl if l["person"] == 2]),
-          f"done {[p['done'] for p in p2]}, changed px on the side of person 1: {left_changed}")
+    faces2 = finder().find(cv2.cvtColor(pair, cv2.COLOR_RGB2BGR))
+    left_face = np.zeros(pair.shape[:2], np.uint8)
+    cv2.fillPoly(left_face, [np.round(faces2[0].pts[P.OVAL, :2]).astype(np.int32)], 1)
+    left_changed = int(((np.abs(laid(pair, l2, ALL_FULL) - P.to_unit(pair)).max(axis=2) > 0) & (left_face > 0)).sum())
+    right_same = levels(laid(pair, l2)[:, half + 120:], laid(pair, pl)[:, half + 120:])
+    check("engine: «only person 2» leaves the face of person 1 alone and retouches person 2 as before",
+          [p["done"] for p in p2] == [False, True] and left_changed == 0 and right_same <= 4.0,
+          f"done {[p['done'] for p in p2]}, changed px on the face of person 1: {left_changed}; person 2 differs by {right_same:.1f} levels")
     p_none, l_none = P.retouch_frame(pair, finder(), only=[])
     p_far, l_far = P.retouch_frame(pair, finder(), only=[7])
-    check("engine: nobody chosen, or a number nobody has - nothing is done, the people are still listed",
+    check("engine: nobody chosen, or a number nobody has - nothing is done (the body neither), the people are still listed",
           len(l_none) == 0 and len(l_far) == 0 and len(p_none) == 2 and len(p_far) == 2 and not any(p["done"] for p in p_none + p_far))
 
-    pn, ln = P.retouch_frame(no_face(), finder())
+    pn, ln = P.retouch_frame(no_face(), finder(), who=who())
     check("engine: a photo without a face - nobody, no layers", pn == [] and ln == [])
 
     x0, y0, x1, y1 = people[0]["box"]
     cut = np.ascontiguousarray(frame[y0 + 30:, x0 + 40:x1 + 10])          # the face runs out of the frame on two sides
     try:
-        pc, lc = P.retouch_frame(cut, finder())
+        pc, lc = P.retouch_frame(cut, finder(), who=who())
         ok = all(l["left"] >= 0 and l["top"] >= 0 and l["left"] + l["width"] <= cut.shape[1]
                  and l["top"] + l["height"] <= cut.shape[0] for l in lc) and np.isfinite(laid(cut, lc)).all()
         check("engine: a face cut by the edge of the photo does not stop it", ok, f"faces {len(pc)}, layers {len(lc)}")
     except Exception as exc:
         check("engine: a face cut by the edge of the photo does not stop it", False, f"{type(exc).__name__}: {exc}")
     try:
-        tiny = [P.retouch_frame(np.full(shape, 120, np.uint8), finder()) for shape in ((64, 64, 3), (64, 900, 3), (900, 64, 3))]
+        tiny = [P.retouch_frame(np.full(shape, 120, np.uint8), finder(), who=who()) for shape in ((64, 64, 3), (64, 900, 3), (900, 64, 3))]
         check("engine: a tiny photo and a narrow strip do not stop it", all(t == ([], []) for t in tiny))
     except Exception as exc:
         check("engine: a tiny photo and a narrow strip do not stop it", False, f"{type(exc).__name__}: {exc}")
@@ -414,7 +673,8 @@ def check_http():
         version = re.search(r'^APP_VERSION = "([^"]+)"', text, re.M).group(1)
         check("http: /health says who answers and that it is ready",
               st == 200 and info.get("ok") is True and info.get("app") == "cleanportraitpro" and info.get("version") == version
-              and info.get("defaults") == P.DEFAULTS and info.get("busy") is False, f"{st} {info.get('app')} {info.get('version')}")
+              and info.get("defaults") == P.DEFAULTS and info.get("busy") is False and info.get("live") == list(P.LIVE_KEYS)
+              and info.get("who") is True, f"{st} {info.get('app')} {info.get('version')}")
 
         refused = []
         for name, headers in (("Origin of a site", {"Origin": "https://evil.example"}),
@@ -423,7 +683,9 @@ def check_http():
                               ("Sec-Fetch-Site same-site", {"Sec-Fetch-Site": "same-site"}),
                               ("a foreign Host", {"Host": "evil.example"})):
             st_g, body_g, hd_g = http("/health", headers=headers)
-            st_p, _, _ = http("/retouch", packet(frame), headers=headers)
+            # (a small photo: the door is shut on the headers, before the photo is read - a big one would still be
+            #  on its way when the answer comes, and the sender would see a broken connection instead of the 403)
+            st_p, _, _ = http("/retouch", packet(np.full((64, 64, 3), 120, np.uint8)), headers=headers)
             st_s, _, _ = http("/shutdown", b"", headers=headers)
             if not (st_g == 403 and st_p == 403 and st_s == 403 and "вебсторінкам" in json.loads(body_g).get("error", "")):
                 refused.append(f"{name}: {st_g}/{st_p}/{st_s}")
@@ -440,11 +702,22 @@ def check_http():
         st, body, hd = http("/retouch", packet(frame, jobId="job-1"), {"Content-Type": "application/octet-stream"})
         took = time.monotonic() - t0
         head, layers, tail = parse_answer(body) if st == 200 else ({}, [], 0)
-        _, direct = P.retouch_frame(frame, finder())
-        check("http: /retouch answers with the very layers the engine makes",
+        _, direct = P.retouch_frame(frame, finder(), who=who())
+        check("http: /retouch answers with the very layers the engine makes - their kinds, blend modes, opacities, "
+              "places and pixels - and says who is on the photo",
               st == 200 and head.get("ok") and same_layers(layers, direct) and head.get("width") == w and head.get("height") == h
               and tail == sum(l["length"] for l in head["layers"]) and [p["n"] for p in head["people"]] == [1]
-              and head.get("params") == P.DEFAULTS, f"{st}, {len(layers)} layers, {took:.2f} s")
+              and head["people"][0].get("kind") == "woman" and head["people"][0].get("plan") in ("close", "medium", "far")
+              and head.get("live") is True and head.get("params") == P.DEFAULTS and len(layers) >= 6,
+              f"{st}, {len(layers)} layers, {took:.2f} s")
+        st, body, _ = http("/retouch", packet(frame, live=False, kinds={"1": "child", "9": "man", "2": "a cat"}))
+        head1, one_layer, _ = parse_answer(body) if st == 200 else ({}, [], 0)
+        _, direct1 = P.retouch_frame(frame, finder(), live=False, kinds={1: "child"}, who=who())
+        check("http: asked without «live» it answers with one ordinary layer; a person the user has named is who the "
+              "user says, and a name it does not know is ignored",
+              st == 200 and head1.get("live") is False and [(l["kind"], l["blend"], l["opacity"]) for l in one_layer] == [("retouch", "normal", 100)]
+              and head1["people"][0]["kind"] == "child" and same_layers(one_layer, direct1),
+              f"{st}, layers {[(l['kind'], l['blend']) for l in one_layer]}, person 1 is {head1.get('people', [{}])[0].get('kind')}")
         st, body, _ = http("/progress?job_id=job-1")
         pr = json.loads(body)
         st2, body2, _ = http("/progress?job_id=nobody")
@@ -455,7 +728,7 @@ def check_http():
         p16 = np.dstack([to16(pair), np.full(pair.shape[:2], 32768, np.uint16)])
         st, body, _ = http("/retouch", packet(p16, only=[2], params={"spots": 1000, "tone": "abc", "junk": 5, "eyes": -3}))
         head, layers, _ = parse_answer(body) if st == 200 else ({}, [], 0)
-        _, direct16 = P.retouch_frame(p16, finder(), {"spots": 100, "eyes": 0}, only=[2])
+        _, direct16 = P.retouch_frame(p16, finder(), {"spots": 100, "eyes": 0}, only=[2], who=who())
         check("http: 16 bit, four channels, one person of two, sliders out of range - all as asked",
               st == 200 and head.get("bitDepth") == 16 and [p["done"] for p in head["people"]] == [False, True]
               and same_layers(layers, direct16) and head["params"] == dict(P.DEFAULTS, spots=100.0, eyes=0.0),
@@ -531,7 +804,7 @@ def check_http():
         before = set(os.listdir(copy))
         quiet = start_server(copy, args=("--quiet",), env_more={"CLEAN_PORTRAIT_TEST_IDLE": "3"})
         st, body, _ = http("/retouch", packet(frame))
-        ok_work = st == 200 and len(parse_answer(body)[1]) == 3
+        ok_work = st == 200 and len(parse_answer(body)[1]) >= 6
         t0 = time.monotonic()
         while quiet.poll() is None and time.monotonic() - t0 < 15:
             time.sleep(0.2)

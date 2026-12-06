@@ -47,29 +47,34 @@
 
       <div class="status" id="statusBox"></div>
 
-      <!-- Кого ретушувати: з'являється після першого запуску на цьому фото -->
+      <!-- Хто на фото: з'являється після першого запуску на цьому фото -->
       <div class="section" id="peopleSection" style="display:none">
         <div class="section-title">Кого ретушувати <span class="section-note">(зліва направо)</span></div>
         <div class="chips" id="peopleChips"></div>
+        <div class="section-hint">Номер — ретушувати чи пропустити. Слово поруч — кого бачить програма: клацніть, якщо вона помилилась. Дитині й чоловікові ретуш м'якша.</div>
       </div>
 
       <div class="section">
-        <div class="section-title">Прибрати</div>
-        <div class="slider-row" title="Прищі, червоні плями, дрібні темні цятки. Родимки лишаються.">
+        <div class="section-title">Прибрати <span class="section-note">— після кнопки</span></div>
+        <div class="slider-row" title="Прищі, червоні плями, дрібні темні цятки на обличчі. Родимки лишаються. Діє після кнопки «Ретушувати обличчя».">
           <div class="slider-head"><span>Плями та прищі</span><span class="slider-val" id="val_spots">60</span></div>
           <div class="cv-slider" id="sl_spots" data-key="spots"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
         </div>
-        <div class="slider-row" title="Окремі довгі волосини, що лежать на шкірі обличчя. Пасма, чубчик, брови й вії лишаються.">
+        <div class="slider-row" title="Окремі довгі волосини, що лежать на шкірі обличчя. Пасма, чубчик, брови й вії лишаються. Діє після кнопки «Ретушувати обличчя».">
           <div class="slider-head"><span>Волосинки на шкірі</span><span class="slider-val" id="val_hairs">50</span></div>
           <div class="cv-slider" id="sl_hairs" data-key="hairs"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
         </div>
       </div>
 
       <div class="section">
-        <div class="section-title">Шкіра</div>
+        <div class="section-title">Обличчя <span class="section-note">— одразу</span></div>
         <div class="slider-row" title="Вирівнює плями кольору й тону. Шкіру не розмиває: пори лишаються.">
           <div class="slider-head"><span>Рівний тон</span><span class="slider-val" id="val_tone">40</span></div>
           <div class="cv-slider" id="sl_tone" data-key="tone"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+        <div class="slider-row" title="Приглушує дрібну нерівність шкіри. Найдрібніше зерно лишається, щоб шкіра не стала пластиковою.">
+          <div class="slider-head"><span>Гладкість</span><span class="slider-val" id="val_smooth">20</span></div>
+          <div class="cv-slider" id="sl_smooth" data-key="smooth"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
         </div>
         <div class="slider-row" title="Приглушує жирний блиск на лобі, носі та щоках.">
           <div class="slider-head"><span>Блиск</span><span class="slider-val" id="val_shine">30</span></div>
@@ -82,7 +87,7 @@
       </div>
 
       <div class="section">
-        <div class="section-title">Очі й зуби</div>
+        <div class="section-title">Очі й зуби <span class="section-note">— одразу</span></div>
         <div class="slider-row" title="Робить очі трохи яснішими та чіткішими.">
           <div class="slider-head"><span>Очі</span><span class="slider-val" id="val_eyes">20</span></div>
           <div class="cv-slider" id="sl_eyes" data-key="eyes"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
@@ -93,9 +98,22 @@
         </div>
       </div>
 
+      <div class="section">
+        <div class="section-title">Тіло <span class="section-note">— одразу</span></div>
+        <div class="slider-row" title="Шия, груди, живіт, руки, ноги: вирівнює плями кольору й тону на шкірі тіла. Родимки лишаються.">
+          <div class="slider-head"><span>Рівний тон тіла</span><span class="slider-val" id="val_body_tone">60</span></div>
+          <div class="cv-slider" id="sl_body_tone" data-key="body_tone"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+        <div class="slider-row" title="Приглушує дрібну нерівність шкіри тіла: розтяжки, «гусячу шкіру».">
+          <div class="slider-head"><span>Гладкість тіла</span><span class="slider-val" id="val_body_smooth">50</span></div>
+          <div class="cv-slider" id="sl_body_smooth" data-key="body_smooth"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+      </div>
+
       <div class="hint">
-        Повзунок на 0 — цього не робити. Саме фото не змінюється: результат лягає новими шарами,
-        окремо для кожної людини. Натиснете кнопку ще раз — шари цієї людини заміняться новими.
+        Повзунки «Обличчя», «Очі й зуби» та «Тіло» діють одразу, щойно відпустите мишу: кожен — це
+        непрозорість свого шару у Photoshop. «Плями» й «Волосинки» — що шукати: після них натисніть кнопку.
+        0 — цього не робити. Саме фото не змінюється.
       </div>
 
       <div class="btn-row">

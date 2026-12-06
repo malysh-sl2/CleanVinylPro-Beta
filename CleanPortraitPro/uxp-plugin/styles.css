@@ -424,3 +424,25 @@ html, body {
   line-height: 1.45;
   color: #9a9a9a;
 }
+
+/* Кого ретушувати: номер і слово «хто це» поруч */
+.person {
+  display: flex;
+  margin: 0 8px 0 0;
+}
+.chip.kind {
+  min-width: 52px;
+  font-weight: 400;
+  margin-left: -2px;
+}
+.chip.kind.on {
+  border-color: #7a6a70;
+  background: #4a3a40;
+  color: #f0e0e6;
+}
+.section-hint {
+  font-size: 10px;
+  line-height: 1.4;
+  color: #9a9a9a;
+  margin-bottom: 2px;
+}

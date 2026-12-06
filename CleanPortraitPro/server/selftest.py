@@ -16,11 +16,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def main() -> int:
     import faces          # (first: it quiets OpenCV's own chatter before OpenCV is loaded)
     import portrait
+    import whois
     import cv2
     import numpy as np
 
     t0 = time.monotonic()
     finder = faces.FaceFinder()
+    who = whois.WhoIs()
     small = faces.read_picture(os.path.join(HERE, "selftest_face.png"))
     if small is None:
         print("Не читається пробне фото selftest_face.png.")
@@ -29,14 +31,17 @@ def main() -> int:
     bgr = cv2.resize(small, None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     t1 = time.monotonic()
-    people, layers = portrait.retouch_frame(rgb, finder)
+    people, layers = portrait.retouch_frame(rgb, finder, who=who)
     t2 = time.monotonic()
     if len(people) != 1 or not people[0]["done"]:
         print(f"Обличчя на пробному фото не знайдено (знайдено: {len(people)}).")
         return 1
     kinds = [layer["kind"] for layer in layers]
-    if "skin" not in kinds:
-        print(f"Ретуш не дала шару шкіри (шари: {kinds}).")
+    if "tone" not in kinds or "smooth" not in kinds:
+        print(f"Ретуш не дала шарів шкіри (шари: {kinds}).")
+        return 1
+    if people[0]["kind"] != "woman":
+        print(f"На пробному фото жінка, а програма каже: {people[0]['kind']}.")
         return 1
     over = portrait.lay_over(rgb, layers)
     change = np.abs(over - portrait.to_unit(rgb)).max(axis=2) * 255.0

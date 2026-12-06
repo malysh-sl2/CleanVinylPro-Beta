@@ -3,14 +3,21 @@
 // What it does when «Ретушувати обличчя» is pressed:
 //   1. reads the picture of the document as Photoshop shows it (its own layers of an earlier run are switched off
 //      for that moment, so that nobody is retouched twice);
-//   2. sends it to the local server (http://127.0.0.1:18760), which finds the faces and makes the layers;
-//   3. lays the layers over the photo: for each person a group «Портрет N · Чистий Портрет» with up to three
-//      layers - the skin, the spots and hairs, the eyes and teeth. The photo itself is never changed.
+//   2. sends it to the local server (http://127.0.0.1:18760), which finds the faces and the skin and makes the layers;
+//   3. lays the layers over the photo in one group, «Ретуш · Чистий Портрет»: the mended spots and hairs as an
+//      ordinary layer, and ONE LAYER FOR EVERY SLIDER in the blend mode Linear Light. Such a layer holds its
+//      correction at full strength, and its opacity is the slider's value.
 //
-// Every call to Photoshop here is one the cleaning plugin («Чистий Вініл Pro») has been making on the owner's PC
-// for months (imaging.getPixels, createPixelLayer, putPixels with targetBounds, layer.visible) - except two:
-// grouping the layers (doc.createLayerGroup) and deleting the layers of an earlier run (layer.delete). Both are
-// wrapped: if Photoshop refuses, the layers stay ungrouped and the old ones are switched off instead.
+// That is what makes the sliders instant: moving one only changes the opacity of its layer - Photoshop does it at
+// once, nothing is computed. (The two sliders that say what to LOOK FOR - spots, hairs - need the button.)
+// The photo itself is never changed.
+//
+// Calls to Photoshop the cleaning plugin («Чистий Вініл Pro») does not make, each with a way out:
+//   - doc.createLayerGroup, layer.delete (they worked on the owner's PC in 0.1.0);
+//   - a layer in the mode Linear Light (new in 0.2.0): the mode is read back after it is set, and when Photoshop
+//     has not taken it, the server is asked once more for ONE ordinary layer with everything in it - then the
+//     sliders work at the next press of the button, as in 0.1.0;
+//   - layer.opacity = n (new in 0.2.0): a slider that could not be applied says so in the status line.
 const { app, core, imaging, action, constants } = require("photoshop");
 const uxp = require("uxp");
 const uxpShell = uxp.shell;
@@ -18,7 +25,7 @@ const uxpFs = uxp.storage && uxp.storage.localFileSystem;
 
 const CANDIDATE_URLS = ["http://127.0.0.1:18760", "http://localhost:18760"];
 // The same number as in manifest.json and server.py
-const PLUGIN_VERSION = "0.1.0";
+const PLUGIN_VERSION = "0.2.0";
 const PLUGIN_NAME = "Чистий Портрет Pro";
 const APP_NAME = "cleanportraitpro";
 const LAUNCH_URL = "cleanportrait://start";
@@ -30,25 +37,42 @@ const SERVER_START_WAIT_MS = 40000;
 const SERVER_START_POLL_MS = 700;
 
 // The sliders: the keys are the names the server knows; the values here are what a new installation starts with
-const SLIDER_KEYS = ["spots", "hairs", "tone", "shine", "undereye", "eyes", "teeth"];
-const DEFAULTS = { spots: 60, hairs: 50, tone: 40, shine: 30, undereye: 30, eyes: 20, teeth: 30 };
+const SLIDER_KEYS = ["spots", "hairs", "tone", "smooth", "shine", "undereye", "eyes", "teeth", "body_tone", "body_smooth"];
+const DEFAULTS = { spots: 60, hairs: 50, tone: 40, smooth: 20, shine: 30, undereye: 30, eyes: 20, teeth: 30, body_tone: 60, body_smooth: 50 };
+// These have a layer of their own, and work at once; the other two say what to look for, and need the button
+const LIVE_KEYS = ["tone", "smooth", "shine", "undereye", "eyes", "teeth", "body_tone", "body_smooth"];
+const SLIDER_TITLES = {
+  spots: "Плями та прищі", hairs: "Волосинки на шкірі", tone: "Рівний тон", smooth: "Гладкість", shine: "Блиск",
+  undereye: "Під очима", eyes: "Очі", teeth: "Зуби", body_tone: "Тіло: рівний тон", body_smooth: "Тіло: гладкість"
+};
 const SETTINGS_FILE = "sliders.json";      // in the data folder Photoshop keeps for this plugin
 
-// The layers this plugin makes. They are known by their names: that is how the next run finds what to replace.
+// The layers this plugin makes. They are known by their names: that is how the next run finds what to replace,
+// and how a slider finds its layer. A layer of a slider is called as the slider is.
 const OWN_MARK = " · Чистий Портрет";
-const KIND_NAMES = { skin: "Шкіра", defects: "Плями й волосинки", eyes: "Очі й зуби" };
-const KIND_ORDER = ["skin", "defects", "eyes"];   // bottom first
+const GROUP_NAME = "Ретуш" + OWN_MARK;
+const LAYER_TITLES = Object.assign({ defects: "Плями й волосинки", retouch: "Ретуш (усе разом)" }, SLIDER_TITLES);
 const HISTORY_NAME = "Чистий Портрет";
+const PERSON_KINDS = ["woman", "man", "child"];
+const KIND_WORDS = { woman: "жінка", man: "чоловік", child: "дитина" };
+const PLAN_WORDS = { close: "крупний план", medium: "середній план", far: "дальній план" };
 
 const values = Object.assign({}, DEFAULTS);
 let isBusy = false;
 let serverOnline = false;
 let serverLaunchPromise = null;
 let activeDragKey = null;
+let dragStartValue = 0;
 let progressTimer = null;
-// who was found in the last run, and who is chosen: { docId, count, chosen: {1: true, 2: false, ...} }
+// who was found in the last run, who is chosen and who is who:
+// { docId, count, chosen: {1: true, 2: false, ...}, kinds: {1: "woman", ...}, said: {2: true} - named by the user }
 let peopleState = null;
 let compareHidden = false;
+// Photoshop has refused a layer in the mode Linear Light: until the panel is loaded again the server is asked for
+// one ordinary layer (and the sliders work at the next press)
+let liveRefused = false;
+let liveBusy = false;
+let livePending = null;
 
 function el(id) {
   return document.getElementById(id);
@@ -244,7 +268,7 @@ function encodePacket(head, pixels) {
   return packet;
 }
 
-// The answer of /retouch -> { head, layers: [{person, kind, left, top, width, height, pixels}] }. An answer that
+// The answer of /retouch -> { head, layers: [{kind, blend, opacity, left, top, width, height, pixels}] }. An answer that
 // was cut off on its way must not become a layer: every layer is checked against the bytes that really came.
 function decodeAnswer(arrayBuf) {
   const CUT_OFF = "Відповідь сервера обірвалася: шари прийшли не повністю. Спробуйте ще раз.";
@@ -263,8 +287,9 @@ function decodeAnswer(arrayBuf) {
     // (a copy: 16-bit numbers must start at an even byte, and the header before them has any length)
     const piece = arrayBuf.slice(base + info.offset, base + info.offset + need);
     layers.push({
-      person: info.person,
       kind: info.kind,
+      blend: info.blend === "linearLight" ? "linearLight" : "normal",
+      opacity: clampValue(info.opacity === undefined ? 100 : info.opacity),
       left: info.left,
       top: info.top,
       width: info.width,
@@ -416,36 +441,41 @@ function stopProgressPolling() {
 // ------------------------------------------------------------------
 // The layers of this plugin in a document
 // ------------------------------------------------------------------
-function groupName(n) {
-  return `Портрет ${n}${OWN_MARK}`;
-}
-
-function layerName(kind, n) {
-  return `${KIND_NAMES[kind] || kind} ${n}${OWN_MARK}`;
-}
-
-// The number of the person a layer or a group of this plugin belongs to; 0 for anything else.
-function ownPerson(name) {
+function isOwn(name) {
   const text = String(name || "");
-  if (text.length <= OWN_MARK.length || text.slice(-OWN_MARK.length) !== OWN_MARK) return 0;
-  const head = text.slice(0, -OWN_MARK.length);
-  const m = /^(.+) (\d+)$/.exec(head);
-  if (!m) return 0;
-  const title = m[1];
-  const known = title === "Портрет" || Object.keys(KIND_NAMES).some((k) => KIND_NAMES[k] === title);
-  return known ? parseInt(m[2], 10) : 0;
+  return text.length > OWN_MARK.length && text.slice(-OWN_MARK.length) === OWN_MARK;
+}
+
+function layerName(kind) {
+  return (LAYER_TITLES[kind] || String(kind)) + OWN_MARK;
 }
 
 // Every group or loose layer of this plugin, wherever it lies (the inside of its own groups is not listed).
+// The groups «Портрет N · Чистий Портрет» of version 0.1.0 carry the same mark and are found too.
 function ownItems(layers, out) {
   const found = out || [];
   if (!layers) return found;
   for (let i = 0; i < layers.length; i++) {
     const l = layers[i];
-    if (ownPerson(l.name)) found.push(l);
+    if (isOwn(l.name)) found.push(l);
     else if (l.layers && l.layers.length > 0) ownItems(l.layers, found);
   }
   return found;
+}
+
+// The layer of a slider, by its name - inside the group of this plugin or loose.
+function findOwnLayer(layers, name) {
+  if (!layers) return null;
+  for (let i = 0; i < layers.length; i++) {
+    const l = layers[i];
+    if (l.layers && l.layers.length > 0) {
+      const inside = findOwnLayer(l.layers, name);
+      if (inside) return inside;
+    } else if (l.name === name) {
+      return l;
+    }
+  }
+  return null;
 }
 
 function findOpenDocument(docId) {
@@ -515,13 +545,42 @@ async function removeItem(item) {
   }
 }
 
+function liveRefusedError() {
+  const err = new Error("Photoshop не прийняв для шару режим «Лінійне світло».");
+  err.liveRefused = true;
+  return err;
+}
+
 // One new layer on top of everything, filled with the pixels of `layer` at their place. Inside executeAsModal.
+// A layer of a slider gets the mode Linear Light and the slider's value as its opacity; the mode is read back, and
+// a Photoshop that has not taken it is answered with liveRefusedError: grey pixels in an ordinary layer would
+// cover the face with a grey patch.
 async function addLayer(doc, name, layer, colorProfile) {
   const topBefore = doc.layers && doc.layers.length > 0 ? doc.layers[0] : null;
-  const made = doc.createPixelLayer
-    ? await doc.createPixelLayer({ name, opacity: 100 })
-    : await doc.createLayer({ name });
+  const wantLight = layer.blend === "linearLight";
+  const light = constants && constants.BlendMode ? constants.BlendMode.LINEARLIGHT : null;
+  if (wantLight && !light) throw liveRefusedError();
+  const how = wantLight ? { name, opacity: layer.opacity, blendMode: light } : { name, opacity: 100 };
+  let made = null;
+  try {
+    made = doc.createPixelLayer ? await doc.createPixelLayer(how) : await doc.createLayer(how);
+  } catch (err) {
+    if (wantLight) throw liveRefusedError();
+    throw err;
+  }
   if (!made) throw new Error("Photoshop не зміг створити новий шар.");
+  if (wantLight) {
+    if (made.blendMode !== light) {
+      try { made.blendMode = light; } catch (_) {}
+    }
+    if (made.blendMode !== light) {
+      await removeItem(made);
+      throw liveRefusedError();
+    }
+    try {
+      if (Math.round(made.opacity) !== layer.opacity) made.opacity = layer.opacity;
+    } catch (_) {}
+  }
   if (topBefore && made.id !== topBefore.id && constants && constants.ElementPlacement) {
     try { await made.move(topBefore, constants.ElementPlacement.PLACEBEFORE); } catch (_) {}
   }
@@ -545,31 +604,95 @@ async function addLayer(doc, name, layer, colorProfile) {
   return made;
 }
 
-// Lays the answer of the server over the photo. Inside executeAsModal. Returns the people that got layers.
+// Lays the answer of the server over the photo. Inside executeAsModal. Returns how many layers were laid.
+// The new layers are made first and what an earlier run left is removed after: if Photoshop refuses a layer
+// half-way, the new ones are taken back and the document is as it was.
 async function writeLayers(doc, answer, colorProfile) {
-  const done = [];
-  const byPerson = {};
-  answer.layers.forEach((layer) => {
-    if (!byPerson[layer.person]) byPerson[layer.person] = [];
-    byPerson[layer.person].push(layer);
-  });
-  const redone = (answer.head.people || []).filter((p) => p.done).map((p) => p.n);
   // (a selection would fence the pixels in: the cleaning plugin takes it off before putPixels as well)
   await action.batchPlay([{ _obj: "set", _target: [{ _ref: "channel", _property: "selection" }], to: { _enum: "ordinal", _value: "none" } }], {});
-  for (const n of redone) {
-    // what an earlier run left for this person goes away - also when this run found nothing to mend
-    const old = ownItems(doc.layers).filter((l) => ownPerson(l.name) === n);
-    for (const item of old) await removeItem(item);
-    const mine = (byPerson[n] || []).slice().sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
-    if (mine.length === 0) continue;
-    const made = [];
-    for (const layer of mine) made.push(await addLayer(doc, layerName(layer.kind, n), layer, colorProfile));
-    if (doc.createLayerGroup) {
-      try { await doc.createLayerGroup({ name: groupName(n), fromLayers: made }); } catch (_) {}
-    }
-    done.push(n);
+  const old = ownItems(doc.layers);
+  const made = [];
+  try {
+    for (const layer of answer.layers) made.push(await addLayer(doc, layerName(layer.kind), layer, colorProfile));
+  } catch (err) {
+    for (const item of made) await removeItem(item);
+    throw err;
   }
-  return done;
+  for (const item of old) await removeItem(item);
+  if (made.length > 0 && doc.createLayerGroup) {
+    try { await doc.createLayerGroup({ name: GROUP_NAME, fromLayers: made }); } catch (_) {}
+  }
+  return made.length;
+}
+
+// ------------------------------------------------------------------
+// A slider that has a layer: its value is the opacity of that layer
+// ------------------------------------------------------------------
+// Sets the opacity of the layers of `keys` in the document in front to the sliders' values. Returns
+// { found: how many of those layers exist, plain: true when the document holds the one-layer result }.
+async function applyLive(keys) {
+  const result = { found: 0, plain: false, error: "" };
+  if (!app.activeDocument) return result;
+  const doc = app.activeDocument;
+  try {
+    await core.executeAsModal(async (executionContext) => {
+      const todo = [];
+      keys.forEach((key) => {
+        const layer = findOwnLayer(doc.layers, layerName(key));
+        if (!layer) return;
+        result.found += 1;
+        if (Math.round(layer.opacity) !== values[key]) todo.push([layer, values[key]]);
+      });
+      result.plain = result.found === 0 && !!findOwnLayer(doc.layers, layerName("retouch"));
+      if (todo.length === 0) return;
+      const title = keys.length === 1 ? `${HISTORY_NAME}: ${SLIDER_TITLES[keys[0]]} ${values[keys[0]]}` : `${HISTORY_NAME}: повзунки`;
+      const suspensionID = await executionContext.hostControl.suspendHistory({ documentID: doc.id, name: title });
+      try {
+        todo.forEach(([layer, value]) => { layer.opacity = value; });
+      } finally {
+        await executionContext.hostControl.resumeHistory(suspensionID);
+      }
+    }, { commandName: HISTORY_NAME + ": повзунок" });
+  } catch (err) {
+    result.error = errText(err);
+  }
+  return result;
+}
+
+// A slider was let go (or «Стандартні» pressed): what it means for the photo, said in the status line.
+async function sliderReleased(keys) {
+  if (isBusy) return;
+  const live = keys.filter((key) => LIVE_KEYS.indexOf(key) >= 0);
+  const search = keys.filter((key) => LIVE_KEYS.indexOf(key) < 0);
+  if (liveBusy) {                       // Photoshop is still setting the one before: this one goes next
+    livePending = (livePending || []).concat(keys);
+    return;
+  }
+  liveBusy = true;
+  try {
+    const one = keys.length === 1 ? keys[0] : null;
+    const said = one ? `${SLIDER_TITLES[one]}: ${values[one] === 0 ? "вимкнено" : values[one]}` : "Повзунки змінено";
+    let res = { found: 0, plain: false, error: "" };
+    if (live.length > 0) res = await applyLive(live);
+    if (res.error) {
+      setStatus(`${said}. Photoshop не дав змінити шар (${res.error}). Натисніть «Ретушувати обличчя» — нові значення буде враховано.`, "error");
+    } else if (search.length > 0) {
+      setStatus(`${said}. Це — що шукати: натисніть «Ретушувати обличчя», щоб знайти заново.`, "info");
+    } else if (res.found > 0) {
+      setStatus(`${said} — застосовано одразу (це непрозорість шару «${one ? SLIDER_TITLES[one] : "…"}»).`, "success");
+    } else if (res.plain) {
+      setStatus(`${said}. Ретуш у цьому фото лежить одним шаром: натисніть «Ретушувати обличчя», щоб застосувати.`, "info");
+    } else if (one) {
+      setStatus(`${said}.`, "info");
+    }
+  } finally {
+    liveBusy = false;
+    if (livePending) {
+      const next = livePending.filter((key, i, all) => all.indexOf(key) === i);
+      livePending = null;
+      sliderReleased(next);
+    }
+  }
 }
 
 // ------------------------------------------------------------------
@@ -583,50 +706,133 @@ function chosenPeople(docId) {
   return picked;
 }
 
+// What the user has said about who is who, for the server: {number: kind}; null for another photo.
+function saidKinds(docId) {
+  if (!peopleState || peopleState.docId !== docId) return null;
+  const out = {};
+  let any = false;
+  for (let n = 1; n <= peopleState.count; n++) {
+    if (peopleState.said[n]) { out[n] = peopleState.kinds[n]; any = true; }
+  }
+  return any ? out : null;
+}
+
+// For every person: a chip with the number (retouch or leave out) and a chip with who it is (a click changes it).
 function renderPeople() {
   const section = el("peopleSection");
   const box = el("peopleChips");
   if (!section || !box) return;
-  const show = !!peopleState && peopleState.count > 1;
+  const show = !!peopleState && peopleState.count > 0;
   section.style.display = show ? "block" : "none";
   box.innerHTML = "";          // (the way the cleaning plugin empties its list of presets)
   if (!show) return;
   for (let n = 1; n <= peopleState.count; n++) {
+    const row = document.createElement("div");
+    row.className = "person";
     const chip = document.createElement("div");
     chip.className = "chip" + (peopleState.chosen[n] ? " on" : "");
     chip.textContent = String(n);
+    chip.setAttribute("data-person", String(n));
     chip.addEventListener("click", () => {
       if (isBusy || !peopleState) return;
       peopleState.chosen[n] = !peopleState.chosen[n];
       renderPeople();
+      setStatus(peopleState.chosen[n] ? `№${n} буде відретушовано. Натисніть «Ретушувати обличчя».`
+        : `№${n} буде пропущено. Натисніть «Ретушувати обличчя».`, "info");
     });
-    box.appendChild(chip);
+    const kind = document.createElement("div");
+    kind.className = "chip kind" + (peopleState.chosen[n] ? " on" : "");
+    kind.textContent = KIND_WORDS[peopleState.kinds[n]] || "?";
+    kind.setAttribute("data-kind-of", String(n));
+    kind.addEventListener("click", () => {
+      if (isBusy || !peopleState) return;
+      const at = PERSON_KINDS.indexOf(peopleState.kinds[n]);
+      peopleState.kinds[n] = PERSON_KINDS[(at + 1) % PERSON_KINDS.length];
+      peopleState.said[n] = true;
+      renderPeople();
+      setStatus(`№${n} тепер — ${KIND_WORDS[peopleState.kinds[n]]}. Натисніть «Ретушувати обличчя», щоб ретуш стала такою, як для неї.`, "info");
+    });
+    row.appendChild(chip);
+    row.appendChild(kind);
+    box.appendChild(row);
   }
 }
 
 function rememberPeople(docId, people) {
-  const before = peopleState && peopleState.docId === docId && peopleState.count === people.length ? peopleState.chosen : null;
+  const same = peopleState && peopleState.docId === docId && peopleState.count === people.length ? peopleState : null;
   const chosen = {};
-  people.forEach((p) => { chosen[p.n] = before ? !!before[p.n] : true; });
-  peopleState = { docId, count: people.length, chosen };
+  const kinds = {};
+  const said = {};
+  people.forEach((p) => {
+    chosen[p.n] = same ? !!same.chosen[p.n] : true;
+    kinds[p.n] = PERSON_KINDS.indexOf(p.kind) >= 0 ? p.kind : "woman";
+    said[p.n] = same ? !!same.said[p.n] : false;
+  });
+  peopleState = { docId, count: people.length, chosen, kinds, said };
   renderPeople();
 }
 
-// «Обличчя 1: плям 3, волосин 2, родимок залишено 1»
+// «№1 жінка: плям 3, волосин 2, родимок залишено 1»
 function personSummary(p) {
   const info = p.info || {};
   const parts = [];
   if (info.spots) parts.push(`плям ${info.spots}`);
   if (info.hairs) parts.push(`волосин ${info.hairs}`);
   if (info.moles_kept) parts.push(`родимок залишено ${info.moles_kept}`);
-  if (info.teeth) parts.push("зуби");
   if (info.note === "no skin found") parts.push("шкіри не знайдено");
-  return `№${p.n}: ${parts.length ? parts.join(", ") : "лише тон шкіри й очі"}`;
+  const who = KIND_WORDS[p.kind] ? " " + KIND_WORDS[p.kind] : "";
+  return `№${p.n}${who}` + (parts.length ? ": " + parts.join(", ") : "");
 }
 
 // ------------------------------------------------------------------
 // «Ретушувати обличчя»
 // ------------------------------------------------------------------
+// The same frame with another header (the pixels are not read from Photoshop a second time).
+function repacket(packet, head) {
+  const oldLen = new DataView(packet.buffer, packet.byteOffset, 4).getUint32(0, true);
+  const headBytes = utf8Encode(JSON.stringify(head));
+  const pixels = packet.subarray(4 + oldLen);
+  const out = new Uint8Array(4 + headBytes.length + pixels.length);
+  new DataView(out.buffer).setUint32(0, headBytes.length, true);
+  out.set(headBytes, 4);
+  out.set(pixels, 4 + headBytes.length);
+  return out;
+}
+
+async function askServer(packet, jobId) {
+  startProgressPolling(jobId);
+  let resp;
+  try {
+    resp = await fetchLimited(SERVER_URL + "/retouch", {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: packet.buffer
+    }, WORK_LIMIT_MS);
+  } finally {
+    stopProgressPolling();
+  }
+  if (!resp.ok) {
+    let text = `Помилка сервера (${resp.status}).`;
+    try { const j = await resp.json(); if (j && j.error) text = j.error; } catch (_) {}
+    throw new Error(text);
+  }
+  return decodeAnswer(await resp.arrayBuffer());
+}
+
+async function layOver(docId, captured, answer) {
+  let count = 0;
+  await core.executeAsModal(async (executionContext) => {
+    const target = await documentForResult(docId, captured.width, captured.height);
+    const suspensionID = await executionContext.hostControl.suspendHistory({ documentID: target.id, name: HISTORY_NAME });
+    try {
+      count = await writeLayers(target, answer, captured.colorProfile);
+    } finally {
+      await executionContext.hostControl.resumeHistory(suspensionID);
+    }
+  }, { commandName: HISTORY_NAME });
+  return count;
+}
+
 async function runRetouch() {
   if (isBusy) return;
   if (!app.documents || app.documents.length === 0 || !app.activeDocument) {
@@ -672,54 +878,44 @@ async function runRetouch() {
       try {
         const head = {
           width: got.width, height: got.height, channels: got.channels, bitDepth: got.bitDepth,
-          jobId, params: currentParams(), only
+          jobId, params: currentParams(), only, kinds: saidKinds(doc.id), live: !liveRefused
         };
-        captured = { packet: encodePacket(head, got.pixels), width: got.width, height: got.height, colorProfile: got.colorProfile };
+        captured = { head, packet: encodePacket(head, got.pixels), width: got.width, height: got.height, colorProfile: got.colorProfile };
       } finally {
         got.dispose();
       }
     }, { commandName: "Чистий Портрет: читання фото" });
 
     setProgress(12, "Шукаю обличчя...");
-    startProgressPolling(jobId);
-    let resp;
-    try {
-      resp = await fetchLimited(SERVER_URL + "/retouch", {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: captured.packet.buffer
-      }, WORK_LIMIT_MS);
-    } finally {
-      stopProgressPolling();
-    }
-    captured.packet = null;
-    if (!resp.ok) {
-      let text = `Помилка сервера (${resp.status}).`;
-      try { const j = await resp.json(); if (j && j.error) text = j.error; } catch (_) {}
-      throw new Error(text);
-    }
-    const answer = decodeAnswer(await resp.arrayBuffer());
+    let answer = await askServer(captured.packet, jobId);
     const people = answer.head.people || [];
     if (people.length === 0) {
       peopleState = null;
       renderPeople();
-      setStatus("Облич на фото не знайдено. Обличчя у профіль, дуже темне або дуже дрібне ця версія не бачить.", "info");
+      setStatus("Облич на фото не знайдено. Обличчя у профіль, дуже темне або дуже дрібне ця версія не бачить, " +
+        "а без обличчя вона не знає кольору шкіри й тіло теж не чіпає.", "info");
       return;
     }
 
     setProgress(88, "Кладу шари у Photoshop...");
-    let done = [];
-    await core.executeAsModal(async (executionContext) => {
-      const target = await documentForResult(doc.id, captured.width, captured.height);
-      const suspensionID = await executionContext.hostControl.suspendHistory({ documentID: target.id, name: HISTORY_NAME });
-      try {
-        done = await writeLayers(target, answer, captured.colorProfile);
-      } finally {
-        await executionContext.hostControl.resumeHistory(suspensionID);
-      }
-    }, { commandName: HISTORY_NAME });
+    let count = 0;
+    let asOne = answer.head.live === false;
+    try {
+      count = await layOver(doc.id, captured, answer);
+    } catch (err) {
+      if (!err || !err.liveRefused) throw err;
+      // Photoshop would not take a layer in the mode Linear Light: the same frame once more, as one ordinary layer
+      liveRefused = true;
+      asOne = true;
+      setProgress(40, "Photoshop не прийняв режим шару — рахую одним шаром...");
+      const head = Object.assign({}, captured.head, { live: false, jobId: jobId + "b" });
+      answer = await askServer(repacket(captured.packet, head), head.jobId);
+      setProgress(88, "Кладу шар у Photoshop...");
+      count = await layOver(doc.id, captured, answer);
+    }
+    captured.packet = null;
 
-    rememberPeople(doc.id, people);
+    rememberPeople(doc.id, answer.head.people || people);
     compareHidden = false;
     const btn = el("btnCompare");
     if (btn) {
@@ -727,11 +923,16 @@ async function runRetouch() {
       btn.textContent = "До / Після";
     }
     const sec = ((Date.now() - startedAt) / 1000).toFixed(1).replace(".", ",");
-    const told = people.filter((p) => p.done).map(personSummary).join("; ");
-    if (done.length === 0) {
+    const shown = answer.head.people || people;
+    const told = shown.filter((p) => p.done).map(personSummary).join("; ");
+    const plan = shown.length > 0 && PLAN_WORDS[shown[0].plan] ? ` Кадр: ${PLAN_WORDS[shown[0].plan]}.` : "";
+    if (count === 0) {
       setStatus(`Готово за ${sec} с, але шарів немає: з такими повзунками виправляти нічого. ${told}`, "info");
+    } else if (asOne) {
+      setStatus(`✓ Готово за ${sec} с. ${told}.${plan} Ретуш лягла ОДНИМ шаром (Photoshop не прийняв режим «Лінійне світло»): ` +
+        "повзунки діють після наступного натискання кнопки.", "success");
     } else {
-      setStatus(`✓ Готово за ${sec} с. Облич: ${people.length}. ${told}.`, "success");
+      setStatus(`✓ Готово за ${sec} с. ${told}.${plan} Повзунки «Обличчя», «Очі й зуби» та «Тіло» тепер діють одразу.`, "success");
     }
   } catch (err) {
     setStatus("Помилка: " + errText(err), "error");
@@ -775,11 +976,22 @@ async function toggleCompare() {
   }
 }
 
-function resetSliders() {
+async function resetSliders() {
   if (isBusy) return;
+  const changed = SLIDER_KEYS.filter((key) => values[key] !== DEFAULTS[key]);
   SLIDER_KEYS.forEach((key) => setValue(key, DEFAULTS[key]));
   saveSettings();
-  setStatus("Повзунки повернуто до стандартних значень.", "info");
+  if (changed.length === 0) {
+    setStatus("Повзунки вже стоять на стандартних значеннях.", "info");
+    return;
+  }
+  await sliderReleased(changed.length === 1 ? changed : SLIDER_KEYS.slice());
+  const box = el("statusBox");
+  if (box && changed.length > 1 && box.className.indexOf("error") < 0) {
+    const search = changed.some((key) => LIVE_KEYS.indexOf(key) < 0);
+    setStatus("Повзунки повернуто до стандартних значень." +
+      (search ? " «Плями» й «Волосинки» — що шукати: натисніть «Ретушувати обличчя», щоб знайти заново." : ""), "info");
+  }
 }
 
 // ------------------------------------------------------------------
@@ -794,6 +1006,7 @@ function initEvents() {
       e.preventDefault();
       e.stopPropagation();
       activeDragKey = key;
+      dragStartValue = values[key];
       sliderFromClientX(key, e.clientX);
     });
   });
@@ -802,8 +1015,10 @@ function initEvents() {
   });
   document.addEventListener("mouseup", () => {
     if (!activeDragKey) return;
+    const key = activeDragKey;
     activeDragKey = null;
     saveSettings();
+    if (values[key] !== dragStartValue) sliderReleased([key]);
   });
 
   el("btnRun").addEventListener("click", runRetouch);

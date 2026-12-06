@@ -1,16 +1,17 @@
-"""The retouch of one face: where the skin is, what is wrong on it, and the layers that mend it.
+"""The retouch of a frame: where the skin is, what is wrong on it, and the layers that mend it.
 
 Everything here is ordinary image arithmetic (NumPy, OpenCV) on the processor; the only models are the two of
-faces.py that find the face and its landmarks. A frame is float32 RGB in 0..1 (the values of the document, gamma and
-all - nothing is converted). Lengths are measured in `u`, one hundredth of the size of the face, so a face of 300 px
-and a face of 1500 px get the same treatment. A frame may also be given as Photoshop gives it - 8 bit (0..255) or
-16 bit (0..32768): only the piece around a face is turned into float, never the whole frame.
+faces.py that find a face and its landmarks (and the small one of whois.py that says who it is). A frame is float32
+RGB in 0..1 (the values of the document, gamma and all - nothing is converted). Lengths are measured in `u`, one
+hundredth of the size of a face, so a face of 300 px and a face of 1500 px get the same treatment. A frame may also
+be given as Photoshop gives it - 8 bit (0..255) or 16 bit (0..32768): only pieces of it are turned into float.
 
-What comes out, for each face, is up to three pieces to be laid over the photo as ordinary layers:
-  "skin"    - the photo plus the wide corrections (even tone, shine, under the eyes);
-  "defects" - the spots and the stray hairs mended, with the same wide corrections on top;
-  "eyes"    - the eyes and the teeth.
-The photo itself is never changed, and nothing outside these pieces is touched.
+What comes out (retouch_frame) are layers for the whole frame, to be laid over the photo:
+  "defects"   - the spots and the stray hairs of every face, mended: an ordinary layer of pixels;
+  one layer for each correction that has a slider - even tone, smoothness, shine, under the eyes, eyes, teeth, and
+  the tone and the smoothness of the skin of the body - in the blend mode Linear Light, holding the correction at
+  full strength. The opacity of such a layer IS the slider: moving it needs no computation at all.
+The photo itself is never changed, and nothing outside these layers is touched.
 """
 import math
 
@@ -36,7 +37,8 @@ NOSE_ALL = [168, 6, 197, 195, 5, 4, 1, 2, 98, 327, 64, 294, 48, 278, 129, 358, 4
             217, 437, 174, 399, 188, 412, 193, 417]
 GLABELLA = [9, 107, 336, 55, 285, 8, 168]
 
-DEFAULTS = {"spots": 60, "hairs": 50, "tone": 40, "shine": 30, "undereye": 30, "eyes": 20, "teeth": 30}
+DEFAULTS = {"spots": 60, "hairs": 50, "tone": 40, "smooth": 20, "shine": 30, "undereye": 30, "eyes": 20, "teeth": 30,
+            "body_tone": 60, "body_smooth": 50}
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)
 
 
@@ -265,6 +267,25 @@ class Region:
             face = np.isin(lbl, keep_ids).astype(np.float32)
         self.skin_hard = face
         self.skin = np.clip(gauss(face, 0.6 * u), 0, 1) * face       # soft inside, zero outside
+        self.skin_px = int((face > 0.5).sum())
+        # how deep inside the oval a pixel is: a correction that must not stop in a line at the oval fades with it
+        deep = cv2.distanceTransform((self.oval > 0.5).astype(np.uint8), cv2.DIST_L2, 3)
+        self.inner = smoothstep(deep, 0.0, 5.0 * u)
+        # until attach() says more, the skin of this piece of the frame is the skin of the face
+        self.wide_hard, self.wide = self.skin_hard, self.skin
+        far = cv2.distanceTransform((self.oval <= 0.5).astype(np.uint8), cv2.DIST_L2, 3)
+        self.near = (1.0 - smoothstep(far, 0.0, 14.0 * u)).astype(np.float32)
+
+    def attach(self, skin):
+        """Takes in what the whole frame knows (FrameSkin). `wide_hard` and `wide` become ALL the skin in this piece
+        of the frame - the face, and the ears, the neck, a hand beside it: the oval of the landmarks is not where
+        skin ends, and a correction that stops at it leaves a line across a cheek (0.1.0 did, between a cheek and an
+        ear). `near` says how much a pixel belongs to this face: 1 on it, fading to 0 within 14u around it; beyond,
+        the skin belongs to the body."""
+        u = self.u
+        ext = skin.piece(self.lab, self.x0, self.y0, u) * (erode(self.oval, 1.0 * u) < 0.5) * (self.keep < 0.5)
+        self.wide_hard = np.maximum(self.skin_hard, ext.astype(np.float32))
+        self.wide = np.clip(gauss(self.wide_hard, 0.6 * u), 0, 1) * self.wide_hard
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -549,35 +570,97 @@ def _find_hairs(region, strength, dbg=None):
 
 
 # ----------------------------------------------------------------------------------------------------------------
-# Wide corrections: even tone, shine, under the eyes. Each returns what to ADD to the picture.
+# Corrections of the skin: even tone, smoothness, shine, under the eyes. Each returns what to ADD to the picture
+# at FULL strength (its slider at 100). A slider only scales that - in Photoshop it is the opacity of the layer
+# the addition lies in, which is why those sliders work at once, with no new computation.
 # ----------------------------------------------------------------------------------------------------------------
-def even_tone(rgb, region, strength):
-    """Blotches go, pores stay. The picture is split into three: the large forms (light and shade of the face), the
+TONE_Y, TONE_C = 0.035, 0.030        # even tone: "quiet" is below about 9 levels of 255 (lightness, colour)
+SMOOTH_T = 0.022                     # smoothness: "quiet" is below about 6 levels
+
+
+def edge_calm(hard, sigma):
+    """1 deep inside the skin, 0 at its rim, for a correction that compares a pixel with a wide average of the skin
+    around it. Near the rim that average is lopsided - it has skin on one side only - and where the light falls
+    off toward the rim (a cheek turning away, the side of an arm) the comparison then finds a "dark patch" that is
+    only the form of the body, and lightens it up to a hard line at the rim. How lopsided the average is can be
+    measured: it is the distance from the pixel to the middle of the skin the average listens to."""
+    h, w = hard.shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    m = np.maximum(gauss(hard, sigma), 1e-3)
+    cx = gauss(hard * xx, sigma) / m - xx
+    cy = gauss(hard * yy, sigma) / m - yy
+    return 1.0 - smoothstep(np.hypot(cx, cy) / float(sigma), 0.25, 0.70)
+
+
+def even_tone(rgb, hard, soft, u):
+    """Blotches go, pores stay. The picture is split into three: the large forms (light and shade of the body), the
     middle (patches of redness, unevenness - a few px to a few tens of px wide) and the fine grain (pores, hairs).
     Only the middle is turned down, and only its quiet part: a mole, a fold, the edge of a shadow are loud and keep
-    their shape. Nothing is blurred."""
-    if strength <= 0:
-        return np.zeros_like(rgb)
-    u, w = region.u, region.skin
-    k = strength / 100.0
-    fine, _ = ncblur(rgb, region.skin_hard, 0.55 * u)
-    large, _ = ncblur(rgb, region.skin_hard, 5.0 * u)
+    their shape. Nothing is blurred. `hard` is the skin (0 or 1), `soft` the same with a soft rim."""
+    fine, _ = ncblur(rgb, hard, 0.55 * u)
+    large, _ = ncblur(rgb, hard, 5.0 * u)
     mid = fine - large
     y_mid = luma(mid)
     c_mid = mid - y_mid[..., None]                         # the colour part of the middle: redness, sallow patches
-    t_y, t_c = 0.035, 0.030                                # "quiet" is below about 9 levels of 255
-    d_y = -0.75 * k * t_y * np.tanh(y_mid / t_y)
-    d_c = -min(1.0, 1.05 * k) * t_c * np.tanh(c_mid / t_c)
-    return (d_y[..., None] + d_c) * w[..., None]
+    d_y = -0.75 * TONE_Y * np.tanh(y_mid / TONE_Y)
+    d_c = -TONE_C * np.tanh(c_mid / TONE_C)
+    return (d_y[..., None] + d_c) * (soft * edge_calm(hard, 5.0 * u))[..., None]
 
 
-def tame_shine(rgb, region, strength):
+def smooth_skin(rgb, hard, soft, u):
+    """Smoothness: the roughness of the skin just above its finest grain - goose-flesh, the fine red lines of a
+    stretched belly, enlarged pores on a close-up - is turned down. The finest grain itself (the noise of the camera,
+    the pores of a small face) stays, so the skin does not turn into plastic; anything loud - a hair, a lash, a
+    mole, an edge - is not grain and keeps its shape."""
+    s_lo = max(0.5, 0.14 * u)
+    s_hi = max(1.9 * s_lo, 0.55 * u)
+    a, _ = ncblur(rgb, hard, s_lo)
+    b, _ = ncblur(rgb, hard, s_hi)
+    return (-SMOOTH_T * np.tanh((a - b) / SMOOTH_T)) * soft[..., None]
+
+
+def calm_body(rgb, hard, soft, u):
+    """(even tone, smoothness) for the skin of a body - the same two corrections as on a face, made in one go.
+
+    On a face the spots are mended and the moles found before anything is evened. On a body nothing is, and a small
+    loud thing - a mole, a red dot, a chain on the neck, a hair lying on a shoulder - spoils the evening around
+    itself: only the blurred part of it is taken away, which leaves a pale ring with the thing still in the middle.
+    So the loud things are found first and the skin is looked at once more WITHOUT them. The thing itself is not
+    touched; under it the tone of the skin around simply goes on, so it moves together with its surroundings."""
+    s_lo = max(0.5, 0.14 * u)
+    s_mid = max(1.9 * s_lo, 0.55 * u)
+
+    def split(mask):
+        a, wa = ncblur(rgb, mask, s_lo)
+        b, wb = ncblur(rgb, mask, s_mid)
+        c, _ = ncblur(rgb, mask, 5.0 * u)
+        return a - b, b - c, np.minimum(wa, wb)
+
+    small, mid, _ = split(hard)
+    y_mid = luma(mid)
+    loud = np.maximum(smoothstep(np.abs(small).max(axis=2) / SMOOTH_T, 1.6, 2.8),
+                      smoothstep(np.maximum(np.abs(y_mid) / TONE_Y, np.abs(mid - y_mid[..., None]).max(axis=2) / TONE_C), 1.3, 2.3))
+    r = max(1, int(round(1.0 * u)))
+    things = cv2.dilate(((loud > 0.5) & (hard > 0.5)).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+    known = hard
+    if things.any():
+        small, mid, seen = split(hard * (1.0 - things))
+        known = smoothstep(seen, 0.25, 0.5) * hard         # where the skin beside a thing can speak for the place
+        y_mid = luma(mid)
+    c_mid = mid - y_mid[..., None]
+    tone = (-0.75 * TONE_Y * np.tanh(y_mid / TONE_Y))[..., None] - TONE_C * np.tanh(c_mid / TONE_C)
+    if things.any():
+        fill, _ = ncblur(tone, known, 1.5 * u)
+        tone = tone * known[..., None] + fill * (1.0 - known)[..., None]
+    tone = tone * (soft * edge_calm(hard, 5.0 * u))[..., None]
+    smooth = (-SMOOTH_T * np.tanh(small / SMOOTH_T)) * (soft * known)[..., None]
+    return tone, smooth
+
+
+def tame_shine(rgb, region):
     """Shine: where the skin glares, it is brought back toward the lightness and the colour of the skin beside it.
     The glare keeps its place and its shape (it models the face); it only stops being a white patch."""
-    if strength <= 0:
-        return np.zeros_like(rgb)
-    u, w = region.u, region.skin
-    k = strength / 100.0
+    u, w = region.u, region.skin * region.inner
     sel = region.skin_hard > 0.5
     y = luma(rgb)
     ys, _ = ncblur(y, region.skin_hard, 0.9 * u)
@@ -592,23 +675,20 @@ def tame_shine(rgb, region, strength):
     sat_s, _ = ncblur(sat, region.skin_hard, 0.9 * u)
     sat_ref = float(np.median(sat_s[sel]))
     glare = smoothstep(sat_ref - sat_s, 0.02, 0.12) * smoothstep(excess, 0.0, 0.06)
-    d_y = -0.6 * k * excess * glare
+    d_y = -0.6 * excess * glare
     # colour: toward the hue of the skin at this lightness
     ref = np.median(rgb[sel], axis=0)
     ref = ref / max(1e-6, float(luma(ref)))
     target = ref[None, None, :] * np.clip(y + d_y, 0, 1)[..., None]
     out = rgb + d_y[..., None]
-    out = out + (target - out) * (0.55 * k * glare)[..., None]
+    out = out + (target - out) * (0.55 * glare)[..., None]
     return (out - rgb) * w[..., None]
 
 
-def lift_under_eyes(rgb, region, strength):
+def lift_under_eyes(rgb, region):
     """Under the eyes: the dark, bluish band below the lower lid is brought toward the lightness and the colour of
     the cheek under it. Only the smooth part moves - the skin there keeps every line and pore."""
-    if strength <= 0:
-        return np.zeros_like(rgb)
     u = region.u
-    k = strength / 100.0
     zone = gauss(region.under_eyes, 1.6 * u) * region.skin * (1.0 - smoothstep(dilate(region.eyes, 1.2 * u), 0.0, 1.0))
     if float(zone.sum()) < 20:
         return np.zeros_like(rgb)
@@ -622,44 +702,39 @@ def lift_under_eyes(rgb, region, strength):
     dy = luma(delta)
     delta = np.where((dy > 0)[..., None], delta, 0.0)       # only lighten: a band that is already light is left alone
     delta = np.clip(delta, -0.12, 0.12)
-    return 0.7 * k * delta * zone[..., None]
+    return 0.7 * delta * zone[..., None]
 
 
 # ----------------------------------------------------------------------------------------------------------------
-# Eyes and teeth
+# Eyes and teeth (full strength, like the corrections above)
 # ----------------------------------------------------------------------------------------------------------------
-def brighten_eyes(rgb, region, strength):
-    """(what to add, mask): a little more light and clarity inside the eye opening; the white loses some red."""
-    if strength <= 0:
-        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)
+def brighten_eyes(rgb, region):
+    """A little more light and clarity inside the eye opening; the white loses some red."""
     u = region.u
-    k = strength / 100.0
     m = gauss(erode(region.eyes, 0.35 * u), 0.5 * u)
     if float(m.sum()) < 12:
-        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)
+        return np.zeros_like(rgb)
     y = luma(rgb)
     sharp = rgb - gauss(rgb, 0.6 * u)
-    out = rgb + 0.6 * k * sharp                            # clarity: the iris pattern, the lash line
-    out = out * (1.0 + 0.10 * k)                           # light
+    out = rgb + 0.6 * sharp                                # clarity: the iris pattern, the lash line
+    out = out * 1.10                                       # light
     # the white of the eye: bright and pale pixels of the opening lose a part of their colour cast
     sel = region.eyes > 0.5
     if int(sel.sum()) > 12:
         thr = float(np.percentile(y[sel], 60))
         white = smoothstep(y, thr, thr + 0.08)
         grey = luma(out)[..., None]
-        out = out + (grey - out) * (0.35 * k * white)[..., None]
-    return (np.clip(out, 0, 1) - rgb) * m[..., None], m
+        out = out + (grey - out) * (0.35 * white)[..., None]
+    return (np.clip(out, 0, 1) - rgb) * m[..., None]
 
 
-def whiten_teeth(rgb, region, strength):
-    """(what to add, mask): teeth less yellow and a little lighter. Lips, gums and the dark of the mouth are not teeth."""
-    if strength <= 0:
-        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)
+def whiten_teeth(rgb, region):
+    """Teeth less yellow and a little lighter. Lips, gums and the dark of the mouth are not teeth."""
     u = region.u
-    k = strength / 100.0
+    zero = np.zeros_like(rgb)
     sel = region.mouth > 0.5
     if int(sel.sum()) < 6.0 * u * u:
-        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)       # the mouth is closed
+        return zero                                        # the mouth is closed
     lab = region.lab
     L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
     lips_sel = (region.lips > 0.5) & ~sel
@@ -667,80 +742,13 @@ def whiten_teeth(rgb, region, strength):
     l_hi = float(np.percentile(L[sel], 85))
     teeth = sel & (L > 0.62 * l_hi) & (a < 0.55 * a_lips) & (b > -2.0)
     if int(teeth.sum()) < 3.0 * u * u:
-        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)
+        return zero
     m = gauss(teeth.astype(np.float32), 0.35 * u) * gauss(region.mouth, 0.3 * u)
     lab2 = lab.copy()
-    lab2[..., 2] = b - 0.55 * k * np.maximum(b - 2.0, 0.0)  # less yellow
-    lab2[..., 1] = a - 0.35 * k * np.maximum(a, 0.0)        # less red
-    lab2[..., 0] = np.minimum(100.0, L + 6.0 * k * (1.0 - L / 100.0) * 2.0)
-    out = from_lab(lab2)
-    return (out - rgb) * m[..., None], m
-
-
-# ----------------------------------------------------------------------------------------------------------------
-# One face
-# ----------------------------------------------------------------------------------------------------------------
-def retouch_face(rgb, face, params=None):
-    """Retouches one face of the frame `rgb` (float32 RGB 0..1, or 8 / 16 bit as Photoshop gives it; never changed).
-
-    Returns {"rect": (x0, y0, x1, y1) of the region in the frame, "layers": {name: (rgb, alpha)}, "info": {...}};
-    each layer is the size of the region, its alpha is 0..1 and is zero where the layer has nothing to say."""
-    p = dict(DEFAULTS)
-    p.update({k: float(v) for k, v in (params or {}).items() if k in DEFAULTS})
-    region = Region(rgb, face)
-    src = region.rgb
-    info = {"u": round(region.u, 2), "skin_px": int((region.skin_hard > 0.5).sum())}
-    layers = {}
-    if info["skin_px"] < 400:
-        info["note"] = "no skin found"
-        return {"rect": (region.x0, region.y0, region.x1, region.y1), "layers": layers, "info": info}
-    # 1. what is mended
-    spots, i1, moles = find_spots(region, p["spots"])
-    region.blobs = np.maximum(spots, moles)
-    hairs, i2 = find_hairs(region, p["hairs"])
-    hairs = hairs * (1.0 - moles)                          # a mole stays, whatever lies across it
-    info.update(i1)
-    info.update(i2)
-    mend = np.maximum(spots, hairs)
-    if float(mend.sum()) > 0:
-        healed, soft = heal(src, mend, region.skin_hard * (1.0 - mend), region.u)
-    else:
-        healed, soft = src, np.zeros(region.shape, np.float32)
-    # 2. the wide corrections, computed on the mended picture
-    wide = even_tone(healed, region, p["tone"])
-    wide = wide + tame_shine(healed + wide, region, p["shine"])
-    wide = wide + lift_under_eyes(healed + wide, region, p["undereye"])
-    if float(moles.sum()) > 0:
-        wide = wide * (1.0 - np.clip(gauss(dilate(moles, 0.3 * region.u), 0.3 * region.u) * 1.3, 0, 1))[..., None]   # a mole stays as it is
-    w_alpha = np.clip(gauss((np.abs(wide).max(axis=2) > 0.25 / 255.0).astype(np.float32), 0.6 * region.u) * 1.5, 0, 1)
-    w_alpha = w_alpha * (region.skin > 0.01)
-    if float(w_alpha.sum()) > 1:
-        layers["skin"] = (np.clip(src + wide, 0, 1), w_alpha)
-    if float(soft.sum()) > 1:
-        layers["defects"] = (np.clip(healed + wide, 0, 1), soft)
-    # 3. eyes and teeth
-    d_eyes, m_eyes = brighten_eyes(src, region, p["eyes"])
-    d_teeth, m_teeth = whiten_teeth(src, region, p["teeth"])
-    m = np.clip(np.maximum(m_eyes, m_teeth), 0, 1)
-    info["teeth"] = bool(float(m_teeth.sum()) > 1)
-    if float(m.sum()) > 1:
-        # the additions already carry their masks; the layer is the result itself, shown where the masks are
-        res = src + d_eyes + d_teeth
-        strong = np.maximum(m, 1e-3)[..., None]
-        layers["eyes"] = (np.clip(src + (res - src) / strong, 0, 1), m)
-    return {"rect": (region.x0, region.y0, region.x1, region.y1), "layers": layers, "info": info}
-
-
-def composite(rgb, result):
-    """The frame with the layers of one face laid over it in their order - what Photoshop will show."""
-    x0, y0, x1, y1 = result["rect"]
-    out = rgb.copy()
-    part = out[y0:y1, x0:x1]
-    for name in ("skin", "defects", "eyes"):
-        if name in result["layers"]:
-            layer, alpha = result["layers"][name]
-            part[...] = part * (1.0 - alpha[..., None]) + layer * alpha[..., None]
-    return out
+    lab2[..., 2] = b - 0.55 * np.maximum(b - 2.0, 0.0)      # less yellow
+    lab2[..., 1] = a - 0.35 * np.maximum(a, 0.0)            # less red
+    lab2[..., 0] = np.minimum(100.0, L + 6.0 * (1.0 - L / 100.0) * 2.0)
+    return (from_lab(lab2) - rgb) * m[..., None]
 
 
 class _Small:
@@ -774,80 +782,434 @@ def find_hairs(region, strength, dbg=None):
 
 
 # ----------------------------------------------------------------------------------------------------------------
-# A whole frame: every face, and the layers as Photoshop wants them
+# The skin of the whole frame: ears, the neck, hands, a belly, legs
 # ----------------------------------------------------------------------------------------------------------------
-LAYER_ORDER = ("skin", "defects", "eyes")        # bottom first
+def frame_rgb8(img):
+    """An 8-bit RGB copy of the frame, whatever its depth."""
+    rgb = img[..., :3]
+    if rgb.dtype == np.uint16:
+        return np.minimum(rgb >> 7, 255).astype(np.uint8)
+    if rgb.dtype != np.uint8:
+        return from_unit(rgb, np.uint8)
+    return rgb
 
 
 def frame_for_finder(img):
     """An 8-bit BGR copy of the frame for the face models (they are OpenCV's and want BGR)."""
-    rgb = img[..., :3]
+    return cv2.cvtColor(frame_rgb8(img), cv2.COLOR_RGB2BGR)
+
+
+def skin_colour(lab, models):
+    """(sure, likely): which pixels have the colour of the skin of one of the found faces. `models` is a list of
+    (L, a, b) of those faces. Skin keeps its hue wherever it is and loses saturation in step with its lightness;
+    a warm grey backdrop has the hue but far too little colour, a red dress far too much, fair hair is yellower."""
+    L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
+    c = np.hypot(a, b)
+    hue = np.arctan2(b, a)
+    sure = np.zeros(L.shape, bool)
+    likely = np.zeros(L.shape, bool)
+    for L0, a0, b0 in models:
+        c0, hue0 = math.hypot(a0, b0), math.atan2(b0, a0)
+        ratio = c / np.maximum(c0 * (L + 16.0) / (L0 + 16.0), 1e-3)
+        dh = np.degrees(np.angle(np.exp(1j * (hue - hue0))))            # + is yellower, - is redder
+        lit = L > L0 + 10.0                                              # a lit place is paler
+        likely |= (L > 6.0) & (dh > -18.0) & (dh < 10.0) & (ratio < 1.9) & (ratio > np.where(lit, 0.36, 0.45))
+        sure |= (L > 6.0) & (dh > -11.0) & (dh < 7.0) & (ratio < 1.6) & (ratio > 0.62)
+    return sure, likely
+
+
+class FrameSkin:
+    """Where bare skin is in the whole frame, told by the colour of the faces that were found: the frame is looked
+    at small, and a piece of it is then cut out exactly at full size (`piece`). No model: a thing of the colour of
+    skin - a nude dress, a wooden floor in warm light - can be taken for skin; hair is told by its texture."""
+    WORK = 1500.0
+
+    def __init__(self, img, regions):
+        h, w = img.shape[:2]
+        self.h, self.w = h, w
+        good = [r for r in regions if r.skin_px >= 400]
+        self.models = [(r.skin_L, r.skin_ab[0], r.skin_ab[1]) for r in good]
+        self.u = float(np.median([r.u for r in good])) if good else 1.0
+        self.k = min(1.0, self.WORK / float(max(h, w)))
+        self.mask = None
+        self.pieces = []                                   # (x0, y0, x1, y1) of each piece of skin, px of the frame
+        if not good:
+            return
+        k = self.k
+        sw, sh = max(1, int(round(w * k))), max(1, int(round(h * k)))
+        rgb = cv2.resize(frame_rgb8(img), (sw, sh), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+        sure, likely = skin_colour(to_lab(rgb), self.models)
+        u = max(0.5, self.u * k)
+        # a body is around its face: 4.5 faces to each side, 1.5 up, 9.5 down
+        zone = np.zeros((sh, sw), bool)
+        own = np.zeros((sh, sw), bool)
+        for r in good:
+            size, (cx, cy) = 100.0 * r.u * k, ((r.x0 + r.x1) * 0.5 * k, (r.y0 + r.y1) * 0.5 * k)
+            zone[max(0, int(cy - 1.5 * size)):int(cy + 9.5 * size) + 1, max(0, int(cx - 4.5 * size)):int(cx + 4.5 * size) + 1] = True
+            x0, y0, x1, y1 = int(r.x0 * k), int(r.y0 * k), min(sw, int(math.ceil(r.x1 * k))), min(sh, int(math.ceil(r.y1 * k)))
+            if x1 > x0 and y1 > y0:
+                own[y0:y1, x0:x1] |= cv2.resize(r.skin_hard, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA) > 0.5
+        # hair is a mass of fine lines; the skin of the faces says how calm skin is on this frame
+        y = luma(rgb)
+        hp = y - gauss(y, max(0.7, 0.5 * u))
+        s = max(1.2, 1.5 * u)
+        tex = np.sqrt(gauss(hp * hp, s)) / np.maximum(gauss(y, s), 0.02)
+        ref = own & likely
+        t0 = float(np.median(tex[ref])) if int(ref.sum()) > 50 else float(np.percentile(tex[likely & zone], 40)) if (likely & zone).any() else 0.01
+        mass = dilate(erode((tex > 2.6 * t0 + 0.02).astype(np.float32), max(1.0, u)), max(1.5, 2.0 * u))
+        cand = (likely & zone & (mass < 0.5)).astype(np.uint8)
+        r_px = max(1, int(round(0.8 * u)))
+        ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_px + 1, 2 * r_px + 1))
+        cand = cv2.morphologyEx(cv2.morphologyEx(cand, cv2.MORPH_OPEN, ker), cv2.MORPH_CLOSE, ker)
+        n, lbl, st, _ = cv2.connectedComponentsWithStats(cand, 8)
+        keep = np.zeros(n, bool)
+        for i in range(1, n):
+            area = int(st[i, cv2.CC_STAT_AREA])
+            if area < 60.0 * u * u:
+                continue                                   # a crumb
+            x, yy, bw, bh = (int(st[i, c]) for c in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP, cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
+            part = lbl[yy:yy + bh, x:x + bw] == i
+            if float(sure[yy:yy + bh, x:x + bw][part].mean()) < 0.20:
+                continue                                   # has the hue of skin but not its colour: a warm wall, a floor
+            keep[i] = True
+            m = max(2, int(round(8.0 * u)))
+            self.pieces.append((i, max(0, int((x - m) / k)), max(0, int((yy - m) / k)),
+                                min(w, int(math.ceil((x + bw + m) / k))), min(h, int(math.ceil((yy + bh + m) / k)))))
+        self.mask = keep[lbl]
+        self.labels = np.where(self.mask, lbl, 0)
+
+    def piece(self, lab, x0, y0, u=None, label=None):
+        """The skin inside a piece of the frame, at full size and exact to the pixel: `lab` is the Lab picture of that
+        piece, (x0, y0) its corner in the frame; with `label`, only the piece of skin of that number (two pieces
+        whose rectangles overlap must not both answer for the same skin). Returns float32 0 or 1."""
+        h, w = lab.shape[:2]
+        if self.mask is None:
+            return np.zeros((h, w), np.float32)
+        u = self.u if u is None else u
+        k = self.k
+        sh, sw = self.labels.shape
+        sx0, sy0 = max(0, int(x0 * k) - 1), max(0, int(y0 * k) - 1)
+        sx1, sy1 = min(sw, int(math.ceil((x0 + w) * k)) + 2), min(sh, int(math.ceil((y0 + h) * k)) + 2)
+        if sx1 <= sx0 or sy1 <= sy0:
+            return np.zeros((h, w), np.float32)
+        part = self.labels[sy0:sy1, sx0:sx1]
+        part = (part > 0) if label is None else (part == label)
+        if not part.any():
+            return np.zeros((h, w), np.float32)
+        # the small mask of this place, grown by a pixel and enlarged; its rim is then cut by the colour of the
+        # full-size pixels
+        grown = cv2.dilate(part.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32)
+        m = np.float32([[1.0 / k, 0, sx0 / k - x0 + 0.5 / k - 0.5], [0, 1.0 / k, sy0 / k - y0 + 0.5 / k - 0.5]])
+        big = cv2.warpAffine(grown, m, (w, h), flags=cv2.INTER_LINEAR, borderValue=0)
+        _, likely = skin_colour(lab, self.models)
+        fine = ((big > 0.5) & likely).astype(np.float32)
+        fine = erode((gauss(fine, 0.5 * u) > 0.6).astype(np.float32), 0.5 * u)
+        # A small island that has not the colour of skin but lies IN the skin - a mole, a pale mark, a link of a
+        # chain - is skin with a thing on it, not a hole: left as a hole it would stay untouched while the skin
+        # around it is evened, and stand out more than before.
+        n, lbl, st, _ = cv2.connectedComponentsWithStats((fine < 0.5).astype(np.uint8), 4)
+        if n > 2:
+            small = st[:, cv2.CC_STAT_AREA] <= 40.0 * u * u
+            inside = (st[:, cv2.CC_STAT_LEFT] > 0) & (st[:, cv2.CC_STAT_TOP] > 0) & \
+                     (st[:, cv2.CC_STAT_LEFT] + st[:, cv2.CC_STAT_WIDTH] < w) & (st[:, cv2.CC_STAT_TOP] + st[:, cv2.CC_STAT_HEIGHT] < h)
+            fill = small & inside
+            fill[0] = False
+            if fill.any():
+                fine = np.maximum(fine, fill[lbl].astype(np.float32))
+        return fine
+
+
+class Sheet:
+    """A picture the size of the frame that is zero almost everywhere: kept as its non-zero patches."""
+
+    def __init__(self):
+        self.items = []                                    # (x0, y0, array)
+
+    def add(self, x0, y0, arr):
+        if arr is not None and arr.size and float(np.abs(arr).max()) > 0:
+            self.items.append((int(x0), int(y0), arr))
+
+    def box(self):
+        if not self.items:
+            return None
+        return (min(x for x, _, _ in self.items), min(y for _, y, _ in self.items),
+                max(x + a.shape[1] for x, _, a in self.items), max(y + a.shape[0] for _, y, a in self.items))
+
+    def cut(self, x0, y0, x1, y1, channels=None):
+        """The sum of the patches over the rectangle (x0, y0, x1, y1)."""
+        shape = (y1 - y0, x1 - x0) if channels is None else (y1 - y0, x1 - x0, channels)
+        out = np.zeros(shape, np.float32)
+        for px, py, arr in self.items:
+            ax0, ay0, ax1, ay1 = max(x0, px), max(y0, py), min(x1, px + arr.shape[1]), min(y1, py + arr.shape[0])
+            if ax1 > ax0 and ay1 > ay0:
+                out[ay0 - y0:ay1 - y0, ax0 - x0:ax1 - x0] += arr[ay0 - py:ay1 - py, ax0 - px:ax1 - px]
+        return out
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# A whole frame: every face, the skin of the body, and the layers as Photoshop wants them
+# ----------------------------------------------------------------------------------------------------------------
+LIVE_KEYS = ("tone", "smooth", "shine", "undereye", "eyes", "teeth", "body_tone", "body_smooth")
+SEARCH_KEYS = ("spots", "hairs")
+FACE_KEYS = ("tone", "smooth", "shine", "undereye", "eyes", "teeth")
+KINDS = ("woman", "man", "child")
+# How much of each correction a person of a kind gets (1 = as the slider says). The author's choice, not a rule:
+# a man keeps more of the texture of his skin, a child gets a light hand and no whiter teeth.
+KIND_FACTORS = {
+    "woman": {},
+    "man": {"tone": 0.8, "smooth": 0.5, "undereye": 0.7, "eyes": 0.7, "teeth": 0.8},
+    "child": {"tone": 0.6, "smooth": 0.3, "shine": 0.6, "undereye": 0.3, "eyes": 0.6, "teeth": 0.0},
+}
+# ...and by how near the person was photographed: on a close-up the texture of the skin is the picture, from afar
+# it cannot be seen and the skin may be evened more.
+PLAN_FACTORS = {"close": {"smooth": 0.7}, "medium": {}, "far": {"smooth": 1.25, "tone": 1.1}}
+
+_NOISE = np.random.default_rng(20261206).random((256, 256, 3), dtype=np.float32)
+
+
+def plan_of(face_size, frame_shape):
+    """How near: by the size of the face against the shorter side of the frame."""
+    rel = float(face_size) / float(max(1, min(frame_shape[0], frame_shape[1])))
+    return "close" if rel >= 0.30 else "medium" if rel >= 0.12 else "far"
+
+
+def to_linear_light(delta, on, x0, y0, dtype):
+    """What to ADD (float, 0..1 = black to white) as the pixels of a Photoshop layer in the mode Linear Light.
+
+    Such a layer shows  photo + 2 * layer - white: mid grey changes nothing, and the opacity of the layer scales the
+    addition - that is what makes a slider instant. With 8 bits the layer can say 0, +2, +4... and -1, -3, -5...
+    levels only (128 is "nothing", 127 is -1), so each pixel is rounded up or down by a fixed pattern of noise that
+    keeps the average right: no band can form on smooth skin. `on` is where the layer exists at all."""
+    h, w = delta.shape[:2]
+    out = np.zeros((h, w, 4), dtype)
+    ys, xs = np.nonzero(on)
+    if ys.size == 0:
+        return out
+    d = delta[ys, xs]                                      # only where the layer exists: the rest stays empty
+    if np.dtype(dtype) == np.uint8:
+        t = d * 255.0
+        r = _NOISE[(ys + y0) % 256, (xs + x0) % 256]
+        up = 128.0 + np.floor(np.maximum(t, 0.0) * 0.5 + r)                    # 128 + n  adds 2n
+        dn = 127.0 - np.floor(np.maximum(-t - 1.0, 0.0) * 0.5 + r)            # 127 - n  takes 2n + 1
+        small = np.where(r < -t, 127.0, 128.0)                                # between -1 and 0
+        code = np.where(t >= 0.0, up, np.where(t > -1.0, small, dn))
+        out[ys, xs, :3] = np.clip(code, 0, 255).astype(np.uint8)
+        out[ys, xs, 3] = 255
+    elif np.dtype(dtype) == np.uint16:
+        out[ys, xs, :3] = np.clip(np.rint(16384.0 + d * 16384.0), 0, 32768).astype(np.uint16)
+        out[ys, xs, 3] = 32768
+    else:
+        out[ys, xs, :3] = np.clip(0.5 + d * 0.5, 0, 1)
+        out[ys, xs, 3] = 1.0
+    return out
+
+
+def linear_light_adds(rgba):
+    """What a Linear Light layer adds, in 0..1 - the inverse of to_linear_light, as Photoshop counts it."""
+    rgb = rgba[..., :3]
+    if rgb.dtype == np.uint8:
+        code = rgb.astype(np.float32)
+        return np.where(code >= 128.0, 2.0 * code - 256.0, 2.0 * code - 255.0) / 255.0
     if rgb.dtype == np.uint16:
-        rgb = np.minimum(rgb >> 7, 255).astype(np.uint8)
-    elif rgb.dtype != np.uint8:
-        rgb = from_unit(rgb, np.uint8)
-    return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        return (2.0 * rgb.astype(np.float32) - 32768.0) / 32768.0
+    return 2.0 * rgb.astype(np.float32) - 1.0
 
 
-def retouch_frame(img, finder, params=None, only=None, progress=None):
-    """Retouches every face of a frame - or only the people named in `only` (numbers from 1, left to right).
+def _cut_layer(kind, blend, opacity, x0, y0, rgba):
+    """A layer cut to where it has something to say; None when it is empty."""
+    ys, xs = np.nonzero(rgba[..., 3] > 0)
+    if ys.size == 0:
+        return None
+    t, b, l, r = int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
+    return {"kind": kind, "blend": blend, "opacity": int(round(min(100.0, max(0.0, opacity)))),
+            "left": x0 + l, "top": y0 + t, "width": r - l, "height": b - t, "rgba": np.ascontiguousarray(rgba[t:b, l:r])}
+
+
+def retouch_frame(img, finder, params=None, only=None, progress=None, live=True, kinds=None, who=None):
+    """Retouches a frame: every face - or only the people named in `only` (numbers from 1, left to right) - and the
+    bare skin of the bodies.
 
     `img` is (H, W, 3 or 4) RGB(A), 8 or 16 bit as Photoshop gives it, or float 0..1; it is never changed.
+    `kinds` may name the kind of a person, {number: "woman" | "man" | "child"}; a person not named there is asked
+    of `who` (whois.WhoIs) when it is given, and is a "woman" otherwise.
+
     Returns (people, layers):
-      people - left to right: {"n", "box": [x0, y0, x1, y1] of the face, "done": bool, "info": {...}};
-      layers - in the order they must lie, bottom first: {"person", "kind", "left", "top", "width", "height",
-               "rgba"}; "rgba" has the type of `img`, is cut to where the layer has something to say and is
-               transparent everywhere else.
+      people - left to right: {"n", "box": [x0, y0, x1, y1] of the face, "done", "kind", "age", "plan", "info"};
+      layers - in the order they must lie, bottom first: {"kind", "blend", "opacity", "left", "top", "width",
+               "height", "rgba"}; "rgba" has the type of `img` and is cut to where the layer has something to say.
+
+    With `live` (the default) the layers are: "defects" - the mended spots and hairs, an ordinary layer - and one
+    layer for each slider of LIVE_KEYS, in the mode "linearLight", holding that correction at full strength, with
+    the slider's value as its opacity. Without `live` there is ONE ordinary layer, "retouch", with everything in
+    it at the strength the sliders say - for a Photoshop that would not take the mode.
     """
     def say(pct, text):
         if progress is not None:
             progress(int(pct), text)
 
-    say(5, "Шукаю обличчя...")
-    faces = finder.find(frame_for_finder(img))
+    p = dict(DEFAULTS)
+    p.update({k: float(v) for k, v in (params or {}).items() if k in DEFAULTS})
+    say(4, "Шукаю обличчя...")
+    found = finder.find(frame_for_finder(img))
     wanted = None if only is None else {int(v) for v in only}
     dtype = img.dtype
-    full = FULL.get(np.dtype(dtype), 1.0)
-    people, layers = [], []
-    todo = [n for n in range(1, len(faces) + 1) if wanted is None or n in wanted]
-    for n, face in enumerate(faces, start=1):
+    H, W = img.shape[:2]
+    people, regions = [], []
+    rgb8 = frame_rgb8(img) if (who is not None and found) else None
+    for n, face in enumerate(found, start=1):
         x, y = face.pts[:, 0], face.pts[:, 1]
         person = {"n": n, "box": [int(x.min()), int(y.min()), int(math.ceil(x.max())), int(math.ceil(y.max()))],
-                  "done": False, "info": {}}
+                  "done": False, "kind": "woman", "age": 0, "plan": plan_of(face.size, (H, W)), "info": {}}
+        given = (kinds or {}).get(n, (kinds or {}).get(str(n)))
+        if given in KINDS:
+            person["kind"] = given
+        elif who is not None:
+            try:
+                d = who.describe(rgb8, face.pts)
+                if d["kind"] in KINDS:
+                    person["kind"], person["age"] = d["kind"], int(round(d["age"]))
+            except Exception:
+                pass                                       # the retouch does not depend on knowing who it is
         people.append(person)
+        regions.append(Region(img, face))
+    todo = [n for n in range(1, len(found) + 1) if wanted is None or n in wanted]
+
+    say(12, "Шукаю шкіру...")
+    skin = FrameSkin(img, regions)
+    near = Sheet()                                         # how much each pixel belongs to a face - any face
+    for region in regions:
+        region.attach(skin)
+        near.add(region.x0, region.y0, region.near)
+
+    adds = {key: Sheet() for key in LIVE_KEYS}             # what each slider adds, at full strength
+    mended, mended_a = Sheet(), Sheet()                    # the mended pixels minus the photo, and how much of them
+    for n, region in enumerate(regions, start=1):
         if n not in todo:
             continue
-        say(10 + 85 * todo.index(n) // max(1, len(todo)), f"Ретушую обличчя {n} з {len(faces)}...")
-        res = retouch_face(img, face, params)
-        person["done"], person["info"] = True, res["info"]
-        x0, y0 = res["rect"][0], res["rect"][1]
-        for kind in LAYER_ORDER:
-            if kind not in res["layers"]:
+        person = people[n - 1]
+        say(15 + 50 * todo.index(n) // max(1, len(todo)), f"Ретушую обличчя {n} з {len(found)}...")
+        info = {"u": round(region.u, 2), "skin_px": region.skin_px}
+        person["info"] = info
+        if region.skin_px < 400:
+            info["note"] = "no skin found"
+            continue
+        person["done"] = True
+        src = region.rgb
+        spots, i1, moles = find_spots(region, p["spots"])
+        region.blobs = np.maximum(spots, moles)
+        hairs, i2 = find_hairs(region, p["hairs"])
+        hairs = hairs * (1.0 - moles)                      # a mole stays, whatever lies across it
+        info.update(i1)
+        info.update(i2)
+        mend = np.maximum(spots, hairs)
+        if float(mend.sum()) > 0:
+            healed, soft = heal(src, mend, region.skin_hard * (1.0 - mend), region.u)
+            # (heal() gives the photo with the mended pixels already mixed in by `soft`; the layer must hold the
+            #  mended pixels themselves, or the soft rim would be applied twice)
+            mended.add(region.x0, region.y0, np.where(soft[..., None] > 1e-3, (healed - src) / np.maximum(soft, 1e-3)[..., None], 0.0).astype(np.float32))
+            mended_a.add(region.x0, region.y0, soft)
+        else:
+            healed = src
+        # this face's share of every pixel: two faces close together, and the body beyond, divide the skin
+        total = near.cut(region.x0, region.y0, region.x1, region.y1)
+        share = region.near / np.maximum(total, 1.0)
+        calm = 1.0
+        if float(moles.sum()) > 0:                         # a mole stays as it is
+            calm = 1.0 - np.clip(gauss(dilate(moles, 0.3 * region.u), 0.3 * region.u) * 1.3, 0, 1)
+        mult = dict(KIND_FACTORS[person["kind"]])
+        for key, f in PLAN_FACTORS[person["plan"]].items():
+            mult[key] = mult.get(key, 1.0) * f
+        made = {
+            "tone": even_tone(healed, region.wide_hard, region.wide, region.u) * (share * calm)[..., None],
+            "smooth": smooth_skin(healed, region.wide_hard, region.wide, region.u) * (share * calm)[..., None],
+            "shine": tame_shine(healed, region) * (np.ones_like(share) * calm)[..., None],
+            "undereye": lift_under_eyes(healed, region) * (np.ones_like(share) * calm)[..., None],
+            "eyes": brighten_eyes(src, region),
+            "teeth": whiten_teeth(src, region),
+        }
+        info["teeth"] = bool(float(np.abs(made["teeth"]).max()) > 0)
+        for key in FACE_KEYS:
+            f = mult.get(key, 1.0)
+            if f > 0:
+                adds[key].add(region.x0, region.y0, made[key] * np.float32(f))
+
+    if not any(person["done"] for person in people):
+        say(97, "Готово")
+        return people, []                                  # nobody was to be retouched: the bodies neither
+    # the skin of the bodies: everything the faces have not taken
+    for i, (label, x0, y0, x1, y1) in enumerate(skin.pieces):
+        say(68 + 20 * i // max(1, len(skin.pieces)), "Ретушую шкіру тіла...")
+        rgb = to_unit(img[y0:y1, x0:x1, :3])
+        rest = 1.0 - np.minimum(near.cut(x0, y0, x1, y1), 1.0)
+        if float(rest.max()) <= 0.0:
+            continue
+        hard = skin.piece(to_lab(rgb), x0, y0, label=label)
+        if float(hard.sum()) < 200:
+            continue
+        soft = np.clip(gauss(hard, 0.6 * skin.u), 0, 1) * hard
+        tone, smooth = calm_body(rgb, hard, soft, skin.u)
+        adds["body_tone"].add(x0, y0, tone * rest[..., None])
+        adds["body_smooth"].add(x0, y0, smooth * rest[..., None])
+    say(90, "Складаю шари...")
+    layers = []
+    tiny = 0.2 / 255.0
+    if live:
+        box = mended_a.box()
+        if box is not None:
+            x0, y0, x1, y1 = box
+            a = np.clip(mended_a.cut(x0, y0, x1, y1), 0.0, 1.0)
+            rgba = np.zeros((y1 - y0, x1 - x0, 4), dtype)
+            rgba[..., :3] = from_unit(to_unit(img[y0:y1, x0:x1, :3]) + mended.cut(x0, y0, x1, y1, 3), dtype)
+            rgba[..., 3] = from_unit(a, dtype)
+            layer = _cut_layer("defects", "normal", 100, x0, y0, rgba)
+            if layer:
+                layers.append(layer)
+        for key in LIVE_KEYS:
+            box = adds[key].box()
+            if box is None:
                 continue
-            rgb, alpha = res["layers"][kind]
-            a_int = np.rint(np.clip(alpha, 0.0, 1.0) * full) if full != 1.0 else alpha
-            ys, xs = np.nonzero(a_int > 0)
-            if ys.size == 0:
+            x0, y0, x1, y1 = box
+            d = adds[key].cut(x0, y0, x1, y1, 3)
+            on = np.abs(d).max(axis=2) > tiny
+            if not on.any():
                 continue
-            t, b, l, r = int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
-            rgba = np.empty((b - t, r - l, 4), dtype)
-            rgba[..., :3] = from_unit(rgb[t:b, l:r], dtype)
-            rgba[..., 3] = from_unit(alpha[t:b, l:r], dtype)
-            layers.append({"person": n, "kind": kind, "left": x0 + l, "top": y0 + t, "width": r - l, "height": b - t,
-                           "rgba": rgba})
+            on = cv2.dilate(on.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+            layer = _cut_layer(key, "linearLight", p[key], x0, y0, to_linear_light(d, on, x0, y0, dtype))
+            if layer:
+                layers.append(layer)
+    else:
+        boxes = [b for b in [mended_a.box()] + [adds[key].box() for key in LIVE_KEYS if p[key] > 0] if b is not None]
+        if boxes:
+            x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+            x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+            d = mended.cut(x0, y0, x1, y1, 3) * np.clip(mended_a.cut(x0, y0, x1, y1), 0.0, 1.0)[..., None]
+            for key in LIVE_KEYS:
+                if p[key] > 0:
+                    d += adds[key].cut(x0, y0, x1, y1, 3) * np.float32(p[key] / 100.0)
+            a = (np.abs(d).max(axis=2) > tiny).astype(np.float32)
+            rgba = np.zeros((y1 - y0, x1 - x0, 4), dtype)
+            rgba[..., :3] = from_unit(to_unit(img[y0:y1, x0:x1, :3]) + d, dtype)
+            rgba[..., 3] = from_unit(a, dtype)
+            layer = _cut_layer("retouch", "normal", 100, x0, y0, rgba)
+            if layer:
+                layers.append(layer)
     say(97, "Готово")
     return people, layers
 
 
-def lay_over(img, layers):
-    """The frame with the layers laid over it the way Photoshop lays ordinary layers - for checks and pictures.
-    Returns float32 RGB 0..1."""
+def lay_over(img, layers, opacity=None):
+    """The frame with the layers laid over it the way Photoshop lays them - for checks and pictures. `opacity` may
+    give other opacities than the layers carry, {kind: 0..100} - what moving a slider does. Float32 RGB 0..1."""
     out = to_unit(img[..., :3]).copy()
     for layer in layers:
         t, l = layer["top"], layer["left"]
         b, r = t + layer["height"], l + layer["width"]
-        rgba = to_unit(layer["rgba"])
-        a = rgba[..., 3:4]
-        out[t:b, l:r] = out[t:b, l:r] * (1.0 - a) + rgba[..., :3] * a
+        rgba = layer["rgba"]
+        op = float((opacity or {}).get(layer["kind"], layer.get("opacity", 100))) / 100.0
+        a = to_unit(rgba[..., 3:4]) * op
+        if layer.get("blend", "normal") == "linearLight":
+            mixed = np.clip(out[t:b, l:r] + linear_light_adds(rgba), 0.0, 1.0)
+        else:
+            mixed = to_unit(rgba[..., :3])
+        out[t:b, l:r] = out[t:b, l:r] * (1.0 - a) + mixed * a
     return out
-
