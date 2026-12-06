@@ -419,7 +419,7 @@ function makePanel(opts) {
   swap("const SERVER_START_WAIT_MS = 40000;", "const SERVER_START_WAIT_MS = " + (o.startWait || 1200) + ";");
   swap("const SERVER_START_POLL_MS = 700;", "const SERVER_START_POLL_MS = 60;");
   src += "\n;return { runRetouch, toggleCompare, resetSliders, stopServer, launchServer, probeHealth, isOwn, decodeAnswer, " +
-    "encodePacket, sliderReleased, values, DEFAULTS, LIVE_KEYS, SLIDER_TITLES, " +
+    "encodePacket, sliderReleased, values, DEFAULTS, STANDARD_SET, LIVE_KEYS, SLIDER_TITLES, " +
     "state: () => ({ isBusy, serverOnline, peopleState, compareHidden, liveRefused }) };";
   const make = new Function("require", "document", "window", "fetch", "setTimeout", "setInterval", "clearTimeout", "clearInterval", "console", src);
   const api = make((name) => {
@@ -624,7 +624,7 @@ scenario("the panel starts: version, sliders, the server is only asked", async (
   await p.ready();
   ok(p.els.brandVersion.textContent === "версія " + VERSION, "the version is written under the name", p.els.brandVersion.textContent);
   const shown = Object.keys(p.api.DEFAULTS).map((k) => p.els["val_" + k].textContent).join(" ");
-  ok(shown === "60 50 40 20 30 30 20 30 60 50", "the sliders show the standard values", shown);
+  ok(shown === "60 50 60 вимк. вимк. 30 20 30 60 вимк.", "the sliders show the standard values: the two that take the texture of the skin and the one that takes its light stand at 0", shown);
   ok(p.els.sl_spots.kids[".cv-slider-fill"].style.width === "60%" && p.els.sl_spots.kids[".cv-slider-thumb"].style.left === "60%", "a slider is drawn at its value");
   ok(p.opened.length === 0 && p.ps.commands.length === 0, "nothing is started and Photoshop is not touched at start");
   ok(p.els.srvText.textContent === "Не запущено" && p.els.btnPlay.style.display === "flex" && /запуститься сам/.test(p.status()), "a sleeping server is said plainly", p.status());
@@ -646,7 +646,8 @@ scenario("one person: the layers lie where the server put them", async () => {
     ok(stack(doc) === groupOf(want.answer) && want.answer.layers.length >= 6, `${tag}: one group; in it the mended places at the bottom and a layer for every slider`, stack(doc));
     const laid = want.answer.layers.map((l) => { const mine = layerOf(doc, l.kind); return mine && mine.blendMode === l.blend && mine.opacity === l.opacity; });
     ok(laid.every(Boolean) && layerOf(doc, "defects").blendMode === "normal" && layerOf(doc, "tone").blendMode === "linearLight" &&
-      layerOf(doc, "tone").opacity === 40, `${tag}: a layer of a slider is in Linear Light, and its opacity is the slider's value`,
+      layerOf(doc, "tone").opacity === p.api.DEFAULTS.tone && layerOf(doc, "smooth").opacity === 0,
+    `${tag}: a layer of a slider is in Linear Light, and its opacity is the slider's value - 0 for a slider that stands at 0`,
     allLayers(doc).map((l) => `${l.name.replace(OWN, "")} ${l.blendMode} ${l.opacity}`).join("; "));
     ok(same(p.picture(doc), want.picture) && differing(want.picture, before) > 5000, `${tag}: the document looks exactly as the server's layers make it`,
       `differing numbers: ${differing(p.picture(doc), want.picture)}`);
@@ -726,7 +727,7 @@ scenario("a slider with a layer works at once: it is the opacity of that layer",
     "«Стандартні» puts every layer back in one step and reminds of «Плями»", p.status() + " / " + p.ps.history.slice(stepsNow).join(","));
   p.ps.fail.opacity = true;
   await drag(p, "shine", 250);
-  ok(/не дав змінити шар/.test(p.status()) && p.statusKind().includes("error") && !p.api.state().isBusy && layerOf(doc, "shine").opacity === 30,
+  ok(/не дав змінити шар/.test(p.status()) && p.statusKind().includes("error") && !p.api.state().isBusy && layerOf(doc, "shine").opacity === p.api.DEFAULTS.shine,
     "Photoshop refuses the opacity: said in the status line, nothing half-done", p.status());
   p.ps.fail.opacity = false;
 
@@ -1156,7 +1157,9 @@ scenario("sliders: drag, save, restore", async () => {
   await sleep(30);
   p.dom.fireDocument("mousemove", { clientX: 250 });
   ok(p.api.values.tone === 17, "after the button is released the slider no longer follows the mouse", String(p.api.values.tone));
-  ok(JSON.parse(p.files["sliders.json"]).tone === 17 && Object.keys(JSON.parse(p.files["sliders.json"])).length === 10, "the values are written to the plugin's data folder", p.files["sliders.json"]);
+  ok(JSON.parse(p.files["sliders.json"]).tone === 17 && Object.keys(JSON.parse(p.files["sliders.json"])).length === 11 &&
+    JSON.parse(p.files["sliders.json"]).standard === p.api.STANDARD_SET,
+  "the values are written to the plugin's data folder, with the mark of the standard values they were set under", p.files["sliders.json"]);
   await p.els.sl_tone.fire("mousedown", { clientX: 250, button: 2 });
   ok(p.api.values.tone === 17, "the right mouse button does not move a slider");
 
@@ -1168,20 +1171,30 @@ scenario("sliders: drag, save, restore", async () => {
   ok(sentBodies(q)[0].head.params.tone === 17 && layerOf(doc, "tone").opacity === 17, "…the request carries them, and the layer has that opacity");
   await q.els.btnReset.fire("click");
   await sleep(120);
-  ok(JSON.stringify(q.api.values) === JSON.stringify(q.api.DEFAULTS) && JSON.parse(q.files["sliders.json"]).tone === 40 && q.els.val_tone.textContent === "40" &&
-    layerOf(doc, "tone").opacity === 40, "«Стандартні» puts every slider back, saves that, and the layer follows");
+  ok(JSON.stringify(q.api.values) === JSON.stringify(q.api.DEFAULTS) && JSON.parse(q.files["sliders.json"]).tone === q.api.DEFAULTS.tone &&
+    q.els.val_tone.textContent === String(q.api.DEFAULTS.tone) && layerOf(doc, "tone").opacity === q.api.DEFAULTS.tone,
+  "«Стандартні» puts every slider back, saves that, and the layer follows");
 
-  // a settings file written by version 0.1.0 (seven sliders): the three new ones start at their standard values
-  const old = makePanel({ files: { "sliders.json": JSON.stringify({ spots: 70, hairs: 50, tone: 33, shine: 30, undereye: 30, eyes: 20, teeth: 30 }) } });
+  // Sliders saved by an older version - the very file the owner's panel holds: 0.2.0 wrote its standard values
+  // there, and he judged 0.2.0 by them («текстуру шкіри не зберегло»). They must not come back.
+  const was = { spots: 60, hairs: 50, tone: 40, smooth: 20, shine: 30, undereye: 30, eyes: 20, teeth: 30, body_tone: 60, body_smooth: 50 };
+  const old = makePanel({ files: { "sliders.json": JSON.stringify(was) } });
   await old.ready();
-  ok(old.api.values.tone === 33 && old.api.values.spots === 70 && old.api.values.smooth === 20 && old.api.values.body_tone === 60 && old.api.values.body_smooth === 50,
-    "the settings of 0.1.0 are read, the new sliders start at their standard values", JSON.stringify(old.api.values));
+  await sleep(60);
+  ok(JSON.stringify(old.api.values) === JSON.stringify(old.api.DEFAULTS) && old.els.val_smooth.textContent === "вимк." && old.els.val_shine.textContent === "вимк.",
+    "sliders saved under the standard values of an older version are not restored: the new standard values stand", JSON.stringify(old.api.values));
+  ok(/інші стандартні значення/.test(old.status()) && JSON.parse(old.files["sliders.json"]).standard === old.api.STANDARD_SET &&
+    JSON.parse(old.files["sliders.json"]).shine === 0, "…the status line says so, and the file is written anew with the new mark", old.status());
+  const mine = makePanel({ files: { "sliders.json": JSON.stringify(Object.assign({ standard: old.api.STANDARD_SET }, was, { tone: 33 })) } });
+  await mine.ready();
+  ok(mine.api.values.tone === 33 && mine.api.values.shine === 30 && !/інші стандартні/.test(mine.status()),
+    "sliders saved under THIS set of standard values are restored as they are", JSON.stringify(mine.api.values));
 
-  for (const [name, text] of [["broken", "{not json"], ["of another kind", JSON.stringify({ tone: "many", spots: 1e9, hairs: -5, eyes: null, extra: 1 })]]) {
+  for (const [name, text] of [["broken", "{not json"], ["of another kind", JSON.stringify({ standard: old.api.STANDARD_SET, tone: "many", spots: 1e9, hairs: -5, eyes: null, extra: 1 })]]) {
     const r = makePanel({ files: { "sliders.json": text } });
     await r.ready();
     const v = r.api.values;
-    ok(v.tone === 40 && v.eyes === 20 && Object.keys(v).length === 10 && v.spots >= 0 && v.spots <= 100 && v.hairs >= 0, `a settings file that is ${name} harms nothing`, JSON.stringify(v));
+    ok(v.tone === r.api.DEFAULTS.tone && v.eyes === 20 && Object.keys(v).length === 10 && v.spots >= 0 && v.spots <= 100 && v.hairs >= 0, `a settings file that is ${name} harms nothing`, JSON.stringify(v));
   }
 });
 
@@ -1195,7 +1208,7 @@ scenario("a second press while the first is working is ignored", async () => {
   await p.els.sl_tone.fire("mousedown", { clientX: 250 });
   p.dom.fireDocument("mouseup", {});
   await Promise.all([a, b]);
-  ok(sentBodies(p).length === 1 && stack(doc) === (await expected("one")).stack && p.api.values.tone === 40 && layerOf(doc, "tone").opacity === 40,
+  ok(sentBodies(p).length === 1 && stack(doc) === (await expected("one")).stack && p.api.values.tone === p.api.DEFAULTS.tone && layerOf(doc, "tone").opacity === p.api.DEFAULTS.tone,
     "one request, one group; a slider cannot be moved meanwhile", stack(doc));
 });
 
