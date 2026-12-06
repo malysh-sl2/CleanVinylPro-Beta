@@ -2,12 +2,15 @@
 """A before/after sheet of one frame for the owner: places of the photo as they are and as «Чистий Портрет Pro»
 leaves them.
 
-    python tools/portrait/owner_sheet.py <photo> <sheet.jpg> [row ...]
+    python tools/portrait/owner_sheet.py <photo> <sheet.jpg> [--was <picture> <label>] [row ...]
 
 Without rows the sheet shows every face that was found and the largest piece of body skin, with the standard
 sliders. A row may be given by hand, as  "title|x0,y0,x1,y1|slider=value,slider=value" : the place (px of the
 photo) and the sliders it is shown with - what moving those sliders in the panel would give, for the layers are
 computed once and a slider is the opacity of its layer.
+
+--was: a picture of the same frame to show BETWEEN «before» and «after» - the owner's own result of an earlier
+version, under its label (say «0.2.0»). He sends such pairs; the sheet then answers «what is different now».
 
 Needs the server's libraries and Pillow. The sheet is for showing in the chat (it goes under _local/, never into
 the repository: it is a client's photo).
@@ -50,12 +53,19 @@ def words(p):
 
 def main():
     src, dst = sys.argv[1], sys.argv[2]
+    args = sys.argv[3:]
+    was, was_label = None, ""
+    if args[:1] == ["--was"]:
+        was, was_label = cv2.cvtColor(faces.read_picture(args[1]), cv2.COLOR_BGR2RGB), args[2]
+        args = args[3:]
     bgr = faces.read_picture(src)
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     h, w = rgb.shape[:2]
+    if was is not None and was.shape != rgb.shape:
+        raise SystemExit(f"--was: the picture is {was.shape[1]} x {was.shape[0]}, the photo {w} x {h}")
     people, layers = P.retouch_frame(rgb, faces.FaceFinder(), who=whois.WhoIs())
     rows = []                                              # (title, (x0, y0, x1, y1), {slider: value})
-    for a in sys.argv[3:]:
+    for a in args:
         title, rect, sliders = (a.split("|") + ["", ""])[:3]
         x0, y0, x1, y1 = (int(v) for v in rect.split(","))
         rows.append((title, (x0, y0, x1, y1), {k: float(v) for k, v in (s.split("=") for s in sliders.split(",") if s)}))
@@ -84,13 +94,16 @@ def main():
     f_title, f_sub, f_tag, f_row = (ImageFont.truetype(FONT_B, 30), ImageFont.truetype(FONT, 20),
                                     ImageFont.truetype(FONT_B, 22), ImageFont.truetype(FONT, 21))
     made = []
+    tile_w = TILE_W if was is None else 420
+    tags = ("ДО", "ПІСЛЯ") if was is None else ("ДО", was_label, "ПІСЛЯ")
     for title, (x0, y0, x1, y1), sliders in rows:
-        k = min(TILE_W / float(x1 - x0), MAX_H / float(y1 - y0))
+        k = min(tile_w / float(x1 - x0), MAX_H / float(y1 - y0))
         size = (int(round((x1 - x0) * k)), int(round((y1 - y0) * k)))
-        pics = [Image.fromarray(pic[y0:y1, x0:x1]).resize(size, Image.LANCZOS) for pic in (rgb, after_with(sliders))]
+        shown = (rgb, after_with(sliders)) if was is None else (rgb, was, after_with(sliders))
+        pics = [Image.fromarray(pic[y0:y1, x0:x1]).resize(size, Image.LANCZOS) for pic in shown]
         moved = ", ".join(f"{TITLES.get(key, key)} {int(v)}" for key, v in sliders.items())
         made.append((title, pics, k, moved))
-    width = 2 * TILE_W + 3 * GAP
+    width = len(tags) * tile_w + (len(tags) + 1) * GAP
     head = 96
     height = head + sum(pics[0].height + 44 + 30 + GAP for _, pics, _, _ in made) + 46
     sheet = Image.new("RGB", (width, max(height, 200)), (32, 32, 34))
@@ -100,18 +113,20 @@ def main():
     with open(os.path.join(ROOT, "CleanPortraitPro", "server", "server.py"), encoding="utf-8") as f:
         version = re.search(r'^APP_VERSION = "([^"]+)"', f.read(), re.M).group(1)
     d.text((GAP, 14), f"Чистий Портрет Pro {version} — ваш кадр {name}", font=f_title, fill=(255, 255, 255))
-    d.text((GAP, 56), "Ліворуч — як було, праворуч — після ретуші. Повзунки стандартні, де не сказано інше.", font=f_sub, fill=(200, 200, 204))
+    d.text((GAP, 56), ("Ліворуч — як було, праворуч — після ретуші." if was is None else
+                       f"Ліворуч — як було, посередині — ваш результат «{was_label}», праворуч — тепер.") +
+           " Повзунки стандартні, де не сказано інше.", font=f_sub, fill=(200, 200, 204))
     y = head
     for title, pics, k, moved in made:
         d.text((GAP, y + 8), title, font=f_row, fill=(240, 200, 215))
         y += 44
         x = GAP
-        for pic, tag in zip(pics, ("ДО", "ПІСЛЯ")):
+        for pic, tag in zip(pics, tags):
             sheet.paste(pic, (x, y))
             tw = d.textlength(tag, font=f_tag)
             d.rectangle([x + 10, y + 10, x + 10 + tw + 20, y + 44], fill=(20, 20, 22))
             d.text((x + 20, y + 14), tag, font=f_tag, fill=(255, 255, 255))
-            x += TILE_W + GAP
+            x += tile_w + GAP
         if k > 1.05:
             note = ("Збільшено у %.1f раза." % k).replace(".", ",", 1)
         else:

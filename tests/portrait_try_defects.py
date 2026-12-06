@@ -3,11 +3,13 @@
 Do the checks of «Чистий Портрет Pro» notice a broken program? Each defect below is planted into a COPY of the
 folder CleanPortraitPro (one line changed), the checks are run against the copy, and they must fail.
 
-    python tests/portrait_try_defects.py              every defect (about twenty minutes)
+    python tests/portrait_try_defects.py              every defect (about an hour and a half)
     python tests/portrait_try_defects.py mole group   only the defects whose name has one of these words
 
 Run it with a Python that has the server's libraries; node must be on the PATH for the defects of the panel.
 A defect the checks do NOT notice is reported as MISSED and the exit code is 1.
+Two runs side by side are fine; a third run of the engine checks does not fit into 4 GB (each takes over 1 GB) and
+one of them is killed - reported as KILLED, which is no verdict.
 """
 import os
 import shutil
@@ -180,6 +182,10 @@ def main() -> int:
             fails = [line for line in out.splitlines() if line.startswith("FAIL")]
             if r.returncode == 1 and fails:
                 print(f"noticed  {name}  ->  {fails[0][6:120]}" + (f"  (+{len(fails) - 1} more)" if len(fails) > 1 else ""), flush=True)
+            elif r.returncode < 0:
+                # the checks did not end: something stopped them (out of memory, most likely). That is no verdict.
+                print(f"KILLED   {name}  (the checks were stopped by signal {-r.returncode} - no verdict, run this one again)", flush=True)
+                missed.append(name)
             else:
                 print(f"MISSED   {name}  (exit code {r.returncode}; last line: {(out.strip().splitlines() or [''])[-1][:100]})", flush=True)
                 missed.append(name)
