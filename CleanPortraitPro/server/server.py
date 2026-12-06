@@ -312,6 +312,18 @@ def _idle_watch():
 if __name__ == "__main__":
     import uvicorn
 
+    # Is the port free? Said here in plain words - otherwise the reason is buried in a traceback.
+    import socket
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind(("127.0.0.1", APP_PORT))
+    except OSError:
+        print(f"[ПОМИЛКА] Порт {APP_PORT} зайнятий: або сервер «Чистий Портрет Pro» вже працює, або цей порт узяла "
+              "інша програма. Закрийте її (або перезавантажте комп'ютер) і запустіть ще раз.", flush=True)
+        sys.exit(1)
+    finally:
+        probe.close()
+
     if QUIET:
         threading.Thread(target=_idle_watch, daemon=True).start()
     else:

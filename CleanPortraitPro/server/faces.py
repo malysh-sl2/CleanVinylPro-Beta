@@ -43,6 +43,16 @@ class Face:
         return float(max(np.ptp(self.pts[:, 0]), np.ptp(self.pts[:, 1])))
 
 
+def _file_bytes(path):
+    with open(path, "rb") as f:
+        return np.frombuffer(f.read(), np.uint8)
+
+
+def read_picture(path):
+    """A picture file as BGR 8 bit - read through Python, for the same reason as the models."""
+    return cv2.imdecode(_file_bytes(path), cv2.IMREAD_COLOR)
+
+
 def _sigmoid(v):
     return 1.0 / (1.0 + math.exp(-float(v)))
 
@@ -64,7 +74,13 @@ class FaceFinder:
         for p in (self.yunet_path, self.mesh_path):
             if not os.path.isfile(p):
                 raise FileNotFoundError(p)
-        self._net = cv2.dnn.readNetFromONNX(self.mesh_path)
+        # The files are read by Python and handed over as bytes: OpenCV itself cannot open a file on Windows when a
+        # folder of its path has letters outside the system code page (a folder named in Cyrillic, for one).
+        self._yunet_bytes = _file_bytes(self.yunet_path)
+        try:
+            self._net = cv2.dnn.readNetFromONNX(_file_bytes(self.mesh_path))
+        except (cv2.error, TypeError):
+            self._net = cv2.dnn.readNetFromONNX(self.mesh_path)
         self._out = self._net.getUnconnectedOutLayersNames()
         self._det = None
 
@@ -72,7 +88,11 @@ class FaceFinder:
     def _yunet(self, bgr):
         h, w = bgr.shape[:2]
         if self._det is None:
-            self._det = cv2.FaceDetectorYN.create(self.yunet_path, "", (w, h), 0.6, 0.3, 5000)
+            try:
+                self._det = cv2.FaceDetectorYN.create("onnx", self._yunet_bytes, np.empty(0, np.uint8), (w, h),
+                                                      0.6, 0.3, 5000)
+            except (cv2.error, TypeError):
+                self._det = cv2.FaceDetectorYN.create(self.yunet_path, "", (w, h), 0.6, 0.3, 5000)
         self._det.setInputSize((w, h))
         _, found = self._det.detect(bgr)
         return [] if found is None else [f.astype(np.float32) for f in found]

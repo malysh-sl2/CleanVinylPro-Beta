@@ -1,0 +1,6 @@
+# The libraries of the server of «Чистий Портрет Pro». Nothing here needs a video card.
+# OpenCV: the engine was run with 4.10, 4.14 and 5.1 (the same faces, spots and hairs found with each).
+numpy>=2.0
+opencv-python-headless>=4.10,<6
+fastapi>=0.115
+uvicorn>=0.32
