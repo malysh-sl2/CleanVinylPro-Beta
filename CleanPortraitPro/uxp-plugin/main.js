@@ -545,6 +545,12 @@ async function removeItem(item) {
   }
 }
 
+// Is the blend mode Photoshop reports for a layer the one that was asked for? (Compared as words, whatever their
+// case: a refusal must mean that Photoshop did not take the mode, not that it spells the name another way.)
+function sameMode(got, wanted) {
+  return String(got).toLowerCase() === String(wanted).toLowerCase();
+}
+
 function liveRefusedError() {
   const err = new Error("Photoshop не прийняв для шару режим «Лінійне світло».");
   err.liveRefused = true;
@@ -570,10 +576,10 @@ async function addLayer(doc, name, layer, colorProfile) {
   }
   if (!made) throw new Error("Photoshop не зміг створити новий шар.");
   if (wantLight) {
-    if (made.blendMode !== light) {
+    if (!sameMode(made.blendMode, light)) {
       try { made.blendMode = light; } catch (_) {}
     }
-    if (made.blendMode !== light) {
+    if (!sameMode(made.blendMode, light)) {
       await removeItem(made);
       throw liveRefusedError();
     }

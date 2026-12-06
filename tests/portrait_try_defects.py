@@ -89,7 +89,7 @@ DEFECTS = [
     ("panel: the layers of the sliders are made as ordinary layers (a grey patch over the face)", "uxp-plugin/main.js",
      '  const wantLight = layer.blend === "linearLight";\n', "  const wantLight = false;\n", JS + ["one person"]),
     ("panel: a layer Photoshop left in the ordinary mode is kept (grey over the face)", "uxp-plugin/main.js",
-     "    if (made.blendMode !== light) {\n      await removeItem(made);\n      throw liveRefusedError();\n    }\n", "", JS + ["Linear Light"]),
+     "    if (!sameMode(made.blendMode, light)) {\n      await removeItem(made);\n      throw liveRefusedError();\n    }\n", "", JS + ["Linear Light"]),
     ("panel: a slider does not move its layer", "uxp-plugin/main.js",
      "        todo.forEach(([layer, value]) => { layer.opacity = value; });\n", "", JS + ["works at once"]),
     ("panel: a slider asks the server instead of moving its layer", "uxp-plugin/main.js",

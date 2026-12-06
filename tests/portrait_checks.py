@@ -167,8 +167,12 @@ def body_frame(k=4):
     canvas[y0:y0 + 360, x0:x0 + 360] = patch
     red = (x0 + 420, y0, x0 + 620, y0 + 200)
     canvas[red[1]:red[3], red[0]:red[2]] = (176.0, 22.0, 30.0)
-    warm = (x0 + 420, y0 + 230, x0 + 620, y0 + 360)                                      # the hue of skin, half of its colour
-    canvas[warm[1]:warm[3], warm[0]:warm[2]] = skin_of(region, np.full((130, 200), 0.55, np.float32), colour=0.52)
+    # The hue of skin with half of its colour, and lit: about (169, 155, 145). Its colour lies inside what MAY be
+    # skin and outside what surely is, so only the rule «a fifth of a piece must surely be skin» keeps it out. (A
+    # darker one, as this was at first, has so little colour that the grain alone scatters its hue, and it was
+    # dropped as crumbs: the check passed with that rule switched off.)
+    warm = (x0 + 420, y0 + 230, x0 + 620, y0 + 360)
+    canvas[warm[1]:warm[3], warm[0]:warm[2]] = skin_of(region, np.full((130, 200), 0.80, np.float32), colour=0.53)
     canvas += rng.normal(0, 1.5, canvas.shape)
     frame = np.rint(np.clip(canvas, 0, 255)).astype(np.uint8)
     facts = dict(facts, patch=(x0, y0, x0 + 360, y0 + 360), spots=[(x0 + cx, y0 + cy) for cx, cy in spots],
