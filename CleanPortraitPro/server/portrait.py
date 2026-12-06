@@ -856,6 +856,26 @@ def skin_colour(lab, models):
     return sure, likely
 
 
+def pale_skin_colour(lab, models, between=False):
+    """Which pixels may be skin in a light so strong that it has washed the colour out: the hue of a found face,
+    lighter than it, with a tenth to a half of the colour skin should have there. Pure white has none of it, and a
+    cream wall has all of it - so this alone decides nothing (see FrameSkin). With `between`, also everything from
+    there up to the colour of plain skin, at any lightness: what lies between a glare and the skin around it."""
+    L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
+    c = np.hypot(a, b)
+    hue = np.arctan2(b, a)
+    pale = np.zeros(L.shape, bool)
+    for L0, a0, b0 in models:
+        c0, hue0 = math.hypot(a0, b0), math.atan2(b0, a0)
+        ratio = c / np.maximum(c0 * (L + 16.0) / (L0 + 16.0), 1e-3)
+        dh = np.degrees(np.angle(np.exp(1j * (hue - hue0))))
+        if between:
+            pale |= (L > 6.0) & (np.abs(dh) < 30.0) & (ratio > 0.08) & (ratio < 1.9)
+        else:
+            pale |= (L > L0) & (np.abs(dh) < 30.0) & (ratio > 0.08) & (ratio <= 0.45)
+    return pale
+
+
 class FrameSkin:
     """Where bare skin is in the whole frame, told by the colour of the faces that were found: the frame is looked
     at small, and a piece of it is then cut out exactly at full size (`piece`). No model: a thing of the colour of
@@ -870,6 +890,8 @@ class FrameSkin:
         self.u = float(np.median([r.u for r in good])) if good else 1.0
         self.k = min(1.0, self.WORK / float(max(h, w)))
         self.mask = None
+        self.pale = None
+        self.glare = []                                    # (area, share of its rim that is skin, steepness, taken)
         self.pieces = []                                   # (x0, y0, x1, y1) of each piece of skin, px of the frame
         if not good:
             return
@@ -910,11 +932,63 @@ class FrameSkin:
             if float(sure[yy:yy + bh, x:x + bw][part].mean()) < 0.20:
                 continue                                   # has the hue of skin but not its colour: a warm wall, a floor
             keep[i] = True
-            m = max(2, int(round(8.0 * u)))
-            self.pieces.append((i, max(0, int((x - m) / k)), max(0, int((yy - m) / k)),
-                                min(w, int(math.ceil((x + bw + m) / k))), min(h, int(math.ceil((yy + bh + m) / k)))))
         self.mask = keep[lbl]
         self.labels = np.where(self.mask, lbl, 0)
+        self.pale = np.zeros((sh, sw), bool)
+        if self.mask.any():
+            self._take_glare(to_lab(rgb), zone & (mass < 0.5), u)
+        m = max(2, int(round(8.0 * u)))
+        for i in np.nonzero(keep)[0]:
+            ys, xs = np.nonzero(self.labels == i)
+            x, yy, bw, bh = int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
+            self.pieces.append((int(i), max(0, int((x - m) / k)), max(0, int((yy - m) / k)),
+                                min(w, int(math.ceil((x + bw + m) / k))), min(h, int(math.ceil((yy + bh + m) / k)))))
+
+    def _take_glare(self, lab, where, u):
+        """Skin in a glare: a belly or a shoulder lit so hard that the place is nearly white. By its colour it is not
+        skin - a cream wall has the same - but it LIES IN skin and the skin passes into it without an edge. So a
+        washed-out place is taken for skin when skin is half or more of what surrounds it and the lightness changes
+        slowly across their border; a strap, a window between an arm and the body have an edge there, a wall is not
+        surrounded by skin. (Left out, the glare on a belly stood as a pale band with its grain in skin that was
+        evened and smoothed.) `u` is the unit of the faces in px of this small picture."""
+        pale = pale_skin_colour(lab, self.models) & where & ~self.mask
+        if not pale.any():
+            return
+        ker = np.ones((3, 3), np.uint8)
+        skin = self.mask.copy()                            # as it is before any glare is taken
+        # between plain skin and a glare the colour passes through what is neither; skin reaches a glare through it
+        between = pale_skin_colour(lab, self.models, between=True) & where
+        reach = max(2, int(round(1.5 * u)))
+        grown = skin.copy()
+        for _ in range(reach):
+            grown = (cv2.dilate(grown.astype(np.uint8), ker) > 0) & (between | skin)
+        L = lab[..., 0]
+        steep = np.hypot(cv2.Sobel(L, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(L, cv2.CV_32F, 0, 1, ksize=3)) / 8.0
+        n, lbl, st, _ = cv2.connectedComponentsWithStats(pale.astype(np.uint8), 8)
+        m = reach + 2
+        wide_ker = np.ones((2 * reach + 1, 2 * reach + 1), np.uint8)
+        for i in range(1, n):
+            area = int(st[i, cv2.CC_STAT_AREA])
+            if area < 4:
+                continue
+            x, y, bw, bh = (int(st[i, c]) for c in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP, cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
+            x0, y0, x1, y1 = max(0, x - m), max(0, y - m), min(lbl.shape[1], x + bw + m), min(lbl.shape[0], y + bh + m)
+            part = lbl[y0:y1, x0:x1] == i
+            rim = (cv2.dilate(part.astype(np.uint8), ker) > 0) & ~part
+            at_skin = rim & grown[y0:y1, x0:x1]
+            share = float(at_skin.sum()) / max(1, int(rim.sum()))
+            steepness = float(np.median(steep[y0:y1, x0:x1][at_skin])) if at_skin.any() else 99.0
+            taken = share >= 0.5 and steepness <= 3.0
+            self.glare.append((area, round(share, 2), round(steepness, 2), taken))
+            if taken:
+                wide = cv2.dilate(part.astype(np.uint8), wide_ker) > 0
+                near = self.labels[y0:y1, x0:x1][wide & skin[y0:y1, x0:x1]]
+                if near.size == 0:
+                    continue
+                part = part | (wide & grown[y0:y1, x0:x1] & ~skin[y0:y1, x0:x1])
+                self.labels[y0:y1, x0:x1][part] = int(np.bincount(near).argmax())
+                self.mask[y0:y1, x0:x1][part] = True
+                self.pale[y0:y1, x0:x1][part] = True
 
     def piece(self, lab, x0, y0, u=None, label=None):
         """The skin inside a piece of the frame, at full size and exact to the pixel: `lab` is the Lab picture of that
@@ -940,6 +1014,9 @@ class FrameSkin:
         m = np.float32([[1.0 / k, 0, sx0 / k - x0 + 0.5 / k - 0.5], [0, 1.0 / k, sy0 / k - y0 + 0.5 / k - 0.5]])
         big = cv2.warpAffine(grown, m, (w, h), flags=cv2.INTER_LINEAR, borderValue=0)
         _, likely = skin_colour(lab, self.models)
+        if self.pale[sy0:sy1, sx0:sx1].any():              # skin in a glare, where the frame says there is one
+            glare = cv2.dilate(self.pale[sy0:sy1, sx0:sx1].astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32)
+            likely |= pale_skin_colour(lab, self.models, between=True) & (cv2.warpAffine(glare, m, (w, h), flags=cv2.INTER_LINEAR, borderValue=0) > 0.5)
         fine = ((big > 0.5) & likely).astype(np.float32)
         fine = erode((gauss(fine, 0.5 * u) > 0.6).astype(np.float32), 0.5 * u)
         # A small island that has not the colour of skin but lies IN the skin - a mole, a pale mark, a link of a

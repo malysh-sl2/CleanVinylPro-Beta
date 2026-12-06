@@ -202,6 +202,41 @@ def form_frame(k=4):
     return np.rint(np.clip(img, 0, 255)).astype(np.uint8), dict(facts, crest=(cx, cy), bay=bay)
 
 
+def glare_frame(k=4):
+    """(frame, facts): a face and, under it, a square of skin with three washed-out things of ONE colour - nearly
+    white, a fifth of the colour of skin, about (248, 239, 233):
+
+    a glare      the skin passes into it smoothly and surrounds it - skin lit too hard; it is skin
+    a window     the same colour with a hard edge, enclosed by the skin - a strap, the wall seen between an arm and
+                 the body; it is not skin
+    a wall       the skin passes into it smoothly along one side, but it is not enclosed - a cream wall behind a
+                 shoulder; it is not skin"""
+    one, clean, facts = planted_frame(k)
+    h, w = one.shape[:2]
+    region = P.Region(one, facts["face"])
+    rng = np.random.default_rng(13)
+    canvas = np.full((h + 700, w, 3), 118.0, np.float32)
+    canvas[:h] = one
+    x0, y0, side = 40, h + 100, 560
+    yy, xx = np.mgrid[0:side, 0:side].astype(np.float32)
+    patch = skin_of(region, 0.80 + 0.10 * xx / side)
+    washed = skin_of(region, np.full((side, side), 1.17, np.float32), colour=0.22)
+    gx, gy = 170, 180
+    mix = np.exp(-(((xx - gx) ** 2 + (yy - gy) ** 2) / (2 * 50.0 ** 2)))[..., None]
+    patch = patch * (1.0 - mix) + washed * mix
+    win = (330, 330, 480, 480)
+    patch[win[1]:win[3], win[0]:win[2]] = washed[win[1]:win[3], win[0]:win[2]]
+    ramp = np.clip((xx - (side - 60)) / 60.0, 0.0, 1.0)[..., None]
+    ramp = ramp * ramp * (3.0 - 2.0 * ramp)
+    canvas[y0:y0 + side, x0:x0 + side] = patch * (1.0 - ramp) + washed * ramp
+    wall = (x0 + side, y0, min(w - 20, x0 + side + 400), y0 + side)
+    canvas[wall[1]:wall[3], wall[0]:wall[2]] = washed[0, 0]
+    canvas += rng.normal(0, 1.5, canvas.shape)
+    return np.rint(np.clip(canvas, 0, 255)).astype(np.uint8), dict(
+        facts, patch=(x0, y0, x0 + side, y0 + side), glare=(x0 + gx, y0 + gy),
+        window=(x0 + win[0], y0 + win[1], x0 + win[2], y0 + win[3]), wall=wall)
+
+
 def ear_frame(k=4):
     """(frame, facts): the planted face with skin that goes on BEYOND the oval of its landmarks - a round piece of
     the colour of its skin, a little darker, set against the side of the face as an ear or a neck is - and a quiet
@@ -601,6 +636,24 @@ def check_engine():
           float(f_abs[bay_rim].max()) <= 0.6 and float(f_abs[bay_far].max()) >= 2.0 and float(f_abs[by0:by1, bx0:bx1].max()) == 0.0,
           f"the tone layer adds up to {float(f_abs[bay_rim].max()):.2f} levels within 2 px of the glint, "
           f"{float(f_abs[bay_far].max()):.1f} at 8 to 14 px from it, {float(f_abs[by0:by1, bx0:bx1].max()):.1f} on it")
+
+    # ---- skin in a glare
+    lit, lf = glare_frame()
+    _, ll = P.retouch_frame(lit, finder(), who=who())
+    lit_changed = np.abs(laid(lit, ll, ALL_FULL) - P.to_unit(lit)).max(axis=2) > 0
+    gx0, gy0, gx1, gy1 = lf["patch"]
+    wx0, wy0, wx1, wy1 = lf["window"]
+    ax0, ay0, ax1, ay1 = lf["wall"]
+    in_glare = 100.0 * float(lit_changed[disc(lit.shape, lf["glare"], 30)].mean())
+    in_plain = 100.0 * float(lit_changed[gy0 + 380:gy0 + 520, gx0 + 60:gx0 + 260].mean())
+    in_window = int(lit_changed[wy0 + 40:wy1 - 40, wx0 + 40:wx1 - 40].sum())
+    in_wall = int(lit_changed[ay0 + 40:ay1 - 40, ax0 + 60:ax1 - 20].sum())
+    check("engine: skin in a glare - washed nearly white, the skin passing into it without an edge and lying around it - "
+          "is retouched with the skin around it (left out, it stood as a pale band with its grain on an evened belly); "
+          "the same colour with a hard edge, and the same colour not enclosed by skin, are left alone",
+          in_glare >= 90.0 and in_plain >= 60.0 and in_window == 0 and in_wall == 0,
+          f"changed px: of the glare {in_glare:.0f} %, of plain skin {in_plain:.0f} %, inside the hard-edged window {in_window}, "
+          f"inside the wall {in_wall}")
 
     # ---- two people
     pair = two_faces()
