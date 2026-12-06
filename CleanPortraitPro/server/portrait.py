@@ -37,8 +37,10 @@ NOSE_ALL = [168, 6, 197, 195, 5, 4, 1, 2, 98, 327, 64, 294, 48, 278, 129, 358, 4
             217, 437, 174, 399, 188, 412, 193, 417]
 GLABELLA = [9, 107, 336, 55, 285, 8, 168]
 
-DEFAULTS = {"spots": 60, "hairs": 50, "tone": 40, "smooth": 20, "shine": 30, "undereye": 30, "eyes": 20, "teeth": 30,
-            "body_tone": 60, "body_smooth": 50}
+# The standard values are a retoucher's: clean the skin, keep its texture, keep the light. So the two sliders that
+# take texture away («Гладкість», «Тіло: гладкість») and the one that takes light away («Блиск») stand at 0.
+DEFAULTS = {"spots": 60, "hairs": 50, "tone": 60, "smooth": 0, "shine": 0, "undereye": 30, "eyes": 20, "teeth": 30,
+            "body_tone": 60, "body_smooth": 0}
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)
 
 
@@ -347,8 +349,9 @@ def heal(rgb, mask, clean, u):
 _DEBUG = None           # a developer's hook (tools/portrait): a list here collects the measures of every candidate
 
 
-def _spot_pass(region, k):
-    """One search for small round marks on the skin at the sensitivity k (0..1).
+def _spot_pass(region, k, speck=0.0):
+    """One search for small round marks on the skin at the sensitivity k (0..1). A dark mark smaller than `speck`
+    (in u²) is a speck to be cleaned like any spot; a larger one is a mole.
     Returns (mask of spots, mask of moles, number of spots, number of moles), the masks as uint8 0/1."""
     u, skin = region.u, region.skin_hard
     zero = np.zeros(region.shape, np.uint8)
@@ -388,7 +391,8 @@ def _spot_pass(region, k):
         m = lbl[y:y + bh, x:x + bw] == i
         m_dl, m_da = float(dL[y:y + bh, x:x + bw][m].mean()), float(dA[y:y + bh, x:x + bw][m].mean())
         field = float(Lb[y:y + bh, x:x + bw][m].mean())
-        if m_dl < -max(5.0, 0.18 * field) or (area >= 1.5 * u * u and m_dl < -max(4.0, 0.12 * field) and m_da < 0.8 * t_a):
+        if area >= speck * u * u and (m_dl < -max(5.0, 0.18 * field)
+                                      or (area >= 1.5 * u * u and m_dl < -max(4.0, 0.12 * field) and m_da < 0.8 * t_a)):
             kept[y:y + bh, x:x + bw][m] = 1                # clearly darker than the skin: a mole - it stays
             moles += 1
             continue
@@ -431,19 +435,25 @@ def _spot_pass(region, k):
     return out, kept, spots, moles
 
 
+SPECK = 1.0             # u²: a dark mark smaller than this is a speck (about 2 mm across on a real face), not a mole
+
+
 def find_spots(region, strength):
-    """Pimples, red marks and small dark specks on the skin. Moles stay: a mole is dark and not red.
+    """Pimples, red marks and small dark specks on the skin. Moles stay: a mole is dark, not red, and not tiny.
 
     Returns (mask of what to mend, info, mask of the moles that stay). Each place is judged against the skin right
     around it, so shade and blush do not count. The moles are looked for at one fixed sensitivity, whatever the
-    slider says - also when the slider is at 0 - because other effects must know where they are."""
+    slider says - also when the slider is at 0 - because other effects must know where they are. What counts as
+    tiny grows with the slider: at 0 every dark mark is a mole, from the standard 60 on a dark mark under SPECK is
+    cleaned (a retoucher's «чистка» takes the small dark dots and leaves the moles a face is known by)."""
     u = region.u
     k = max(0.0, strength) / 100.0
-    out, kept, spots, moles = _spot_pass(region, max(k, 0.6))
+    speck = SPECK * min(1.0, k / 0.6)
+    out, kept, spots, moles = _spot_pass(region, max(k, 0.6), speck)
     if strength <= 0:
         out, spots = np.zeros(region.shape, np.uint8), 0
     elif k < 0.6:
-        out, _, spots, _ = _spot_pass(region, k)
+        out, _, spots, _ = _spot_pass(region, k, speck)
         out = out & (1 - kept)
     mask = dilate(out.astype(np.float32), 0.45 * u + 0.5) if spots else np.zeros(region.shape, np.float32)
     mole_mask = dilate(kept.astype(np.float32), 0.45 * u + 0.5) if moles else np.zeros(region.shape, np.float32)
@@ -453,6 +463,13 @@ def find_spots(region, strength):
 
 N_DIRS = 12
 FUZZ_MAX = 0.058
+# A thin LIGHT line on the skin is more often relief than hair: the lit ridge of a wrinkle, a gap between the dark
+# hairs of a fringe, a vein. A fair hair in the light is far clearer than those. On the owner's frames the light
+# hairs answered 7.8 to 15.3 times the noise and 0.07 to 0.10 of the lightness of the skin; the relief that was
+# taken for hair at first, 5.1 to 6.5 times and 0.03 to 0.04. So a light line has to answer LIGHT_HAIR times more
+# than a dark one, at least LIGHT_FLOOR of the lightness, and gets no allowance for being long.
+LIGHT_HAIR = 1.3
+LIGHT_FLOOR = 0.05
 
 
 def _line_kernels(sigma_n):
@@ -472,10 +489,16 @@ def _line_kernels(sigma_n):
     return out
 
 
-def _ridges(rel, sigma_n):
-    """(answer, direction index, thin-ridge flag) of the line filter: the answer of the best direction at each
-    pixel, and whether the pixel is the crest of its line (no neighbour across the line answers more)."""
-    resp = np.stack([cv2.filter2D(rel, cv2.CV_32F, kn, borderType=cv2.BORDER_REFLECT) for kn in _line_kernels(sigma_n)])
+def _line_answers(rel, sigma_n):
+    """The answers of the line filter in its twelve directions - positive where a DARK line of that direction runs,
+    negative where a light one does."""
+    return np.stack([cv2.filter2D(rel, cv2.CV_32F, kn, borderType=cv2.BORDER_REFLECT) for kn in _line_kernels(sigma_n)])
+
+
+def _ridges(resp):
+    """(answer, direction index, thin-ridge flag) from the answers of the line filter: the answer of the best
+    direction at each pixel, and whether the pixel is the crest of its line (no neighbour across the line answers
+    more)."""
     idx = resp.argmax(axis=0).astype(np.uint8)
     best = resp.max(axis=0)
     crest = np.zeros(best.shape, bool)
@@ -491,10 +514,11 @@ def _ridges(rel, sigma_n):
 
 
 def _find_hairs(region, strength, dbg=None):
-    """Stray hairs that lie on the skin, as a mask: thin, long, sharp dark lines. A lock, a fringe, a beard, lashes
-    and brows are not stray hairs. The fine relief of the skin answers the same filter in short bits of every
-    direction; a hair is an answer that keeps its direction for a long way. A crease of the skin is long too, but
-    it is wide and soft: it answers a wide filter more than the thin one."""
+    """Stray hairs that lie on the skin, as a mask: thin, long, sharp lines - dark ones on lighter skin, and light
+    ones (fair hair in the light) on darker skin. A lock, a fringe, a beard, lashes and brows are not stray hairs.
+    The fine relief of the skin answers the same filter in short bits of every direction; a hair is an answer that
+    keeps its direction for a long way. A crease of the skin is long too, but it is wide and soft: it answers a wide
+    filter more than the thin one."""
     info = {"hairs": 0}
     if strength <= 0:
         return np.zeros(region.shape, np.float32), info
@@ -506,14 +530,37 @@ def _find_hairs(region, strength, dbg=None):
     y = luma(region.rgb)
     field, _ = ncblur(y, skin, 2.0 * u)
     rel = (y / np.maximum(field, 0.02) - 1.0) * skin
-    s_fine = max(0.7, 0.24 * u)
-    best, idx, crest = _ridges(rel, s_fine)
-    wide = _ridges(rel, 2.6 * s_fine)[0]
-    noise = 1.4826 * float(np.median(np.abs(best[sel] - np.median(best[sel])))) + 1e-6
-    t_lo, t_hi = (3.6 - 1.5 * k) * noise, (7.1 - 3.5 * k) * noise
+    wide_field, _ = ncblur(y, skin, 7.0 * u)
+    band = gauss(y, 1.2 * u) / np.maximum(wide_field, 0.02)
     near = (erode(skin, 1.5 * u) > 0.5) & (region.no_mend < 0.5) & (region.creases < 0.5)
     near &= dilate(region.hairmass, 1.5 * u) < 0.5
     near &= dilate(region.blobs, 1.0 * u) < 0.5            # a mole or a spot is not a piece of a hair
+    s_fine = max(0.7, 0.24 * u)
+    thin, wide = _line_answers(rel, s_fine), _line_answers(rel, 2.6 * s_fine)
+    out = np.zeros(region.shape, np.uint8)
+    for dark in (True, False):
+        # A lock is not stray hairs, it stays: there the hair hides the skin, so the place as a whole is darker
+        # than the skin around it - or, for fair hair in the light, lighter. (A veil of thin hairs over a cheek is
+        # many hairs, but the skin shows through.)
+        lock = (band < 0.87) if dark else (band > 1.15)
+        if not dark:
+            thin, wide = -thin, -wide                      # the same filter, the other way up
+        found, count = _hair_lines(region, thin, wide, near, lock & sel, k, 1.0 if dark else LIGHT_HAIR, dbg if dark else None)
+        out |= found
+        info["hairs"] += count
+    mask = dilate(out.astype(np.float32), 0.12 * u + 1.3)
+    return mask, info
+
+
+def _hair_lines(region, thin_answers, wide_answers, near, lock, k, strict=1.0, dbg=None):
+    """The hairs of one kind (dark, or light) from the answers of the thin and of the wide line filter, turned so
+    that a hair answers above zero. `strict`: how many times clearer than a dark hair a line has to be.
+    Returns (mask uint8, how many)."""
+    u, sel = region.u, region.skin_hard > 0.5
+    best, idx, crest = _ridges(thin_answers)
+    wide = wide_answers.max(axis=0)
+    noise = 1.4826 * float(np.median(np.abs(best[sel] - np.median(best[sel])))) + 1e-6
+    t_lo, t_hi = (3.6 - 1.5 * k) * noise, (7.1 - 3.5 * k) * noise * strict
     thin = crest & (best > t_lo) & near
     run = 8.0 * u                                          # a hair keeps its direction at least this far
     three = np.ones((3, 3), np.uint8)
@@ -531,11 +578,7 @@ def _find_hairs(region, strength, dbg=None):
         good[0] = False
         if good.any():
             lines |= part & good[lbl]
-    # A lock is not stray hairs, it stays: there the hair hides the skin, so the place as a whole is darker than
-    # the skin around it. (A veil of thin hairs over a cheek is many hairs, but the skin shows through.)
-    wide_field, _ = ncblur(y, skin, 7.0 * u)
-    band = gauss(y, 1.2 * u) / np.maximum(wide_field, 0.02)
-    bundle = dilate(((band < 0.87) & sel).astype(np.float32), 1.2 * u) > 0.5
+    bundle = dilate(lock.astype(np.float32), 1.2 * u) > 0.5
     # A place that is all SHORT fine lines - down on a cheek in side light, stubble, the edge of a short haircut -
     # is not a place with a stray hair on it: what looks like a long line there is a chain of short ones.
     fuzz = gauss((thin & ~lines).astype(np.float32), 2.0 * u)
@@ -548,6 +591,7 @@ def _find_hairs(region, strength, dbg=None):
     lines &= ~crowd
     n, lbl, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(lines.astype(np.uint8), three), 8)
     out = np.zeros(region.shape, np.uint8)
+    hairs = 0
     for i in range(1, n):
         x, yy, bw, bh = (int(st[i, c]) for c in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP, cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
         diag = math.hypot(bw, bh)
@@ -564,8 +608,10 @@ def _find_hairs(region, strength, dbg=None):
             dbg.setdefault("comps", []).append((diag / u, peak / noise, ratio, fz, x, yy))
         if fz > FUZZ_MAX:
             continue                                       # the place is fuzzy: down, stubble - not a stray hair
-        if peak < t_hi and not (peak >= 0.75 * t_hi and diag >= 14.0 * u):
-            continue                                       # faint: only a long one is surely a hair
+        if peak < t_hi and not (strict == 1.0 and peak >= 0.75 * t_hi and diag >= 14.0 * u):
+            continue                                       # faint: only a long DARK one is surely a hair
+        if strict > 1.0 and peak < LIGHT_FLOOR:
+            continue                                       # a light line hardly lighter than the skin: relief
         if ratio < 1.3:
             continue                                       # wide and soft: a crease of the skin, not a hair
         if float(region.forehead[yy:yy + bh, x:x + bw][m].mean()) > 0.5:
@@ -576,9 +622,8 @@ def _find_hairs(region, strength, dbg=None):
             if evals[1] > 9.0 * max(evals[0], 1e-6) and abs(main[0] * region.across[0] + main[1] * region.across[1]) > 0.94:
                 continue                                   # straight along the brows: a line of the forehead
         out[yy:yy + bh, x:x + bw][m] = 1
-        info["hairs"] += 1
-    mask = dilate(out.astype(np.float32), 0.12 * u + 1.3)
-    return mask, info
+        hairs += 1
+    return out, hairs
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -604,28 +649,55 @@ def edge_calm(hard, sigma):
     return 1.0 - smoothstep(np.hypot(cx, cy) / float(sigma), 0.25, 0.70)
 
 
+# What a retoucher keeps and what a retoucher cleans is told by SIZE. In u, a hundredth of the face:
+#   texture   under BAND_A            pores, the grain of the skin                        kept («Гладкість» takes it)
+#   relief    BAND_A to BAND_B        bumps, pits, flaky patches, fine red lines          evened: this is the cleaning
+#   blotch    BAND_B to BAND_C        patches of colour; in LIGHTNESS this size is        the colour is evened, the
+#                                     already the light lying on the face                lightness hardly
+#   light     over BAND_C             the light and the shade that model the face         never touched
+BAND_A, BAND_B, BAND_C = 0.30, 1.0, 5.0
+RELIEF = 0.11           # relief: "quiet" is under about a ninth of the lightness of the place (a bump in a glare is
+#                         as many levels as the glare is bright)
+BLOTCH_Y = 0.2          # of the lightness of a blotch only this share may go: the light pattern must stay
+
+
+def _bands(rgb, mask, u):
+    """The skin blurred at the three limits of the bands: (fine, mid, large)."""
+    fine, _ = ncblur(rgb, mask, max(0.7, BAND_A * u))
+    mid, _ = ncblur(rgb, mask, BAND_B * u)
+    large, _ = ncblur(rgb, mask, BAND_C * u)
+    return fine, mid, large
+
+
+def _evening(fine, mid, large, mask, u):
+    """What takes the relief and the blotches of the skin away, at full strength: (for the relief, for the blotches).
+    Each takes the quiet part only: a fold, the rim of a shadow, a mole are loud and keep most of their shape."""
+    relief, blotch = fine - mid, mid - large
+    y_r, y_b = luma(relief), luma(blotch)
+    lim = RELIEF * np.maximum(luma(large), 0.06)
+    d_r = (-lim * np.tanh(y_r / lim))[..., None] - TONE_C * np.tanh((relief - y_r[..., None]) / TONE_C)
+    # Two blurs do not cut a picture cleanly in two: the relief as it is found here still holds a little of the
+    # texture. What is taken away must hold none, so it is itself made as coarse as the limit of the texture.
+    d_r, _ = ncblur(d_r, mask, max(0.7, BAND_A * u))
+    d_b = (-BLOTCH_Y * TONE_Y * np.tanh(y_b / TONE_Y))[..., None] - TONE_C * np.tanh((blotch - y_b[..., None]) / TONE_C)
+    return d_r, d_b
+
+
 def even_tone(rgb, hard, soft, u):
-    """Blotches go, pores stay. The picture is split into three: the large forms (light and shade of the body), the
-    middle (patches of redness, unevenness - a few px to a few tens of px wide) and the fine grain (pores, hairs).
-    Only the middle is turned down, and only its quiet part: a mole, a fold, the edge of a shadow are loud and keep
-    their shape. Nothing is blurred. `hard` is the skin (0 or 1), `soft` the same with a soft rim."""
-    fine, _ = ncblur(rgb, hard, 0.55 * u)
-    large, _ = ncblur(rgb, hard, 5.0 * u)
-    mid = fine - large
-    y_mid = luma(mid)
-    c_mid = mid - y_mid[..., None]                         # the colour part of the middle: redness, sallow patches
-    d_y = -0.75 * TONE_Y * np.tanh(y_mid / TONE_Y)
-    d_c = -TONE_C * np.tanh(c_mid / TONE_C)
-    return (d_y[..., None] + d_c) * (soft * edge_calm(hard, 5.0 * u))[..., None]
+    """The cleaning of the skin as a retoucher does it by dodging and burning: the relief goes - bumps, pits, flaky
+    patches - and the uneven colour; the texture (pores) and the light on the face stay. The texture and the light
+    are not protected by a mask or a guess: they are other SIZES than the ones this takes (the table above), so
+    nothing is blurred. `hard` is the skin (0 or 1), `soft` the same with a soft rim."""
+    d_r, d_b = _evening(*_bands(rgb, hard, u), hard, u)
+    return d_r * (soft * edge_calm(hard, BAND_B * u))[..., None] + d_b * (soft * edge_calm(hard, BAND_C * u))[..., None]
 
 
 def smooth_skin(rgb, hard, soft, u):
-    """Smoothness: the roughness of the skin just above its finest grain - goose-flesh, the fine red lines of a
-    stretched belly, enlarged pores on a close-up - is turned down. The finest grain itself (the noise of the camera,
-    the pores of a small face) stays, so the skin does not turn into plastic; anything loud - a hair, a lash, a
-    mole, an edge - is not grain and keeps its shape."""
+    """Smoothness: the texture itself - pores, the finest grain of the skin - is turned down (its quiet part; a
+    hair, a lash, an edge are loud). A retoucher does not do this, and the standard value is 0: it is here for a
+    skin that has to look powdered."""
     s_lo = max(0.5, 0.14 * u)
-    s_hi = max(1.9 * s_lo, 0.55 * u)
+    s_hi = max(1.9 * s_lo, BAND_A * u)
     a, _ = ncblur(rgb, hard, s_lo)
     b, _ = ncblur(rgb, hard, s_hi)
     return (-SMOOTH_T * np.tanh((a - b) / SMOOTH_T)) * soft[..., None]
@@ -671,6 +743,7 @@ def calm_body(rgb, hard, soft, u):
     # an edge, not a glint: a few bright pixels on the crest of a knuckle do not make it a mole
     sharp &= gauss(sharp.astype(np.float32), 0.5 * u) > 0.12
     known = hard
+    things = None
     if sharp.any():
         # what stands out in the wide band belongs to a sharp thing only beside it: the inside of a large mole
         things = grown(sharp | ((loudness(mid, y_mid) > 1.8) & on_skin & (grown(sharp, 2.0 * u) > 0)), 1.0 * u)
@@ -679,8 +752,10 @@ def calm_body(rgb, hard, soft, u):
         # what is carried on under the thing meets the skin around it without a step
         known = smoothstep(seen, 0.25, 0.5) * hard * smoothstep(gauss(1.0 - things.astype(np.float32), 0.6 * u), 0.5, 0.95)
         y_mid = luma(mid)
-    c_mid = mid - y_mid[..., None]
-    tone = (-0.75 * TONE_Y * np.tanh(y_mid / TONE_Y))[..., None] - TONE_C * np.tanh(c_mid / TONE_C)
+    # the corrections themselves, in the bands of the table above, of the skin without the sharp things
+    seen_skin = hard * (1.0 - things) if sharp.any() else hard
+    d_r, d_b = _evening(*_bands(rgb, seen_skin, u), seen_skin, u)
+    tone = d_r * edge_calm(hard, BAND_B * u)[..., None] + d_b * edge_calm(hard, BAND_C * u)[..., None]
     # the form of the body: where the skin stands out far more than a blotch does, and around that place
     form = smoothstep(loudness(mid, y_mid), 1.3, 2.3) * known
     form = np.clip(gauss(grown(form > 0.5, 1.0 * u).astype(np.float32), 1.5 * u), 0.0, 1.0)
@@ -689,9 +764,12 @@ def calm_body(rgb, hard, soft, u):
     if sharp.any():
         fill, _ = ncblur(tone, known, 1.5 * u)
         tone = tone * known[..., None] + fill * (1.0 - known)[..., None]
-    tone = tone * (soft * edge_calm(hard, 5.0 * u))[..., None]
-    # the smoothness too: the fine part of an edge - the rim of an ear against the temple - is its sharpness
-    smooth = (-SMOOTH_T * np.tanh(small / SMOOTH_T)) * (soft * known * plain)[..., None]
+    tone = tone * soft[..., None]
+    # the smoothness (the texture itself) too: the fine part of an edge - the rim of an ear against the temple - is
+    # its sharpness
+    t_lo, _ = ncblur(rgb, seen_skin, s_lo)
+    t_hi, _ = ncblur(rgb, seen_skin, max(1.9 * s_lo, BAND_A * u))
+    smooth = (-SMOOTH_T * np.tanh((t_lo - t_hi) / SMOOTH_T)) * (soft * known * plain)[..., None]
     return tone, smooth
 
 

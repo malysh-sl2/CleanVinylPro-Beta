@@ -22,7 +22,7 @@ import time
 import traceback
 
 APP_NAME = "cleanportraitpro"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 APP_PORT = 18760
 IDLE_EXIT_SEC = 30 * 60
 SERVER_DIR = os.path.dirname(os.path.abspath(__file__))

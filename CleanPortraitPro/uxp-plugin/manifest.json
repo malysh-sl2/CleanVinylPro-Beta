@@ -1,7 +1,7 @@
 {
   "id": "com.cleanportraitpro.photoshop",
-  "name": "Чистий Портрет Pro 0.2.0",
-  "version": "0.2.0",
+  "name": "Чистий Портрет Pro 0.3.0",
+  "version": "0.3.0",
   "main": "index.html",
   "host": {
     "app": "PS",
@@ -27,7 +27,7 @@
       "type": "panel",
       "id": "cleanPortraitProPanel",
       "label": {
-        "default": "Чистий Портрет Pro 0.2.0"
+        "default": "Чистий Портрет Pro 0.3.0"
       },
       "minimumSize": {
         "width": 240,

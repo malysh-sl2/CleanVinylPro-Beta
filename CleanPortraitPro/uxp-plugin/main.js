@@ -25,7 +25,7 @@ const uxpFs = uxp.storage && uxp.storage.localFileSystem;
 
 const CANDIDATE_URLS = ["http://127.0.0.1:18760", "http://localhost:18760"];
 // The same number as in manifest.json and server.py
-const PLUGIN_VERSION = "0.2.0";
+const PLUGIN_VERSION = "0.3.0";
 const PLUGIN_NAME = "Чистий Портрет Pro";
 const APP_NAME = "cleanportraitpro";
 const LAUNCH_URL = "cleanportrait://start";
@@ -38,7 +38,11 @@ const SERVER_START_POLL_MS = 700;
 
 // The sliders: the keys are the names the server knows; the values here are what a new installation starts with
 const SLIDER_KEYS = ["spots", "hairs", "tone", "smooth", "shine", "undereye", "eyes", "teeth", "body_tone", "body_smooth"];
-const DEFAULTS = { spots: 60, hairs: 50, tone: 40, smooth: 20, shine: 30, undereye: 30, eyes: 20, teeth: 30, body_tone: 60, body_smooth: 50 };
+const DEFAULTS = { spots: 60, hairs: 50, tone: 60, smooth: 0, shine: 0, undereye: 30, eyes: 20, teeth: 30, body_tone: 60, body_smooth: 0 };
+// The version in which the standard values last changed. Sliders saved under another set are NOT restored: the
+// owner judged 0.2.0 by its standard values («текстуру шкіри не зберегло»), and those very values were what his
+// panel had saved.
+const STANDARD_SET = "0.3.0";
 // These have a layer of their own, and work at once; the other two say what to look for, and need the button
 const LIVE_KEYS = ["tone", "smooth", "shine", "undereye", "eyes", "teeth", "body_tone", "body_smooth"];
 const SLIDER_TITLES = {
@@ -185,26 +189,31 @@ function sliderFromClientX(key, clientX) {
 
 // The sliders are kept between sessions in a small file - read and written the way the cleaning plugin keeps its
 // settings. A file that is missing or broken changes nothing: the standard values stay.
+// Returns "restored", or "older" when the file was saved under other standard values (then nothing is taken from it).
 function applySaved(saved) {
-  if (!saved || typeof saved !== "object") return;
+  if (!saved || typeof saved !== "object") return "";
+  if (saved.standard !== STANDARD_SET) return "older";
   SLIDER_KEYS.forEach((key) => {
     if (typeof saved[key] === "number" && Number.isFinite(saved[key])) values[key] = clampValue(saved[key]);
   });
+  return "restored";
 }
 
 async function readSettings() {
   try {
     const folder = await uxpFs.getDataFolder();
     const entry = await folder.getEntry(SETTINGS_FILE);
-    applySaved(JSON.parse(await entry.read()));
-  } catch (_) {}
+    return applySaved(JSON.parse(await entry.read()));
+  } catch (_) {
+    return "";
+  }
 }
 
 async function saveSettings() {
   try {
     const folder = await uxpFs.getDataFolder();
     const file = await folder.createFile(SETTINGS_FILE, { overwrite: true });
-    await file.write(JSON.stringify(currentParams()));
+    await file.write(JSON.stringify(Object.assign({ standard: STANDARD_SET }, currentParams())));
   } catch (_) {}
 }
 
@@ -1042,12 +1051,16 @@ function initEvents() {
   if (version) version.textContent = "версія " + PLUGIN_VERSION;
   SLIDER_KEYS.forEach(showSlider);
   initEvents();
-  await readSettings();
+  const saved = await readSettings();
   SLIDER_KEYS.forEach(showSlider);
   // The panel is loaded together with Photoshop: the server is only asked whether it is there. It is started when
   // the button is pressed, not here.
   const first = await probeHealth();
-  if (!first.ok && !first.info) {
+  if (saved === "older") {
+    setStatus("У цій версії інші стандартні значення: повзунки поставлено на них. «Гладкість» і «Блиск» тепер 0 — " +
+      "текстура шкіри і світло лишаються.", "info");
+    saveSettings();
+  } else if (!first.ok && !first.info) {
     setStatus("Сервер ретуші запуститься сам, коли натиснете «Ретушувати обличчя».", "info");
   }
 })();

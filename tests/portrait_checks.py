@@ -18,6 +18,7 @@ Nothing here opens Photoshop: what the panel does with a document is checked by 
 against a stand-in for Photoshop, and by nobody against Photoshop itself.
 """
 import hashlib
+import math
 import json
 import os
 import shutil
@@ -241,6 +242,54 @@ def glare_frame(k=4):
     return np.rint(np.clip(canvas, 0, 255)).astype(np.uint8), dict(
         facts, patch=(x0, y0, x0 + side, y0 + side), glare=(x0 + gx, y0 + gy),
         window=(x0 + win[0], y0 + win[1], x0 + win[2], y0 + win[3]), wall=wall)
+
+
+def relief_frame(k=4):
+    """(frame, facts): a face and, under it, a square of skin for the three things a retoucher tells apart by size:
+
+    the light     a soft glare 30 levels high and 90 px across (wider than any blotch) - it must STAY
+    the relief    small bumps and pits, 9 levels and 7 px across, twelve on the slope of the glare and twelve on
+                  plain skin - they must GO (in the glare too)
+    the texture   the grain of the skin, 1.5 levels at every pixel - it must STAY"""
+    one, clean, facts = planted_frame(k)
+    h, w = one.shape[:2]
+    region = P.Region(one, facts["face"])
+    rng = np.random.default_rng(17)
+    canvas = np.full((h + 700, w, 3), 118.0, np.float32)
+    canvas[:h] = one
+    x0, y0, side = 40, h + 100, 560
+    yy, xx = np.mgrid[0:side, 0:side].astype(np.float32)
+    patch = skin_of(region, 0.74 + 0.08 * xx / side)
+    glare = (170, 170)
+    patch += (30.0 * np.exp(-(((xx - glare[0]) ** 2 + (yy - glare[1]) ** 2) / (2 * 45.0 ** 2))))[..., None]
+    bumps = []
+    for i in range(12):
+        a = 2 * math.pi * i / 12
+        for cx, cy in ((glare[0] + 60 * math.cos(a), glare[1] + 60 * math.sin(a)), (400 + 60 * math.cos(a), 170 + 60 * math.sin(a))):
+            sign = 1.0 if i % 2 == 0 else -1.0
+            patch += (sign * 9.0 * np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * 3.0 ** 2))))[..., None]
+            bumps.append((x0 + cx, y0 + cy, sign))
+    canvas[y0:y0 + side, x0:x0 + side] = patch
+    canvas += rng.normal(0, 1.5, canvas.shape)
+    return np.rint(np.clip(canvas, 0, 255)).astype(np.uint8), dict(
+        facts, patch=(x0, y0, x0 + side, y0 + side), glare=(x0 + glare[0], y0 + glare[1]), bumps=bumps,
+        plain=(x0 + 300, y0 + 330, x0 + 500, y0 + 500))
+
+
+def shade_frame(k=4):
+    """(frame, facts): the planted face in a low light (0.55 of its lightness) with two more things on it: a LIGHT
+    hair - a fair hair that catches the light - on the cheek that has the mole, and a tiny dark dot on the chin,
+    as dark as the mole and a quarter of its size (the search sees 0.85 u² of it; of the mole, 3.3 u²)."""
+    one, clean, facts = planted_frame(k)
+    u = facts["u"]
+    pts = facts["face"].pts[:, :2]
+    img = one.astype(np.float32) * 0.55
+    dot = pts[175] + np.array([0.0, -2.0]) * u
+    m = np.zeros(img.shape[:2], np.uint8)
+    cv2.circle(m, (int(round(dot[0] * 8)), int(round(dot[1] * 8))), int(round(0.42 * u * 8)), 255, -1, cv2.LINE_AA, 3)
+    img = np.clip(img + cv2.GaussianBlur(m.astype(np.float32) / 255.0, (0, 0), 0.6)[..., None] * np.array((-62, -60, -54), np.float32), 0, 255)
+    img, hair = _hair(img, pts[425] + np.array([10.0, -13.0]) * u, pts[425] + np.array([6.0, 10.0]) * u, 1.5 * u, -0.5)
+    return np.rint(np.clip(img, 0, 255)).astype(np.uint8), dict(facts, light_hair=hair > 0.5, dot=dot)
 
 
 def ear_frame(k=4):
@@ -673,6 +722,84 @@ def check_engine():
           in_glare >= 90.0 and in_plain >= 60.0 and in_window == 0 and in_wall == 0,
           f"changed px: of the glare {in_glare:.0f} %, of plain skin {in_plain:.0f} %, inside the hard-edged window {in_window}, "
           f"inside the wall {in_wall}")
+
+    # ---- what a retoucher cleans and what a retoucher keeps (the owner on 0.2.0: «текстуру шкіри не зберегло, має
+    #      бути світловий малюнок, не замилено, має бути зроблена чистка»)
+    rel, rf = relief_frame()
+    _, rl = P.retouch_frame(rel, finder(), who=who())
+
+    def skin_measures(pic):
+        """Of the relief frame, in levels: (the height of the glare, the bumps in the glare, the bumps on plain
+        skin, the grain)."""
+        y = pic.mean(axis=2) * 255.0
+        g = rf["glare"]
+        height = float(y[disc(y.shape, g, 10)].mean() - y[disc(y.shape, g, 150) & ~disc(y.shape, g, 130)].mean())
+        amp = ([], [])
+        for i, (bx, by, sign) in enumerate(rf["bumps"]):
+            c = (int(round(bx)), int(round(by)))
+            amp[i % 2].append(sign * float(y[disc(y.shape, c, 1.6)].mean() - y[disc(y.shape, c, 12) & ~disc(y.shape, c, 8)].mean()))
+        x0, y0, x1, y1 = rf["plain"]
+        t = y[y0:y1, x0:x1]
+        return height, float(np.mean(amp[0])), float(np.mean(amp[1])), float((t - cv2.GaussianBlur(t, (0, 0), 1.0)).std())
+
+    k0 = skin_measures(P.to_unit(rel))
+    k_std = skin_measures(laid(rel, rl))
+    k_full = skin_measures(laid(rel, rl, {"body_tone": 100, "body_smooth": 0}))
+    k_soft = skin_measures(laid(rel, rl, {"body_tone": 0, "body_smooth": 100}))
+    check("engine: the cleaning is done - the relief of the skin (small bumps and pits) fades, in a glare as on plain "
+          "skin: at the standard values by a quarter and more, at 100 by nearly a half and more",
+          k0[1] > 6 and k0[2] > 6 and max(k_std[1] / k0[1], k_std[2] / k0[2]) < 0.76 and max(k_full[1] / k0[1], k_full[2] / k0[2]) < 0.56,
+          f"bumps of {k0[1]:.1f} levels in the glare: standard {k_std[1]:.1f}, at 100 {k_full[1]:.1f}; of {k0[2]:.1f} on plain skin: "
+          f"{k_std[2]:.1f}, {k_full[2]:.1f}")
+    check("engine: the light stays - a soft glare on the skin keeps its height while the bumps on it go",
+          k0[0] > 25 and k_std[0] > 0.95 * k0[0] and k_full[0] > 0.93 * k0[0],
+          f"the glare is {k0[0]:.1f} levels high; standard {k_std[0]:.1f} ({100 * k_std[0] / k0[0]:.0f} %), "
+          f"with the slider at 100 {k_full[0]:.1f} ({100 * k_full[0] / k0[0]:.0f} %)")
+    check("engine: the texture stays - the grain of the skin is as strong as it was, at the standard values and with the "
+          "tone slider at 100; only the slider «Гладкість» takes it",
+          k_std[3] > 0.97 * k0[3] and k_full[3] > 0.97 * k0[3] and k_soft[3] < 0.90 * k0[3],
+          f"grain {k0[3]:.2f} levels; standard {k_std[3]:.2f}, tone at 100 {k_full[3]:.2f}, smoothness at 100 {k_soft[3]:.2f}")
+    # the brightest patch of the face's skin (its lightness over a few u, not single glints: those are relief)
+    face_region = P.Region(frame, facts["face"])
+    fx0, fy0 = face_region.x0, face_region.y0
+    fh, fw = face_region.shape
+    lit = P.gauss(f_in[fy0:fy0 + fh, fx0:fx0 + fw].mean(axis=2), 2.0 * u) * (P.erode(face_region.skin_hard, 4.0 * u) > 0.5)
+    ly, lx = np.unravel_index(int(lit.argmax()), lit.shape)
+    top_in = float(lit[ly, lx] * 255.0)
+    top_out = float(P.gauss(out[fy0:fy0 + fh, fx0:fx0 + fw].mean(axis=2), 2.0 * u)[ly, lx] * 255.0)
+    check("engine: the standard values take neither the texture nor the light: «Гладкість», «Блиск» and «Тіло: гладкість» "
+          "stand at 0, and the brightest patch of the face stays as bright as it was",
+          P.DEFAULTS["smooth"] == 0 and P.DEFAULTS["shine"] == 0 and P.DEFAULTS["body_smooth"] == 0
+          and by_kind["smooth"]["opacity"] == 0 and by_kind["shine"]["opacity"] == 0 and abs(top_out - top_in) <= 3.5,
+          f"standard values {P.DEFAULTS}; the brightest patch of the face {top_in:.1f} levels, after {top_out:.1f}")
+
+    # ---- a light hair, a tiny dark dot
+    shade, sf = shade_frame()
+    s_in = P.to_unit(shade)
+    hair_l = sf["light_hair"]
+    beside = (cv2.dilate(hair_l.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0) & ~(cv2.dilate(hair_l.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+
+    def stands_out(pic, inner, outer, sign):
+        return sign * float((pic.mean(axis=2)[inner].mean() - pic.mean(axis=2)[outer].mean()) * 255.0)
+
+    dot_in, dot_out = disc(shade.shape, sf["dot"], 0.5 * sf["u"]), disc(shade.shape, sf["dot"], 3.0 * sf["u"]) & ~disc(shade.shape, sf["dot"], 1.8 * sf["u"])
+    mole_in, mole_out = disc(shade.shape, sf["mole"], 0.5 * sf["u"]), disc(shade.shape, sf["mole"], 3.0 * sf["u"]) & ~disc(shade.shape, sf["mole"], 1.8 * sf["u"])
+    sp, sl = P.retouch_frame(shade, finder(), who=who())
+    s_out = laid(shade, sl)
+    _, sl_nohair = P.retouch_frame(shade, finder(), {"hairs": 0}, who=who())
+    sp_nospot, sl_nospot = P.retouch_frame(shade, finder(), {"spots": 0}, who=who())
+    h0, h1, h_off = stands_out(s_in, hair_l, beside, 1), stands_out(s_out, hair_l, beside, 1), stands_out(laid(shade, sl_nohair), hair_l, beside, 1)
+    check("engine: a LIGHT hair on darker skin - a fair hair that catches the light - is mended like a dark one",
+          h0 > 15 and h1 < 0.2 * h0 and h_off > 0.7 * h0,
+          f"lighter than the skin beside it by {h0:.1f} levels, after by {h1:.1f}; with the hair slider at 0 by {h_off:.1f}")
+    d0, d1, d_off = stands_out(s_in, dot_in, dot_out, -1), stands_out(s_out, dot_in, dot_out, -1), stands_out(laid(shade, sl_nospot), dot_in, dot_out, -1)
+    q0, q1 = stands_out(s_in, mole_in, mole_out, -1), stands_out(s_out, mole_in, mole_out, -1)
+    check("engine: a tiny dark dot is cleaned and the mole stays; with the spots slider at 0 the dot is kept like a mole",
+          d0 > 30 and d1 < 0.15 * d0 and d_off > 0.9 * d0 and q0 > 30 and abs(q1 - q0) <= 0.06 * q0
+          and sp_nospot[0]["info"].get("moles_kept", 0) == sp[0]["info"].get("moles_kept", 0) + 1,
+          f"the dot is darker than the skin around by {d0:.1f} levels, after by {d1:.1f}, with the slider at 0 by {d_off:.1f}; "
+          f"the mole by {q0:.1f}, after by {q1:.1f}; moles kept {sp[0]['info'].get('moles_kept')}, with the slider at 0 "
+          f"{sp_nospot[0]['info'].get('moles_kept')}")
 
     # ---- two people
     pair = two_faces()
