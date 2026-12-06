@@ -962,6 +962,16 @@ written here and in the repository.
   body, a layer for every slider so that sliders work at once, who is who and how near, a slider for
   smoothness. Reply #46 answers each point, says how real-time sliders are made, what of «максимум» is
   NOT in it, and asks for the list of his models.
+- **2026-12-06, «продовж»** (about 18:18 UTC by the clock of the sandbox, two hours and a half after
+  his message on 0.1.0; one word; no file). Nothing had reached him yet - no release, no reply: the turn
+  was still looking at his frames with the body sliders at 100. Read as: go on, finish. What it shows:
+  - he waits a long turn out and then asks with ONE word; he does not ask what takes so long;
+  - a turn of that length is at the edge of what he bears. The work was safe (WIP commits, each
+    pushed), but HE had nothing. The last hour went on three things found by looking at his frames at
+    full strength - a knuckle left as a pale patch, a line around a glint, the glare on the belly left
+    as a pale band - and each was worth curing before he saw it. Still: when a turn passes two hours,
+    release what is honest and say what is still being looked at, rather than keep him without a word.
+  Done after it: the last checks, release `cpp-v0.2.0`, reply #46.
 
 ## 2. What is in the repository
 
@@ -1077,17 +1087,19 @@ so nobody is retouched twice. Everything whose name ENDS with « · Чистий
 the groups «Портрет N · Чистий Портрет» of 0.1.0 included. «До / Після» switches the group off and on.
 
 **The way out when Photoshop will not take Linear Light.** After a layer of a slider is made, its blend
-mode is read back; if it is not Linear Light (or making it threw), what was laid in this run is taken
-back, the SAME photo is sent once more with `"live": false`, and the server answers with ONE ordinary
-layer, «Ретуш (усе разом)», holding everything at the sliders' values. The status line then says «Ретуш
-лягла ОДНИМ шаром … повзунки діють після наступного натискання кнопки», and until the panel is loaded
-again every press asks for one layer (`liveRefused`). If he reports that sentence, Linear Light is what
+mode is read back (`sameMode` compares the names as words, whatever their case: a refusal must mean that
+Photoshop did not take the mode, not that it spells the name another way - how his Photoshop spells
+what it reports was never seen); if it is not Linear Light (or making it threw), what was laid in this
+run is taken back, the SAME photo is sent once more with `"live": false`, and the server answers with
+ONE ordinary layer, «Ретуш (усе разом)», holding everything at the sliders' values. The status line then
+says «Ретуш лягла ОДНИМ шаром … повзунки діють після наступного натискання кнопки», and until the panel
+is loaded again every press asks for one layer (`liveRefused`). If he reports that sentence, Linear Light is what
 his Photoshop refused: ask for a screenshot of the Layers panel.
 
-No video card, no model to download, no internet at work: three small models (3.3 MB together, inside
+No video card, no model to download, no internet at work: three small models (3.4 MB together, inside
 the ZIP), everything else is NumPy and OpenCV arithmetic. On the two cores of the sandbox his frames of
 22 MP take 4.5 to 8.5 s (0.1.0: 2.4 to 3.4 s) - the faces about a second each, the skin of the bodies
-1 to 3 s, putting the layers together 2 s. The answer is large: 83 to 95 MB for his frames (a layer of
+1 to 3 s, putting the layers together 2 s. The answer is large: 68 to 95 MB for his frames (a layer of
 the body spans from the neck to the feet; each layer is cut to the box of what it holds). The cleaning
 plugin has been sending 88 MB to his Photoshop, so the size itself is known to pass; 16 bit doubles it.
 
@@ -1127,7 +1139,8 @@ The files:
   will show, FLOAT 0..1 (multiply by 255); `opacity` gives other opacities, i.e. what moving sliders
   does. Inside: `Region` (one face and its masks; `attach` takes in the skin beyond the oval),
   `FrameSkin` (the skin of the whole frame), `Sheet` (a frame-size picture kept as patches),
-  `even_tone`, `smooth_skin`, `calm_body`, `edge_calm`, `to_linear_light` / `linear_light_adds`. Every
+  `even_tone`, `smooth_skin`, `calm_body`, `edge_calm`, `soft_inside`, `pale_skin_colour`,
+  `to_linear_light` / `linear_light_adds`. Every
   length is in `u`, one hundredth of the size of the face (3.2 to 4.7 px on his frames).
 - `server/whois.py` - woman / man / child and an age for a face: the age and gender network of
   face-api.js (MIT), a tiny Xception, run in plain NumPy from the two ORIGINAL files of face-api.js in
@@ -1168,7 +1181,7 @@ The files:
   file is a conversion - the README says so, as the licence asks; face-api.js: MIT, files unchanged).
 - `uxp-plugin/` - `main.js`, `index.html`, `styles.css`, `manifest.json`, `icons/` (drawn by
   `tools/portrait/make_icons.py`). No big window, no preview: the layers in Photoshop are the preview.
-- `install_windows.bat`, `start_server.bat`, `stop_server.bat`, `ІНСТРУКЦІЯ.txt` (101 lines, CRLF).
+- `install_windows.bat`, `start_server.bat`, `stop_server.bat`, `ІНСТРУКЦІЯ.txt` (102 lines, CRLF).
 - `tools/portrait/` - `tfl2onnx_face.py` and `verify_onnx.py` (the landmark model converted from
   Google's `face_landmark.tflite`; against the original 0.0002 px at most), `whois_reference.js`,
   `owner_sheet.py` (a before/after sheet of a frame for the owner; rows may be given by hand as
@@ -1205,21 +1218,58 @@ Release 0.2.0: tag `cpp-v0.2.0`; the ZIP has 40 files (the numbers are in sectio
 `python3 -m venv /tmp/cpenv && /tmp/cpenv/bin/pip install -r CleanPortraitPro/server/requirements.txt`):
 
 ```
-/tmp/cpenv/bin/python tests/portrait_checks.py           # 67 checks, 90 s: engine 38 | http 16 | setup 13
+/tmp/cpenv/bin/python tests/portrait_checks.py           # 67 checks, 100 s: engine 42 | http 16 | setup 9
 /tmp/cpenv/bin/python tests/portrait_checks.py install   # 7 checks: the installer in a copy, with pip
-CPP_PYTHON=/tmp/cpenv/bin/python node tests/portrait_panel.test.js    # 23 scenarios, 169 checks, 75 s
-/tmp/cpenv/bin/python tests/portrait_try_defects.py      # 41 planted defects, each must be noticed; 30 min
+CPP_PYTHON=/tmp/cpenv/bin/python node tests/portrait_panel.test.js    # 23 scenarios, 169 checks, 90 s
+/tmp/cpenv/bin/python tests/portrait_try_defects.py      # 48 planted defects, each must be noticed; 55 min
+/tmp/cpenv/bin/python tests/portrait_try_defects.py engine:   # only the 23 of the engine (27 min); any words
 python3 tools/build_portrait.py --check
 ```
 
-What they stand on. The face is the astronaut's with a pimple, a mole and a hair planted. Two more frames
-are made from it in `portrait_checks.py`: `body_frame` (a square of skin of the colour of that face with
-quiet blotches and a mole; beside it a red square - a dress - and a warm grey one - a wall in warm
-light) and `ear_frame` (skin that goes on beyond the oval of the landmarks, with a blotch lying across
-the oval - **the check of the hard line he saw in 0.1.0**: the blotch must be evened on both sides of
-the oval, with no step). The skin of those two frames is made by `skin_of`, which is the engine's own
-idea of skin (the hue of the face, colour in step with lightness): the checks prove the masks, the
-guards and the layers, NOT that real skin is found - that was looked at on his frames (below).
+The numbers of the release (2026-12-06, the tree of the tag): with OpenCV 4.14 (`/tmp/cpenv`) 67 + 7 checks
+and the 169 of the panel, none failed; with what `requirements.txt` installs (OpenCV 5.1.0, in
+`/tmp/env_req`) the 67 and the 169, none failed, and the `install` group itself installs 5.1 and passes
+the self-test with it. The 48 defects (engine 23, server 6, setup 3, panel 16) were all noticed - but
+NOT in one run: the 41 of the first run noticed 39 (one MISSED, one NOT PLANTED; below), seven came with
+the rules added later, and after the last change of the engine its 23 were run again. The 25 others ran
+on the tree as it was before those engine changes; their files (`server.py`, `setup_env.py`, the `.bat`,
+`main.js`) did not change after it, but for `sameMode` in `main.js`, whose defect was run again.
+
+What the defect runs found - both are lessons, not accidents:
+
+- **MISSED: «a grey wall in warm light is taken for skin»** (the rule «a fifth of a piece must surely be
+  skin» switched off, and all checks passed). The planted wall was too DARK: at 0.55 of the face's
+  lightness its little colour is scattered by the grain (hue ± 20°), so it fell out as crumbs with or
+  without the rule. At 0.80 of the lightness and 0.53 of the colour 94 % of it is taken for skin
+  without the rule and nothing with it. A planted thing has to sit where the rule is the ONLY guard;
+- **MISSED after a new rule: «a mole on the body is not left out when the skin is looked at»**. It had
+  been noticed - until the rule of the form of a body was added: that rule also keeps the evening off a
+  mole, so the mole kept its darkness with the defect in. What the defect really leaves is a RING OF THE
+  OLD TONE around a mole (nothing is evened within 8 px of it). The check for that is a mole planted ON
+  a blotch: the redness taken away 5 to 9 px from the mole against 12 to 16 px. **After every new rule
+  of the engine run ALL its defects again** - a new rule can cover for an old one;
+- NOT PLANTED: a defect of the panel whose line had been edited after the list was written
+  (`sameMode`). The runner says so and counts it as a failure.
+
+What they stand on. The face is the astronaut's with a pimple, a mole and a hair planted. Four more
+frames are made from it in `portrait_checks.py`:
+
+- `body_frame` - a square of skin of the colour of that face with quiet blotches, a mole, and a mole in
+  the middle of a blotch; beside it a red square (a dress) and a warm grey one (a wall in warm light);
+- `ear_frame` - skin that goes on beyond the oval of the landmarks, with a blotch lying across the oval:
+  **the check of the hard line he saw in 0.1.0** - the blotch must be evened on both sides of the oval,
+  with no step;
+- `form_frame` - the body frame with a soft bright ridge (the crest of a knuckle, 26 levels high, a few
+  glints on top) and a notch of pure white coming into the skin from its rim, a quiet blotch at its
+  tip: the crest must be neither evened nor smoothed and the tone around it must change without a
+  step; beside the notch the evening must fade to nothing;
+- `glare_frame` - a square of skin with three things of ONE nearly white colour (248, 239, 233): a
+  glare the skin passes into smoothly and surrounds (skin: must be retouched), a window of that colour
+  with a hard edge (not skin), a wall the skin passes into smoothly but does not surround (not skin).
+
+The skin of those frames is made by `skin_of`, which is the engine's own idea of skin (the hue of the
+face, colour in step with lightness): the checks prove the masks, the guards and the layers, NOT that
+real skin is found - that was looked at on his frames (below).
 
 `portrait_panel.test.js` runs the real `main.js` against the real server and a stand-in for Photoshop
 that is strict where Photoshop is: everything that changes a document throws outside `executeAsModal`,
@@ -1285,11 +1335,36 @@ New in 0.2.0:
   where the light falls off toward the rim it reads the form of the body as a dark patch; how lopsided
   it is can be measured (the distance from the pixel to the middle of the skin the average listens
   to), and the correction fades with it;
-- **the body** (`calm_body`): the same even tone and smoothness, but nothing on a body is mended
-  first, so the loud things (a mole, a red dot, a chain, a hair on a shoulder) are found and the skin
-  is looked at once more WITHOUT them; the thing itself is not touched, and under it the tone of the
-  skin around goes on. Taking only the blurred part of a small red dot away had left a pale ring with
-  the dot in it; gating the correction around it had left an island of untouched skin;
+- **the body** (`calm_body`): the same even tone and smoothness, but nothing on a body is mended first
+  and no landmark says where a nose is. Two kinds of things stand out of the skin too much to be
+  blotches, and they are treated in OPPOSITE ways:
+  - a SHARP thing (a mole, a red dot, a chain, a hair on a shoulder: the fine band over 2.2 of
+    `SMOOTH_T`, and more than a few pixels of it - a glint on a knuckle is not a mole) is found and the
+    skin is looked at once more WITHOUT it; the thing itself is not touched, and under it the tone of
+    the skin around goes on. Taking only the blurred part of a small red dot away had left a pale ring
+    with the dot in it; gating the correction around it had left an island of untouched skin;
+  - a SOFT thing (the crest of a knuckle, a tendon, the fold of an ear, the crease between the
+    breasts: the middle band far above what a blotch has) is the FORM of the body. It is not cut out -
+    it has no edge to hide a seam behind: the tone AND the smoothness are simply applied less and less
+    toward it (`form`, `plain`). Cut out like a mole, the crest of a knuckle of the woman on
+    `0Q5A3534` stood as a pale patch with a hard edge on skin evened flat around it (seen with both
+    body sliders at 100); evened like a blotch, the rim of the boy's ear on `0Q5A0942` went soft;
+- **no correction ends in a step at a rim of the skin** (`soft_inside`): the weight of a correction is
+  next to nothing at every rim of the skin mask - the outline, a hole, a bay - and full from 1.5u
+  inward. A blurred mask does not do that: at a rim it is one half, and beside a small hole much more.
+  On the chest of `0Q5A0942` a glint that has not the colour of skin was such a hole, and the skin
+  evened around it ended in a line. On a face this holds beyond the oval only (`Region.attach`):
+  inside it a correction may stop at a lip or an eyebrow, whose own edge hides it;
+- **skin in a glare** (`FrameSkin._take_glare`, `pale_skin_colour`): a belly or a shoulder lit so hard
+  that it is nearly white has not the colour of skin (a tenth to a half of the colour skin should
+  have there) - a cream wall has the same. It is taken for skin by where it LIES: half or more of
+  its rim is skin, reached through colours that lie between the two and never across an edge, and the
+  colour changes slowly there (under 3 Lab units a pixel of the small picture, lightness and colour
+  together - a forehead against a backdrop of its own lightness is an edge too). On `0Q5A0942` the
+  glare on the belly (frame x 1966…2138, y 2461…2661) had stayed a pale band with its grain while the
+  skin around it was evened; on the chest of `0Q5A3522` four paler places are taken. On nine other
+  frames of his nothing is taken. A first draft took slivers of the grey backdrop beside a forehead on
+  `1.jpg` (it measured the lightness only, and let the skin "reach" across the edge);
 - **smoothness** (`smooth_skin`): the band just above the finest grain (0.14u…0.55u, at least 0.5 px),
   only its quiet part (under about 6 levels). At 100 the belly of `0Q5A0942` loses its fine red lines
   and keeps its form; the finest grain stays;
@@ -1307,10 +1382,15 @@ New in 0.2.0:
   blue dresses, grey walls and floors in warm light were not. NOT seen and to be expected: cloth of
   the colour of skin taken for skin (the pink tulle of `0Q5A3610` could not be tried - no face there);
   skin under coloured light or in deep shade missed (the hand in shade on `2.jpg` is); a piece of skin
-  smaller than 60u² dropped. The proper cure is a model that names body parts - he has such models
-  (Sapiens2 in Retouch Studio) and a video card; it cannot be run in the sandbox;
+  smaller than 60u² dropped; a glare at the RIM of a body, with skin on less than half of its sides,
+  left out (then it stays a pale place with its grain beside evened skin). The proper cure is a model
+  that names body parts - he has such models (Sapiens2 in Retouch Studio) and a video card; it cannot
+  be run in the sandbox;
 - on the body only the tone and the smoothness are evened. Pimples, bruises and scratches are not
-  looked for there; moles, tattoos, jewellery stay;
+  looked for there; moles and jewellery stay (seen on his frames). A TATTOO should stay by the same
+  rules and was never tried - no frame of his has one; he was told so;
+- both body sliders at 100 make a belly as smooth as plastic: the form and the light stay, every trace
+  of the skin's texture goes. That is what 100 means; the standard 60 / 50 looks natural on his frames;
 - at 100 the tone evens the lines of the neck and the blush of a cheek too; a glitter on an eyelid
   turned into an orange dot with «Блиск» at 100 (`0Q5A3522`, the woman) - at the standard 30 it does not;
 - very short hair at a temple (the boy of `0Q5A0942`) counts as skin and is smoothed a little;
@@ -3265,7 +3345,9 @@ cleaning: the last release is 4.24.0, untouched since. The retouch of people, «
 It answers his message on 0.1.0 (section 1, «on 0.1.0»); all about it is in section 2, «The second
 product». What comes next is his report - see «Open questions», the entry on 0.2.0. Reply #46 came with
 a sheet of his frame `0Q5A0942` (the boy's cheek and ear; the belly at the standard sliders and at 100;
-the mother), shown in his viewer and never committed (`tools/portrait/owner_sheet.py`).
+the neck and chest), shown in his viewer and never committed (`tools/portrait/owner_sheet.py`).
+The ZIP of the tag: 40 files, 2,259,024 bytes. The checks and the planted defects of that tree: section 2,
+«The second product», «The numbers of the release».
 
 Before it (reply #45): 0.1.0, tag `cpp-v0.1.0`,
 `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.1.0/CleanPortraitPro.zip` (1,861,655 bytes) -
@@ -4326,9 +4408,10 @@ plugin is built here, in a new folder, the cleaning untouched («If he says «т
   3. the picture - a grey or dull patch over a face would mean a layer in Linear Light is shown as an
      ordinary one; a face one level lighter or darker than its surroundings along the edge of a
      layer would mean his Photoshop rounds 8-bit Linear Light otherwise than the stand-in (128);
-  4. the time of a press (the answer is 80 to 95 MB now) and the size of the saved PSD;
+  4. the time of a press (the answer is 68 to 95 MB now) and the size of the saved PSD;
   5. the skin of the body on HIS frames - what was taken for skin that is not, what skin was missed;
-     the belly of `0Q5A0942`: enough at the standard 60 / 50, or does he work at 100?
+     the belly of `0Q5A0942`: enough at the standard 60 / 50, or does he work at 100? A pale wall or
+     pale cloth beside skin that got retouched would be the new rule of the glare (section 2);
   6. who is who - right or not; are the softer hands for a man and a child what he wants? The
      numbers (`KIND_FACTORS`, `PLAN_FACTORS`) are the agent's guess: ask for his;
   7. the cheek and the ear of the boy - is the line gone in his eyes?
@@ -5350,7 +5433,26 @@ Of «Чистий Портрет Pro» 0.2.0 (2026-12-06), each cost a wrong pic
 - the alpha of a layer made by `heal` must go with the mended pixels themselves, not with pixels
   already mixed into the photo by that alpha - 0.1.0 applied the soft rim twice;
 - a centre of mass does not prove where a layer lies (what the layer of the eyes adds is not
-  symmetric); the fit of what it adds against the detail of the photo, at shifts of a pixel, does.
+  symmetric); the fit of what it adds against the detail of the photo, at shifts of a pixel, does;
+- **look at his frames with every slider at 100 before a release.** At the standard values the three
+  faults of the last hour were there and too faint to see: the knuckle cut out like a mole, the line
+  around a glint, the glare left out on the belly. `/tmp/w40/look3.py` did it (it is gone with the
+  sandbox; ten lines): `retouch_frame`, `lay_over(rgb, layers, {k: 100 for k in LIVE_KEYS})`, then crops
+  of every piece of bare skin at full size, before beside after;
+- to see WHY a place looks wrong on a body, print what each layer adds there (`linear_light_adds` of
+  the layer, cut to the place, grey = nothing, times 6) and the masks of `calm_body` beside it. The
+  pale patch on the knuckle was the hole of the `things` mask; the line on the chest was the rim of
+  the skin mask around a glint;
+- a blurred mask (`gauss(hard) * hard`) is ONE HALF at a rim, not zero: a correction weighted by it
+  ends in a step wherever the rim lies in smooth skin. `soft_inside` (a distance from the rim) is zero
+  there;
+- "how steep is the border" measured on the lightness alone calls a forehead against a backdrop of its
+  own lightness no edge. Measure it in Lab, lightness and colour together;
+- the planted-defect runner copies the program for EACH defect when it plants it: an edit of the
+  engine or of the checks in the middle of a run is in every later defect. Do not edit files under
+  `CleanPortraitPro/` or `tests/portrait_checks.py` while it runs, or run it again afterwards;
+- `cut -c1-118` counts BYTES: a line with Cyrillic comes out shorter and looks cut in the middle of a
+  word. Print lines with Python when the text matters.
 
 - **`read_file` can show the picture it showed before when the path is the same** (2026-12-06, seen
   once for certain: the file on disk was new - other size, other checksum - and the picture was the
