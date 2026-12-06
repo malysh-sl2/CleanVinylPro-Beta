@@ -299,34 +299,41 @@ async def shutdown():
     return {"ok": True}
 
 
-def _idle_watch():
+def _idle_watch(limit: float = IDLE_EXIT_SEC, period: float = 30.0):
     """A server started without a window is seen by nobody: it leaves by itself when nobody has needed it for a
     while. The panel starts it again when the button is pressed."""
     while True:
-        time.sleep(30)
-        if BUSY[0] == 0 and time.monotonic() - LAST_USED[0] > IDLE_EXIT_SEC:
-            print(f"[idle] {IDLE_EXIT_SEC // 60} хв без роботи: сервер зупиняється.", flush=True)
+        time.sleep(period)
+        if BUSY[0] == 0 and time.monotonic() - LAST_USED[0] > limit:
+            print(f"[idle] {limit / 60:.0f} хв без роботи: сервер зупиняється.", flush=True)
             os._exit(0)
 
 
 if __name__ == "__main__":
     import uvicorn
 
+    # (tests/portrait_checks.py runs the server on another port and with a short idle time; nothing else sets these)
+    port = int(os.environ.get("CLEAN_PORTRAIT_TEST_PORT") or APP_PORT)
+    idle = os.environ.get("CLEAN_PORTRAIT_TEST_IDLE")
+
     # Is the port free? Said here in plain words - otherwise the reason is buried in a traceback.
     import socket
     probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if sys.platform != "win32":      # (elsewhere a port stays "taken" for a minute after its server has left)
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
-        probe.bind(("127.0.0.1", APP_PORT))
+        probe.bind(("127.0.0.1", port))
     except OSError:
-        print(f"[ПОМИЛКА] Порт {APP_PORT} зайнятий: або сервер «Чистий Портрет Pro» вже працює, або цей порт узяла "
+        print(f"[ПОМИЛКА] Порт {port} зайнятий: або сервер «Чистий Портрет Pro» вже працює, або цей порт узяла "
               "інша програма. Закрийте її (або перезавантажте комп'ютер) і запустіть ще раз.", flush=True)
         sys.exit(1)
     finally:
         probe.close()
 
     if QUIET:
-        threading.Thread(target=_idle_watch, daemon=True).start()
+        watch = (float(idle), float(idle) / 4.0) if idle else (IDLE_EXIT_SEC, 30.0)
+        threading.Thread(target=_idle_watch, args=watch, daemon=True).start()
     else:
-        print(f"Чистий Портрет Pro {APP_VERSION}: сервер працює на http://127.0.0.1:{APP_PORT}", flush=True)
+        print(f"Чистий Портрет Pro {APP_VERSION}: сервер працює на http://127.0.0.1:{port}", flush=True)
         print("Це вікно можна згорнути, але не закривайте його, поки працюєте у Photoshop.", flush=True)
-    uvicorn.run(app, host="127.0.0.1", port=APP_PORT, log_level="warning", access_log=False)
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)

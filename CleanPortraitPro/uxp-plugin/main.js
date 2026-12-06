@@ -309,11 +309,8 @@ async function probeHealth() {
       serverOnline = !!info.ok;
       if (info.ok) {
         hideErrorCard();
-        setPill("ok", "Готовий");
-        if (info.version && info.version !== PLUGIN_VERSION) {
-          setStatus(`Працює сервер версії ${info.version}, а панель — версії ${PLUGIN_VERSION}. Натисніть ` +
-            "«Зупинити сервер» унизу панелі, а потім «Ретушувати обличчя» — запуститься потрібний.", "error");
-        }
+        // (a server left running by another version of the program is replaced when the button is pressed)
+        setPill("ok", info.version === PLUGIN_VERSION ? "Готовий" : "Версія " + info.version);
       } else {
         setPill("off", "Помилка");
         showErrorCard("Сервер запущено, але він не може працювати: " + escapeHtml(info.error || "невідома причина") +
@@ -350,11 +347,12 @@ async function launchServer() {
     const startedAt = Date.now();
     while (Date.now() - startedAt < SERVER_START_WAIT_MS) {
       await delayMs(SERVER_START_POLL_MS);
-      setPill("loading", "Старт...");
       const res = await probeHealth();
       if (res.ok) return true;
       if (res.info) return false;                        // it answers, and says that it cannot work
+      setPill("loading", "Старт...");                    // (the probe has just written "not running")
     }
+    setPill("off", "Не запущено");
     showErrorCard(SERVER_OFF_HTML + (said ? "<br/>Photoshop відповів на спробу запуску: " + escapeHtml(said) : ""));
     return false;
   })();
@@ -365,8 +363,23 @@ async function launchServer() {
   }
 }
 
+// The server this panel can work with: of the same version. One left running by another version of the program
+// (after an update) is asked to leave, and the right one is started in its place.
 async function ensureServer() {
-  const res = await probeHealth();
+  let res = await probeHealth();
+  if (res.ok && res.info.version !== PLUGIN_VERSION) {
+    setStatus(`Працює сервер версії ${res.info.version}, а панель — версії ${PLUGIN_VERSION}: перезапускаю сервер...`, "info");
+    try {
+      await fetchLimited(SERVER_URL + "/shutdown", { method: "POST" }, HEALTH_LIMIT_MS);
+    } catch (_) {}
+    await delayMs(SERVER_START_POLL_MS);
+    res = await probeHealth();
+    if (res.ok && res.info.version !== PLUGIN_VERSION) {
+      setStatus(`Сервер версії ${res.info.version} не зупинився, а панель — версії ${PLUGIN_VERSION}. Закрийте вікно ` +
+        "сервера (або запустіть stop_server.bat у папці програми) і натисніть кнопку ще раз.", "error");
+      return false;
+    }
+  }
   if (res.ok) return true;
   if (res.info) return false;
   setStatus("Запускаю сервер ретуші...", "info");
@@ -640,7 +653,10 @@ async function runRetouch() {
     setProgress(3, "Перевіряю сервер...");
     const ready = await ensureServer();
     if (!ready) {
-      setStatus("Сервер ретуші не запустився — дивіться червону картку вгорі.", "error");
+      const said = el("statusBox");
+      if (!said || said.className.indexOf("error") < 0) {
+        setStatus("Сервер ретуші не запустився — дивіться червону картку вгорі панелі.", "error");
+      }
       return;
     }
     if (!app.activeDocument || app.activeDocument.id !== doc.id) {
@@ -706,7 +722,10 @@ async function runRetouch() {
     rememberPeople(doc.id, people);
     compareHidden = false;
     const btn = el("btnCompare");
-    if (btn) btn.classList.remove("active");
+    if (btn) {
+      btn.classList.remove("active");
+      btn.textContent = "До / Після";
+    }
     const sec = ((Date.now() - startedAt) / 1000).toFixed(1).replace(".", ",");
     const told = people.filter((p) => p.done).map(personSummary).join("; ");
     if (done.length === 0) {

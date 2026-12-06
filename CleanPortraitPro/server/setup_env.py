@@ -50,7 +50,8 @@ def server_facts():
         text = f.read()
     version = re.search(r'^APP_VERSION = "([^"]+)"', text, re.M).group(1)
     port = int(re.search(r"^APP_PORT = (\d+)", text, re.M).group(1))
-    return version, port
+    # (tests/portrait_checks.py runs the server on another port; nothing else sets this)
+    return version, int(os.environ.get("CLEAN_PORTRAIT_TEST_PORT") or port)
 
 
 def child_env() -> dict:
@@ -100,6 +101,8 @@ def port_taken() -> bool:
     import socket
     _, port = server_facts()
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if not IS_WIN:                   # (elsewhere a port stays "taken" for a minute after its server has left)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         s.bind(("127.0.0.1", port))
         return False
