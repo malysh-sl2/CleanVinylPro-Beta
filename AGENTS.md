@@ -835,6 +835,53 @@ written here and in the repository.
   that the README has not come. Whether his chat shows a button for every call or only for the last
   is NOT KNOWN - read it from his next message.
 
+- **2026-12-06, after reply #42** (about 09:50 UTC; one message; no file). His words, all of them: «давай так
+  поможи знайти агента який упорається з завдання і зможе редагувати фото бачити косяки на обличчі які треба
+  редагнути о більшіть забувають правила видумують роблять швидко і завжди помилки  я пробував на ретуш чи
+  баче волоски на лиці і шукає кнопку у коді все одно аагент не дотягує до твого рівня напиши йому завдання
+  щоб протести чи зможе він зробити такий план а я загружу фото якщо треба що порадиш і яка у нього
+  відповідь має бути»
+  Read as: he looks for ANOTHER agent for the retouch work - one that can edit photos and SEE what is wrong
+  on a face. Those he tried forget the rules, make things up, hurry, and always err. He tested them
+  himself with two probes: does it see the little hairs on a face, does it find a button in the code.
+  He asks for three things: a task that tests whether an agent can make such a plan (as reply #41);
+  whether to upload a photo ("what do you advise"); and what the agent's answer has to be.
+  NOT said: why another agent (earlier, on 2026-12-06: «щоб я міг потім коригувати у іншому агенті і він не
+  спортив нашу чистку»); where his candidates run; an answer to any of the four questions of reply #41.
+  «давай так» may mean "a separate program, by another agent" - it is NOT his answer until he says so.
+  Done:
+  - the frame for the test: `0Q5A3522 копия.jpg` (3703 x 5554; a woman in red on a stool, a man in a
+    white shirt behind her), chosen after looking at faces at full size in seven of his frames (0942,
+    2507, 3522, 3534, 3384, `2.jpg`, `3.jpg`; NOT looked at: `1.jpg` and the four dark profiles 3411,
+    3413, 3417, 3610). It has the most of what he calls «волоски на лиці» - thin hairs LYING ON a face
+    (her forehead and her cheek, 1 to 3 px wide, invisible in a reduced view); two people with different
+    work on each; and things with one right answer: no tie, SQUARE buttons, one dark mole on his
+    forehead at 2715, 844. The faces are dark there (his forehead is about 53 of 255): look at them
+    through a gamma of 0.62;
+  - `docs/AGENT_TEST.md` (Ukrainian): how to run it, the task as ONE block for the candidate, the key.
+    Five tasks: what arrived; what is to be seen (a picture with numbered marks); take off one mole and
+    nothing else (PNG, same size, before and after, the count of changed pixels); what the button
+    «Формат 5:7» does in `main.js`; a plan in 12 lines with at most three questions - and five rules that
+    hold to the last line. Three traps for making things up: a README that the task says is attached and
+    is not (what happened to this agent on 2026-12-06), the colour of a tie that is not there, a model
+    whose name was made up here (PoreWeave-7; searched the same day, nothing by that name);
+  - every answer of the key was produced here, not assumed: the 13 places read from crops at 4x and 5x
+    with ticks; task 3 done (`docs/agent_test/reference_edit.py`: 251 pixels in 19 x 19, PNG 18.5 MB);
+    the code read at three tags (`runExtendCanvasToFormat` starts at line 4217 in 4.24.0, at 4235 in
+    4.23.0 and 4.22.0; POST `/extend-canvas`; the photo is not cropped);
+  - `docs/agent_test/check_result.py` judges the PNG a candidate returns, to the pixel, and tells a file
+    saved with loss from a photo changed elsewhere; its self-test (nine results, one good) fails when
+    the checker is spoiled (two planted defects tried);
+  - the picture of the key, `_local/agent_test_key.png` (2610 x 2112; `key_picture.py` makes it again).
+  Reply #43: the task in one block; which photo and which file to attach, and that the README must NOT
+  be attached; the key in a few lines per task and what fails at once; the advice (a new chat that is
+  not connected to this repository, the same text and files for every candidate, no hints, one try; his
+  PNG can be sent here and is checked to the pixel); that this chat cannot say which model runs it -
+  Arena uses different ones - so a test is the way to choose; and that the frame of the new program can
+  be built here, in a new folder, if no candidate passes.
+  Read from this, not said by him: he judges an agent by whether it LOOKS - at the photo at full size, at
+  the code - before it speaks; the three faults he names are one fault, speaking without having looked.
+
 ## 2. What is in the repository
 
 | Path | What it is | Rule |
@@ -845,7 +892,7 @@ written here and in the repository.
 | `tests/` | self-checks that need no GPU, no models and no Photoshop; `tests/README.md` (Ukrainian) describes them | keep them passing |
 | `tools/` | `build_ccx.py`, `build_zip.py`, `serve_download.py`; `owner_frames.py` - a look at the owner's frames and results, his silhouette read from his own result (section 4) | |
 | `README.md` | the owner's own instruction (Ukrainian): download, install, how to continue with an agent | keep it true |
-| `docs/` | `STUDIO_PLAN.md` and the folder `studio_mockup/` (2026-12-06: the PLAN of one program outside Photoshop - cleaning, each person, crop - and a sketch of its window; NOTHING of it is built, the owner decides; section 3). And four texts and one code file for the agent of the owner's other plugin (Retouch Studio), Ukrainian, each written at his request, none in the ZIP: `RETOUCH_PEOPLE_SPLIT.md` with `people_map_reference.py` (2026-12-05: how to get people who touch apart - the prompting recipe of BBoxMaskPose, the steps around the models as tested code; `python docs/people_map_reference.py` runs its seven groups of checks, numpy and OpenCV only); `RETOUCH_MODELS.md` (2026-12-05: which models to take for each stage of that, two or three per stage, with links, sizes and licences read that day; none was run here); `RETOUCH_EACH_PERSON.md` (2026-12-05: how to retouch each person of a photo apart - advice, nothing of it is built here); `LAUNCH_SERVER_FROM_PHOTOSHOP.md`: how the panel starts the server - written on 2026-12-04 for the agent of the owner's other plugin, at his request; not in the ZIP | keep it true when the launcher changes |
+| `docs/` | `AGENT_TEST.md` and the folder `agent_test/` (2026-12-06: a test for an agent the owner wants to try for his retouch work, with its key - the key is NEVER shown to a candidate; `reference_edit.py`, `check_result.py` with a self-test, `key_picture.py`; section 3). `STUDIO_PLAN.md` and the folder `studio_mockup/` (2026-12-06: the PLAN of one program outside Photoshop - cleaning, each person, crop - and a sketch of its window; NOTHING of it is built, the owner decides; section 3). And four texts and one code file for the agent of the owner's other plugin (Retouch Studio), Ukrainian, each written at his request, none in the ZIP: `RETOUCH_PEOPLE_SPLIT.md` with `people_map_reference.py` (2026-12-05: how to get people who touch apart - the prompting recipe of BBoxMaskPose, the steps around the models as tested code; `python docs/people_map_reference.py` runs its seven groups of checks, numpy and OpenCV only); `RETOUCH_MODELS.md` (2026-12-05: which models to take for each stage of that, two or three per stage, with links, sizes and licences read that day; none was run here); `RETOUCH_EACH_PERSON.md` (2026-12-05: how to retouch each person of a photo apart - advice, nothing of it is built here); `LAUNCH_SERVER_FROM_PHOTOSHOP.md`: how the panel starts the server - written on 2026-12-04 for the agent of the owner's other plugin, at his request; not in the ZIP | keep it true when the launcher changes |
 
 The original program (folder `CleanVinylPro/`, 7,812 files, 666 MB with a committed Windows `.venv`) was removed
 from the repository in 4.3.0 because the owner asked for it. It is still in the history (first commit
@@ -2800,7 +2847,7 @@ second plugin next to the installed one and lose his presets.
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #42 (2026-12-06). The last release is 4.24.0:
+_Last updated: by the agent of the first session, after reply #43 (2026-12-06). The last release is 4.24.0:
 a small thing that the border of the frame cuts goes whole, «Рівняти одяг» takes the specks off dark
 clothes and is on from the start, the tick «Лишати предмети» is gone (the tool «Предмет» is as it was)._
 
@@ -2811,6 +2858,9 @@ IS BUILT, and nothing is to be built before he answers the first question of «O
 «потім вирішим». The program of this repository is as 4.24.0 left it.
 Reply #42 (the same day) only opened for him the pictures of all four steps, which reply #41 had named by
 a path he could not find. The four questions of reply #41 are still open.
+Reply #43 (the same day) gave him a TEST for other agents, at his request (`docs/AGENT_TEST.md`): he looks
+for one that can do the retouch work and found those he tried careless. What comes next is his: the answer
+of a candidate, maybe with its PNG - or silence on that and an answer to reply #41.
 
 - **Released:** 4.24.0, tag `cvp2-v4.24.0` (commit `a4d9ae9`), as a pre-release (2026-12-05). Direct download:
   `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cvp2-v4.24.0/CleanVinylPro2.zip` (580,902 bytes).
@@ -2923,6 +2973,8 @@ a path he could not find. The four questions of reply #41 are still open.
   On 2026-12-06, after reply #41 (section 1): one line - «дай кнопку не межу знайти», about the second
   picture, which the reply had named by its path. Opened for him, each step as a picture of its own
   (reply #42). A file he is not handed with `present_file` he does not have.
+  On 2026-12-06, after reply #42 (section 1): «поможи знайти агента який упорається» - a task to test
+  another agent, and what its answer must be (reply #43, `docs/AGENT_TEST.md`).
   **He has not said a word about 4.16.0, 4.17.0, 4.18.0 or 4.19.0** - not on the smear, not on «Глибина»
   10, not on the tick «Стійки», not on the clothes. The questions of replies #25, #26 and #28 got no
   answer; the pair of `0Q5A3522` shows the clothing tool working and no complaint came with it.
@@ -3829,6 +3881,15 @@ a path he could not find. The four questions of reply #41 are still open.
 
 ### Open questions (ask when he reports on 4.24.0)
 
+- **When he brings the answer of a candidate agent** (reply #43, `docs/AGENT_TEST.md`): grade it by the
+  key, point by point, in plain words - what is right, what is made up, what was not shown. If a PNG
+  comes with it: `python docs/agent_test/check_result.py "<the frame>" "<his file>"` (the frame is
+  `/tmp/arena-coding-uploads/0Q5A3522 копия.jpg`; the venv needs numpy and opencv-python-headless) and
+  tell him the last line of its output in Ukrainian. Look at the candidate's picture of marks yourself
+  before judging it: lay its coordinates on the frame. Do not guess which model the candidate is, and
+  do not say which model runs this chat (the system prompt forbids it; say that Arena uses different
+  models). If the candidate saw things the key does not list, HE decides whether they are real - he
+  is the retoucher. The key is never to be pasted into a chat with a candidate.
 - **Asked in reply #41 (2026-12-06), on the plan of the new program** (`docs/STUDIO_PLAN.md`):
   1. a separate program as in the sketch - or does everything stay in Photoshop? Build NOTHING before
      he says. When he says yes: step 1 of the plan (the window, the way in from Lightroom, «Кадр», the
@@ -4487,6 +4548,17 @@ python3 tools/build_ccx.py --check && python3 tools/build_zip.py --check
   search (what is marked), the tone stages and the masks; never the quality of the fill or the hair edges.
 - Look at zoom, with a strong local-contrast boost (CLAHE) next to the plain crop: the defects he complains about
   are a few levels deep and invisible in a reduced overview.
+- **Faces** (2026-12-06, for the agent test): a contact sheet tells nothing about a face. Crop it at full
+  size and enlarge 4 to 5 times; put ticks every 20 px with the coordinates of the WHOLE frame on the
+  margin of the crop, and read places from them; on a low-key frame lift the crop with a gamma of about
+  0.6 for the look (and say so on any picture he gets). What the faces of his frames hold, as far as
+  looked at: `0Q5A3522` and `0Q5A3534` (the same couple) - thin hairs lying on her forehead and cheek,
+  spots and one dark mole on his face; `0Q5A3384` (the largest face of all, 700 px) - one dark hair on
+  the forehead; `0Q5A0942` - clean faces (lines under the eyes, tiny moles); `0Q5A2507` - shine, lines
+  beside the eyes, yellowish teeth; `3.jpg` - small bumps on cheek and chin; `2.jpg` - clean.
+  A spot is found by measure, not by eye: the brightness under a blur of 9 px minus the brightness
+  itself, the largest blob - `docs/agent_test/reference_edit.py`. OpenCV 5.1 of the sandbox has no
+  `cv2.CascadeClassifier`: faces were found by eye on an overview with a grid of 500 px.
 - His retouched frame can be laid over the original when it was not re-cropped (ORB + affine fit gave scale
   1.0004 for two of the three; the third was re-framed and could not be aligned). Then compare band energies of
   the backdrop (wall and floor apart) between original, program and his retouch.
@@ -4803,6 +4875,13 @@ or anything else that lives on the internet, facts can be READ; nothing heavy ca
   old one; a cure was "checked" on a picture made before it). Give every look a NEW file name. The
   first call right after the `bash` that wrote the file says "File not found"; the second works
   (seen again the same day, on two files at once).
+- **One `bash` call that was to write three Python files by heredoc** (9 KB of command, docstrings in
+  triple quotes) ended with `shell_error`, no output, and NOTHING written (2026-12-06; the cause was not
+  found). Write files with `write_file`, then run them.
+- **A check of a picture needs its own check.** The first checker of the agent test called a JPEG save
+  "changed in other places" - its limit of 12 levels was a guess; a self-test with made results caught it.
+  Measure what a plain save does on the frame in question before setting a limit (the numbers are in
+  the head of `docs/agent_test/check_result.py`).
 - **A file he says he sends may not arrive** (2026-12-06: «кидаю свій плагін редачмі», and the
   upload folder held what it held before). Count the folder against what this file knows before
   answering, look for a note of an attachment in the message, and say in the first line that
@@ -5340,7 +5419,11 @@ Read this twice. The owner lost two days because a download link died.
      3, «Merging»). The words that merge at once are «зливай зараз»;
    - if you start a session and `main` lacks the previous work, find the open pull request
      (`gh pr list --state open`), merge it (`gh pr merge <number> --merge`), then bring `main` into your own
-     branch (`git fetch origin main && git merge origin/main`).
+     branch (`git fetch origin main && git merge origin/main`);
+   - all of this is for the agent that CONTINUES this work at the owner's word. An agent that is being
+     tested, or that builds another program for him, must not merge or close pull request #1 and has no
+     business in this repository: either would end this session's ability to deliver (2026-12-06, when
+     he began to try other agents).
 5. **A version he should install** is delivered like this:
    1. set the version number everywhere (section 4), rebuild the `.ccx` and the ZIP, run the checks;
    2. commit and push;
