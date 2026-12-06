@@ -1101,6 +1101,25 @@ the panel label); `main.js` `PLUGIN_VERSION`; the title of `ІНСТРУКЦІЯ
 `tools/build_portrait.py` refuses to build when the first three disagree, or when the port or the
 start address differ between `server.py`, `manifest.json`, `main.js`, `setup_env.py` and the `.bat`.
 
+**A release** of it goes the way of section 6 with its own names. Build (`python3
+tools/build_portrait.py`), commit, push, and only then:
+
+```bash
+gh release create cpp-vX.Y.Z --target "$(git rev-parse HEAD)" --prerelease \
+  --title "Чистий Портрет Pro — версія X.Y.Z" --notes-file notes.md
+# link for him: https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-vX.Y.Z/CleanPortraitPro.zip
+# the proof - the file under the TAG against the file of the tree:
+SHA=$(gh api repos/malysh-sl2/CleanVinylPro-Beta/git/trees/cpp-vX.Y.Z \
+  --jq '.tree[] | select(.path=="CleanPortraitPro.zip") | .sha')
+gh api repos/malysh-sl2/CleanVinylPro-Beta/git/blobs/$SHA --jq .content | base64 -d | cmp - CleanPortraitPro.zip
+```
+
+Pull request #1 carries both programs: its title names both versions, its first list both folders, and
+the section «Друга програма: «Чистий Портрет Pro» X.Y.Z» stands above the «Версія …» paragraphs of the
+cleaning. Release 0.1.0: tag `cpp-v0.1.0` on commit `8ced01f`; the ZIP has 36 files, 1,861,655 bytes;
+the file under the tag was byte for byte the file of the tree. (The link itself answers with a
+redirect to `raw.githubusercontent.com`, which the sandbox cannot reach - as with the cleaning's.)
+
 **The checks** (none needs Photoshop; the Python must have the server's libraries - in the sandbox
 `python3 -m venv /tmp/cpenv && /tmp/cpenv/bin/pip install -r CleanPortraitPro/server/requirements.txt`):
 
@@ -3122,7 +3141,8 @@ cleaning: the last release is 4.24.0, untouched since. The retouch of faces, «�
 release 0.1.0, the first, sent with reply #45 - nothing of it has run in Photoshop._
 
 **The newest thing (reply #45): «Чистий Портрет Pro» 0.1.0**, tag `cpp-v0.1.0`, a pre-release:
-`https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.1.0/CleanPortraitPro.zip`. All about it is in
+`https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.1.0/CleanPortraitPro.zip` (1,861,655 bytes).
+All about it is in
 section 2, «The second product». He asked for it with a link to Retouch Studio (section 1, «after reply
 #44»). What comes next is his report - see «Open questions», the first entry. Until it comes, do not
 tune the engine further: the next facts are in his Photoshop, not here.
