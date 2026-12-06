@@ -30,8 +30,12 @@ LID_LOW_L = [263, 249, 390, 373, 374, 380, 381, 382, 362]
 NOSTRILS = [64, 98, 97, 2, 326, 327, 294, 290, 60]           # the bottom of the nose, wing to wing
 UNDER_R = [226, 25, 110, 24, 23, 22, 26, 112, 243, 245, 128, 121, 120, 119, 118, 117, 111, 35]     # under the right eye
 UNDER_L = [446, 255, 339, 254, 253, 252, 256, 341, 463, 465, 357, 350, 349, 348, 347, 346, 340, 265]
+NOSE_WINGS = [64, 48, 49, 129, 98, 294, 278, 279, 358, 327]
+NOSE_ALL = [168, 6, 197, 195, 5, 4, 1, 2, 98, 327, 64, 294, 48, 278, 129, 358, 49, 279, 198, 420, 131, 360, 114, 343,
+            217, 437, 174, 399, 188, 412, 193, 417]
+GLABELLA = [9, 107, 336, 55, 285, 8, 168]
 
-DEFAULTS = {"spots": 60, "hairs": 60, "tone": 40, "shine": 30, "undereye": 30, "eyes": 20, "teeth": 30}
+DEFAULTS = {"spots": 60, "hairs": 50, "tone": 40, "shine": 30, "undereye": 30, "eyes": 20, "teeth": 30}
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)
 
 
@@ -109,9 +113,21 @@ class Region:
     def loop(self, idx):
         return self.pts[idx]
 
+    def _oval_to_hairline(self):
+        """The landmarks end in the middle of the forehead. The oval is drawn higher, by 0.3 of the face, and what is
+        hair up there is taken out afterwards by its texture and its darkness."""
+        pts = self.loop(OVAL).copy()
+        up = self.pts[10] - self.pts[152]
+        size = float(np.hypot(*up))
+        up = up / max(1e-6, size)
+        eyes = self.pts[[33, 263]].mean(axis=0)
+        h = (pts - eyes) @ up                              # how far above the eye line each point of the oval is
+        lift_px = 0.30 * size * smoothstep(h / max(1e-6, float(h.max())), 0.0, 1.0)
+        return pts + up[None, :] * lift_px[:, None]
+
     def _masks(self):
         u, sh = self.u, self.shape
-        self.oval = _poly(sh, self.loop(OVAL))
+        self.oval = _poly(sh, self._oval_to_hairline())
         self.eye_l, self.eye_r = _poly(sh, self.loop(EYE_L)), _poly(sh, self.loop(EYE_R))
         self.eyes = np.maximum(self.eye_l, self.eye_r)
         brows = np.maximum(_poly(sh, self.loop(BROW_L)), _poly(sh, self.loop(BROW_R)))
@@ -123,6 +139,33 @@ class Region:
         self.keep = np.maximum.reduce([dilate(self.eyes, 2.6 * u), dilate(brows, 1.8 * u), dilate(self.lips, 1.2 * u),
                                        self.nostrils])
         self.keep = np.minimum(1.0, self.keep)
+        # where nothing is MENDED (spots, hairs), though the tone may still be evened: the lid and the socket up to
+        # the brow, the crease under the eye, the wings of the nose, the rim of the lips. What looks like a spot or
+        # a hair there is a lash, a fold or make-up.
+        sockets = np.zeros(sh, np.float32)
+        for eye, brow in ((EYE_L, BROW_L), (EYE_R, BROW_R)):
+            hull = cv2.convexHull(np.round(self.loop(eye + brow)).astype(np.int32))
+            sockets = np.maximum(sockets, _poly(sh, hull.reshape(-1, 2)))
+        under = np.maximum(_poly(sh, self.loop(UNDER_L)), _poly(sh, self.loop(UNDER_R)))
+        wings = _poly(sh, cv2.convexHull(np.round(self.loop(NOSE_WINGS)).astype(np.int32)).reshape(-1, 2))
+        self.under_eyes = under
+        self.no_mend = np.minimum(1.0, np.maximum.reduce([
+            dilate(sockets, 2.0 * u), dilate(self.eyes, 6.5 * u), dilate(under, 1.5 * u), dilate(self.nostrils, 2.5 * u),
+            dilate(wings, 2.5 * u), dilate(self.lips, 2.2 * u)]))
+        # where a thin dark line is far more often a crease of the skin than a hair: between the brows, the nose and
+        # its sides, the folds from the nose to the corners of the mouth, around the mouth and under the lower lip
+        nose = _poly(sh, cv2.convexHull(np.round(self.loop(NOSE_ALL)).astype(np.int32)).reshape(-1, 2))
+        glab = _poly(sh, cv2.convexHull(np.round(self.loop(GLABELLA)).astype(np.int32)).reshape(-1, 2))
+        folds = np.zeros(sh, np.float32)
+        for a, b in ((129, 61), (358, 291)):
+            p0, p1 = self.pts[a], self.pts[b]
+            p2 = p1 + 0.6 * (p1 - p0)
+            cv2.polylines(folds, [np.round(np.array([p0, p1, p2])).astype(np.int32)], False, 1.0, max(1, int(round(5.0 * u))), cv2.LINE_AA)
+        corners = np.zeros(sh, np.float32)
+        for c in (61, 291):                                # the corners of the mouth: smile lines
+            cv2.circle(corners, tuple(int(round(v)) for v in self.pts[c]), int(round(7.0 * u)), 1.0, -1, cv2.LINE_AA)
+        self.creases = np.minimum(1.0, np.maximum.reduce([dilate(nose, 1.5 * u), dilate(glab, 1.5 * u), folds,
+                                                          dilate(self.lips, 4.5 * u), corners]))
         self._skin()
 
     def _skin(self):
@@ -167,6 +210,7 @@ class Region:
         brow = self.pts[[105, 334, 66, 296]].mean(axis=0)
         yy, xx = np.mgrid[0:self.shape[0], 0:self.shape[1]].astype(np.float32)
         self.forehead = (((xx - brow[0]) * up[0] + (yy - brow[1]) * up[1]) > 0).astype(np.float32) * self.oval
+        self.across = (float(-up[1]), float(up[0]))        # the direction of the brow line
         dark = ((L < 0.55 * self.field_L) & (wsum > 0.02) & (self.forehead > 0.5)).astype(np.uint8)
         dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(u) + 1,) * 2))
         if dark.any():
@@ -183,3 +227,421 @@ class Region:
             face = np.isin(lbl, keep_ids).astype(np.float32)
         self.skin_hard = face
         self.skin = np.clip(gauss(face, 0.6 * u), 0, 1) * face       # soft inside, zero outside
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Mending: spots and stray hairs
+# ----------------------------------------------------------------------------------------------------------------
+def heal(rgb, mask, clean, u):
+    """Mends the pixels of `mask` (0 or 1) from the skin around them.
+
+    The colour comes from the nearest clean skin (`clean`, 0 or 1) on every side; the grain - pores, the noise of the
+    camera - is borrowed from clean skin a little way off, so the mended place is not smoother than its surroundings.
+    Returns the mended picture; outside the feathered mask it equals `rgb` exactly."""
+    hole = (mask > 0.5).astype(np.float32)
+    src = clean * (1.0 - dilate(hole, 1.0))
+    fill = None
+    for sigma in (4.8 * u, 2.4 * u, 1.2 * u, 0.6 * u):                 # coarse first, the finest that has support wins
+        f, wsum = ncblur(rgb, src, sigma)
+        if fill is None:
+            fill = f
+        else:
+            t = smoothstep(wsum, 0.18, 0.32)[..., None]
+            fill = fill * (1.0 - t) + f * t
+    # the grain of clean skin, from several directions; a pixel takes the first source that is clean
+    smooth, _ = ncblur(rgb, clean, 0.7 * u)
+    grain_src = rgb - smooth
+    # grain is small; what is large in this difference is the edge of a shadow or of a nostril, and must not be copied
+    sel = src > 0.5
+    if int(sel.sum()) > 50:
+        lim = 3.0 * 1.4826 * float(np.median(np.abs(grain_src[sel]))) + 1e-4
+        grain_src = np.clip(grain_src, -lim, lim)
+    grain_src = grain_src * src[..., None]
+    grain = np.zeros_like(rgb)
+    have = np.zeros(rgb.shape[:2], np.float32)
+    d = max(3, int(round(2.5 * u)))
+    for dx, dy in ((d, 0), (-d, 0), (0, d), (0, -d), (d, d), (-d, -d), (2 * d, -d), (-2 * d, d)):
+        m = np.float32([[1, 0, dx], [0, 1, dy]])
+        g = cv2.warpAffine(grain_src, m, (rgb.shape[1], rgb.shape[0]), flags=cv2.INTER_NEAREST, borderValue=0)
+        ok = cv2.warpAffine(src, m, (rgb.shape[1], rgb.shape[0]), flags=cv2.INTER_NEAREST, borderValue=0)
+        take = ok * (1.0 - have)
+        grain += g * take[..., None]
+        have = np.maximum(have, ok)
+        if float((hole * (1.0 - have)).sum()) < 1.0:
+            break
+    soft = np.clip(gauss(dilate(hole, 1.0), 0.8) * 1.5 - 0.1, 0.0, 1.0)[..., None]
+    return rgb * (1.0 - soft) + (fill + grain) * soft, soft[..., 0]
+
+
+def find_spots(region, strength):
+    """Pimples, red marks and small dark specks on the skin, as a mask. Moles stay: a mole is dark and not red.
+
+    Each place is judged against the skin right around it, so shade and blush do not count."""
+    if strength <= 0:
+        return np.zeros(region.shape, np.float32), {"spots": 0, "moles_kept": 0}
+    u, skin = region.u, region.skin_hard
+    L, a = region.lab[..., 0], region.lab[..., 1]
+    k = strength / 100.0
+    Ls, _ = ncblur(L, skin, 0.35 * u)
+    As, _ = ncblur(a, skin, 0.35 * u)
+    Lb, _ = ncblur(L, skin, 2.5 * u)
+    Ab, _ = ncblur(a, skin, 2.5 * u)
+    dL, dA = (Ls - Lb) * skin, (As - Ab) * skin
+    sel = skin > 0.5
+    if int(sel.sum()) < 400:
+        return np.zeros(region.shape, np.float32), {"spots": 0, "moles_kept": 0}
+    sL = 1.4826 * float(np.median(np.abs(dL[sel] - np.median(dL[sel])))) + 1e-3
+    sA = 1.4826 * float(np.median(np.abs(dA[sel] - np.median(dA[sel])))) + 1e-3
+    t_a = max(1.4, (4.5 - 2.5 * k) * sA)                   # how much redder than the skin around
+    t_l = max(1.6, (5.0 - 2.5 * k) * sL)                   # how much darker
+    red, dark = dA > t_a, dL < -t_l
+    # not at the rim of the skin and not beside hair: the tips of a fringe look like dark spots
+    inner = (erode(skin, 1.5 * u) > 0.5) & (dilate(region.hairmass, 2.5 * u) < 0.5)
+    cand = ((red | dark) & inner & (region.no_mend < 0.5)).astype(np.uint8)
+    cand = cv2.morphologyEx(cand, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    n, lbl, st, _ = cv2.connectedComponentsWithStats(cand, 8)
+    out = np.zeros(region.shape, np.uint8)
+    a_min, a_max = 0.5 * u * u, 70.0 * u * u               # from a speck to a big pimple; a blotch is not a spot
+    spots = moles = 0
+    for i in range(1, n):
+        area = int(st[i, cv2.CC_STAT_AREA])
+        if area < a_min or area > a_max:
+            continue
+        bw, bh = int(st[i, cv2.CC_STAT_WIDTH]), int(st[i, cv2.CC_STAT_HEIGHT])
+        if max(bw, bh) > 3.0 * min(bw, bh) or area < 0.38 * bw * bh:
+            continue                                       # long or ragged: a hair, a crease - not a spot
+        x, y = int(st[i, cv2.CC_STAT_LEFT]), int(st[i, cv2.CC_STAT_TOP])
+        m = lbl[y:y + bh, x:x + bw] == i
+        m_dl, m_da = float(dL[y:y + bh, x:x + bw][m].mean()), float(dA[y:y + bh, x:x + bw][m].mean())
+        field = float(Lb[y:y + bh, x:x + bw][m].mean())
+        if m_dl < -max(5.0, 0.18 * field) or (area >= 1.5 * u * u and m_dl < -max(4.0, 0.12 * field) and m_da < 0.8 * t_a):
+            moles += 1                                     # clearly darker than the skin: a mole - it stays
+            continue
+        if m_dl < -0.5 * field:
+            continue                                       # as dark as a hole: not skin at all
+        if m_da < t_a and float(region.creases[y:y + bh, x:x + bw][m].mean()) > 0.5:
+            continue                                       # dark but not red, beside the nose or the mouth: a shadow
+        out[y:y + bh, x:x + bw][m] = 1
+        spots += 1
+    mask = dilate(out.astype(np.float32), 0.45 * u + 0.5)
+    return mask, {"spots": spots, "moles_kept": moles}
+
+
+N_DIRS = 12
+FUZZ_MAX = 0.058
+
+
+def _line_kernels(sigma_n):
+    """Second-derivative-across, Gaussian-along kernels: each answers to a thin line of one direction."""
+    sigma_t = 3.5 * sigma_n
+    half = int(math.ceil(3.0 * sigma_t))
+    ys, xs = np.mgrid[-half:half + 1, -half:half + 1].astype(np.float32)
+    out = []
+    for i in range(N_DIRS):
+        th = math.pi * i / N_DIRS
+        t = xs * math.cos(th) + ys * math.sin(th)          # along the line
+        nn = -xs * math.sin(th) + ys * math.cos(th)        # across it
+        g = (nn * nn / sigma_n ** 4 - 1.0 / sigma_n ** 2) * np.exp(-nn * nn / (2 * sigma_n ** 2)) * np.exp(-t * t / (2 * sigma_t ** 2))
+        g -= g.mean()
+        g /= np.abs(g).sum()
+        out.append(g.astype(np.float32))
+    return out
+
+
+def _ridges(rel, sigma_n):
+    """(answer, direction index, thin-ridge flag) of the line filter: the answer of the best direction at each
+    pixel, and whether the pixel is the crest of its line (no neighbour across the line answers more)."""
+    resp = np.stack([cv2.filter2D(rel, cv2.CV_32F, kn, borderType=cv2.BORDER_REFLECT) for kn in _line_kernels(sigma_n)])
+    idx = resp.argmax(axis=0).astype(np.uint8)
+    best = resp.max(axis=0)
+    crest = np.zeros(best.shape, bool)
+    h, w = best.shape
+    pad = np.pad(best, 1, mode="edge")
+    for i in range(N_DIRS):
+        th = math.pi * i / N_DIRS
+        dx, dy = int(round(-math.sin(th))), int(round(math.cos(th)))          # one step across the line
+        a = pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+        b = pad[1 - dy:1 - dy + h, 1 - dx:1 - dx + w]
+        crest |= (idx == i) & (best >= a) & (best >= b)
+    return best, idx, crest
+
+
+def find_hairs(region, strength, dbg=None):
+    """Stray hairs that lie on the skin, as a mask: thin, long, sharp dark lines. A lock, a fringe, a beard, lashes
+    and brows are not stray hairs. The fine relief of the skin answers the same filter in short bits of every
+    direction; a hair is an answer that keeps its direction for a long way. A crease of the skin is long too, but
+    it is wide and soft: it answers a wide filter more than the thin one."""
+    info = {"hairs": 0}
+    if strength <= 0:
+        return np.zeros(region.shape, np.float32), info
+    u, skin = region.u, region.skin_hard
+    sel = skin > 0.5
+    if int(sel.sum()) < 400:
+        return np.zeros(region.shape, np.float32), info
+    k = strength / 100.0
+    y = luma(region.rgb)
+    field, _ = ncblur(y, skin, 2.0 * u)
+    rel = (y / np.maximum(field, 0.02) - 1.0) * skin
+    s_fine = max(0.7, 0.24 * u)
+    best, idx, crest = _ridges(rel, s_fine)
+    wide = _ridges(rel, 2.6 * s_fine)[0]
+    noise = 1.4826 * float(np.median(np.abs(best[sel] - np.median(best[sel])))) + 1e-6
+    t_lo, t_hi = (3.6 - 1.5 * k) * noise, (7.1 - 3.5 * k) * noise
+    near = (erode(skin, 1.5 * u) > 0.5) & (region.no_mend < 0.5) & (region.creases < 0.5)
+    near &= dilate(region.hairmass, 1.5 * u) < 0.5
+    thin = crest & (best > t_lo) & near
+    run = 8.0 * u                                          # a hair keeps its direction at least this far
+    three = np.ones((3, 3), np.uint8)
+    lines = np.zeros(region.shape, bool)
+    for j in range(N_DIRS):
+        d = (idx.astype(np.int16) - j) % N_DIRS
+        part = thin & ((d <= 1) | (d >= N_DIRS - 1))
+        n, lbl, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(part.astype(np.uint8), three), 8)
+        if n <= 1:
+            continue
+        diag = np.hypot(st[:, cv2.CC_STAT_WIDTH], st[:, cv2.CC_STAT_HEIGHT])
+        count = np.bincount(lbl[part], minlength=n)        # crest pixels of each piece
+        # one line: long, covered without big gaps, and not several lines side by side
+        good = (diag >= run) & (count >= 0.7 * diag) & (count <= 1.7 * diag)
+        good[0] = False
+        if good.any():
+            lines |= part & good[lbl]
+    # A lock is not stray hairs, it stays: there the hair hides the skin, so the place as a whole is darker than
+    # the skin around it. (A veil of thin hairs over a cheek is many hairs, but the skin shows through.)
+    wide_field, _ = ncblur(y, skin, 7.0 * u)
+    band = gauss(y, 1.2 * u) / np.maximum(wide_field, 0.02)
+    bundle = dilate(((band < 0.87) & sel).astype(np.float32), 1.2 * u) > 0.5
+    # A place that is all SHORT fine lines - down on a cheek in side light, stubble, the edge of a short haircut -
+    # is not a place with a stray hair on it: what looks like a long line there is a chain of short ones.
+    fuzz = gauss((thin & ~lines).astype(np.float32), 2.0 * u)
+    if dbg is not None:
+        dbg.update(thin=thin, runs=lines.copy(), bundle=bundle, best=best / noise, near=near)
+    lines &= ~bundle
+    # Where the hairs lie so close that little skin is left between them, there is nothing sound to mend them from:
+    # that is the edge of the hair, or a tuft. Only the hairs with clean skin beside them are mended.
+    crowd = dilate((gauss(lines.astype(np.float32), 1.5 * u) > 0.17).astype(np.float32), 1.0 * u) > 0.5
+    lines &= ~crowd
+    n, lbl, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(lines.astype(np.uint8), three), 8)
+    out = np.zeros(region.shape, np.uint8)
+    for i in range(1, n):
+        x, yy, bw, bh = (int(st[i, c]) for c in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP, cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
+        diag = math.hypot(bw, bh)
+        if diag < (18.0 - 9.0 * k) * u:
+            continue                                       # short: a crumb left by a lock, or no hair at all
+        m = (lbl[yy:yy + bh, x:x + bw] == i) & lines[yy:yy + bh, x:x + bw]
+        f = best[yy:yy + bh, x:x + bw][m]
+        if f.size < 8:
+            continue
+        peak = float(np.percentile(f, 90))
+        ratio = float(np.median(f)) / float(np.median(np.maximum(wide[yy:yy + bh, x:x + bw][m], 1e-6)))
+        fz = float(fuzz[yy:yy + bh, x:x + bw][m].mean())
+        if dbg is not None:
+            dbg.setdefault("comps", []).append((diag / u, peak / noise, ratio, fz, x, yy))
+        if fz > FUZZ_MAX:
+            continue                                       # the place is fuzzy: down, stubble - not a stray hair
+        if peak < t_hi and not (peak >= 0.75 * t_hi and diag >= 14.0 * u):
+            continue                                       # faint: only a long one is surely a hair
+        if ratio < 1.3:
+            continue                                       # wide and soft: a crease of the skin, not a hair
+        if float(region.forehead[yy:yy + bh, x:x + bw][m].mean()) > 0.5:
+            ys_, xs_ = np.nonzero(m)
+            cov = np.cov(np.stack([xs_, ys_]).astype(np.float64))
+            evals, evecs = np.linalg.eigh(cov)
+            main = evecs[:, 1]                             # the direction the line runs in
+            if evals[1] > 9.0 * max(evals[0], 1e-6) and abs(main[0] * region.across[0] + main[1] * region.across[1]) > 0.94:
+                continue                                   # straight along the brows: a line of the forehead
+        out[yy:yy + bh, x:x + bw][m] = 1
+        info["hairs"] += 1
+    mask = dilate(out.astype(np.float32), 0.12 * u + 1.3)
+    return mask, info
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Wide corrections: even tone, shine, under the eyes. Each returns what to ADD to the picture.
+# ----------------------------------------------------------------------------------------------------------------
+def even_tone(rgb, region, strength):
+    """Blotches go, pores stay. The picture is split into three: the large forms (light and shade of the face), the
+    middle (patches of redness, unevenness - a few px to a few tens of px wide) and the fine grain (pores, hairs).
+    Only the middle is turned down, and only its quiet part: a mole, a fold, the edge of a shadow are loud and keep
+    their shape. Nothing is blurred."""
+    if strength <= 0:
+        return np.zeros_like(rgb)
+    u, w = region.u, region.skin
+    k = strength / 100.0
+    fine, _ = ncblur(rgb, region.skin_hard, 0.55 * u)
+    large, _ = ncblur(rgb, region.skin_hard, 5.0 * u)
+    mid = fine - large
+    y_mid = luma(mid)
+    c_mid = mid - y_mid[..., None]                         # the colour part of the middle: redness, sallow patches
+    t_y, t_c = 0.035, 0.030                                # "quiet" is below about 9 levels of 255
+    d_y = -0.75 * k * t_y * np.tanh(y_mid / t_y)
+    d_c = -min(1.0, 1.05 * k) * t_c * np.tanh(c_mid / t_c)
+    return (d_y[..., None] + d_c) * w[..., None]
+
+
+def tame_shine(rgb, region, strength):
+    """Shine: where the skin glares, it is brought back toward the lightness and the colour of the skin beside it.
+    The glare keeps its place and its shape (it models the face); it only stops being a white patch."""
+    if strength <= 0:
+        return np.zeros_like(rgb)
+    u, w = region.u, region.skin
+    k = strength / 100.0
+    sel = region.skin_hard > 0.5
+    y = luma(rgb)
+    ys, _ = ncblur(y, region.skin_hard, 0.9 * u)
+    med, hi = float(np.median(ys[sel])), float(np.percentile(ys[sel], 97))
+    if hi - med < 0.06:
+        return np.zeros_like(rgb)                          # no glare on this face
+    knee = med + 0.45 * (hi - med)
+    excess = np.maximum(ys - knee, 0.0)
+    # glare is less saturated than skin: measure it, so that a fair forehead in full light is not taken for shine
+    mx, mn = rgb.max(axis=2), rgb.min(axis=2)
+    sat = (mx - mn) / np.maximum(mx, 0.02)
+    sat_s, _ = ncblur(sat, region.skin_hard, 0.9 * u)
+    sat_ref = float(np.median(sat_s[sel]))
+    glare = smoothstep(sat_ref - sat_s, 0.02, 0.12) * smoothstep(excess, 0.0, 0.06)
+    d_y = -0.6 * k * excess * glare
+    # colour: toward the hue of the skin at this lightness
+    ref = np.median(rgb[sel], axis=0)
+    ref = ref / max(1e-6, float(luma(ref)))
+    target = ref[None, None, :] * np.clip(y + d_y, 0, 1)[..., None]
+    out = rgb + d_y[..., None]
+    out = out + (target - out) * (0.55 * k * glare)[..., None]
+    return (out - rgb) * w[..., None]
+
+
+def lift_under_eyes(rgb, region, strength):
+    """Under the eyes: the dark, bluish band below the lower lid is brought toward the lightness and the colour of
+    the cheek under it. Only the smooth part moves - the skin there keeps every line and pore."""
+    if strength <= 0:
+        return np.zeros_like(rgb)
+    u = region.u
+    k = strength / 100.0
+    zone = gauss(region.under_eyes, 1.6 * u) * region.skin * (1.0 - smoothstep(dilate(region.eyes, 1.2 * u), 0.0, 1.0))
+    if float(zone.sum()) < 20:
+        return np.zeros_like(rgb)
+    smooth, _ = ncblur(rgb, region.skin_hard, 2.2 * u)
+    # the cheek just below the band is the reference
+    ring = np.clip(dilate(region.under_eyes, 5.0 * u) - dilate(region.under_eyes, 1.5 * u), 0, 1) * region.skin_hard
+    ring = ring * (1.0 - dilate(region.eyes, 6.0 * u))
+    ref, wsum = ncblur(rgb, ring, 4.0 * u)
+    ok = (wsum > 0.03)[..., None]
+    delta = np.where(ok, ref - smooth, 0.0)
+    dy = luma(delta)
+    delta = np.where((dy > 0)[..., None], delta, 0.0)       # only lighten: a band that is already light is left alone
+    delta = np.clip(delta, -0.12, 0.12)
+    return 0.7 * k * delta * zone[..., None]
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Eyes and teeth
+# ----------------------------------------------------------------------------------------------------------------
+def brighten_eyes(rgb, region, strength):
+    """(what to add, mask): a little more light and clarity inside the eye opening; the white loses some red."""
+    if strength <= 0:
+        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)
+    u = region.u
+    k = strength / 100.0
+    m = gauss(erode(region.eyes, 0.35 * u), 0.5 * u)
+    if float(m.sum()) < 12:
+        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)
+    y = luma(rgb)
+    sharp = rgb - gauss(rgb, 0.6 * u)
+    out = rgb + 0.6 * k * sharp                            # clarity: the iris pattern, the lash line
+    out = out * (1.0 + 0.10 * k)                           # light
+    # the white of the eye: bright and pale pixels of the opening lose a part of their colour cast
+    sel = region.eyes > 0.5
+    if int(sel.sum()) > 12:
+        thr = float(np.percentile(y[sel], 60))
+        white = smoothstep(y, thr, thr + 0.08)
+        grey = luma(out)[..., None]
+        out = out + (grey - out) * (0.35 * k * white)[..., None]
+    return (np.clip(out, 0, 1) - rgb) * m[..., None], m
+
+
+def whiten_teeth(rgb, region, strength):
+    """(what to add, mask): teeth less yellow and a little lighter. Lips, gums and the dark of the mouth are not teeth."""
+    if strength <= 0:
+        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)
+    u = region.u
+    k = strength / 100.0
+    sel = region.mouth > 0.5
+    if int(sel.sum()) < 6.0 * u * u:
+        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)       # the mouth is closed
+    lab = region.lab
+    L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
+    lips_sel = (region.lips > 0.5) & ~sel
+    a_lips = float(np.median(a[lips_sel])) if int(lips_sel.sum()) > 20 else 25.0
+    l_hi = float(np.percentile(L[sel], 85))
+    teeth = sel & (L > 0.62 * l_hi) & (a < 0.55 * a_lips) & (b > -2.0)
+    if int(teeth.sum()) < 3.0 * u * u:
+        return np.zeros_like(rgb), np.zeros(region.shape, np.float32)
+    m = gauss(teeth.astype(np.float32), 0.35 * u) * gauss(region.mouth, 0.3 * u)
+    lab2 = lab.copy()
+    lab2[..., 2] = b - 0.55 * k * np.maximum(b - 2.0, 0.0)  # less yellow
+    lab2[..., 1] = a - 0.35 * k * np.maximum(a, 0.0)        # less red
+    lab2[..., 0] = np.minimum(100.0, L + 6.0 * k * (1.0 - L / 100.0) * 2.0)
+    out = from_lab(lab2)
+    return (out - rgb) * m[..., None], m
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# One face
+# ----------------------------------------------------------------------------------------------------------------
+def retouch_face(rgb, face, params=None):
+    """Retouches one face of the frame `rgb` (float32 RGB 0..1, never changed).
+
+    Returns {"rect": (x0, y0, x1, y1) of the region in the frame, "layers": {name: (rgb, alpha)}, "info": {...}};
+    each layer is the size of the region, its alpha is 0..1 and is zero where the layer has nothing to say."""
+    p = dict(DEFAULTS)
+    p.update({k: float(v) for k, v in (params or {}).items() if k in DEFAULTS})
+    region = Region(rgb, face)
+    src = region.rgb
+    info = {"u": round(region.u, 2), "skin_px": int((region.skin_hard > 0.5).sum())}
+    layers = {}
+    if info["skin_px"] < 400:
+        info["note"] = "no skin found"
+        return {"rect": (region.x0, region.y0, region.x1, region.y1), "layers": layers, "info": info}
+    # 1. what is mended
+    spots, i1 = find_spots(region, p["spots"])
+    hairs, i2 = find_hairs(region, p["hairs"])
+    info.update(i1)
+    info.update(i2)
+    mend = np.maximum(spots, hairs)
+    if float(mend.sum()) > 0:
+        healed, soft = heal(src, mend, region.skin_hard * (1.0 - mend), region.u)
+    else:
+        healed, soft = src, np.zeros(region.shape, np.float32)
+    # 2. the wide corrections, computed on the mended picture
+    wide = even_tone(healed, region, p["tone"])
+    wide = wide + tame_shine(healed + wide, region, p["shine"])
+    wide = wide + lift_under_eyes(healed + wide, region, p["undereye"])
+    w_alpha = np.clip(gauss((np.abs(wide).max(axis=2) > 0.25 / 255.0).astype(np.float32), 0.6 * region.u) * 1.5, 0, 1)
+    w_alpha = w_alpha * (region.skin > 0.01)
+    if float(w_alpha.sum()) > 1:
+        layers["skin"] = (np.clip(src + wide, 0, 1), w_alpha)
+    if float(soft.sum()) > 1:
+        layers["defects"] = (np.clip(healed + wide, 0, 1), soft)
+    # 3. eyes and teeth
+    d_eyes, m_eyes = brighten_eyes(src, region, p["eyes"])
+    d_teeth, m_teeth = whiten_teeth(src, region, p["teeth"])
+    m = np.clip(np.maximum(m_eyes, m_teeth), 0, 1)
+    info["teeth"] = bool(float(m_teeth.sum()) > 1)
+    if float(m.sum()) > 1:
+        # the additions already carry their masks; the layer is the result itself, shown where the masks are
+        res = src + d_eyes + d_teeth
+        strong = np.maximum(m, 1e-3)[..., None]
+        layers["eyes"] = (np.clip(src + (res - src) / strong, 0, 1), m)
+    return {"rect": (region.x0, region.y0, region.x1, region.y1), "layers": layers, "info": info}
+
+
+def composite(rgb, result):
+    """The frame with the layers of one face laid over it in their order - what Photoshop will show."""
+    x0, y0, x1, y1 = result["rect"]
+    out = rgb.copy()
+    part = out[y0:y1, x0:x1]
+    for name in ("skin", "defects", "eyes"):
+        if name in result["layers"]:
+            layer, alpha = result["layers"][name]
+            part[...] = part * (1.0 - alpha[..., None]) + layer * alpha[..., None]
+    return out
