@@ -130,12 +130,13 @@ def no_face(h=480, w=640):
     return np.clip(img, 0, 255).astype(np.uint8)
 
 
-def skin_of(region, light):
+def skin_of(region, light, colour=1.0):
     """Skin of the colour of a face at other lightnesses (`light` is an array of factors, 1 = as lit as the face):
-    the hue of that face, and as much colour as skin has at that lightness - RGB in levels."""
+    the hue of that face, and as much colour as skin has at that lightness - RGB in levels. `colour` below 1 gives
+    the same hue with less colour than skin has: a grey wall in warm light."""
     L0, (a0, b0) = region.skin_L, region.skin_ab
     L = np.clip(L0 * np.asarray(light, np.float32), 5.0, 98.0)
-    gain = (L + 16.0) / (L0 + 16.0)
+    gain = colour * (L + 16.0) / (L0 + 16.0)
     lab = np.dstack([L, a0 * gain, b0 * gain]).astype(np.float32)
     return P.from_lab(lab) * 255.0
 
@@ -166,9 +167,8 @@ def body_frame(k=4):
     canvas[y0:y0 + 360, x0:x0 + 360] = patch
     red = (x0 + 420, y0, x0 + 620, y0 + 200)
     canvas[red[1]:red[3], red[0]:red[2]] = (176.0, 22.0, 30.0)
-    grey = skin_rgb.mean()
-    warm = (x0 + 420, y0 + 230, x0 + 620, y0 + 360)
-    canvas[warm[1]:warm[3], warm[0]:warm[2]] = 0.55 * (grey + 0.28 * (skin_rgb - grey))   # the hue of skin, a quarter of its colour
+    warm = (x0 + 420, y0 + 230, x0 + 620, y0 + 360)                                      # the hue of skin, half of its colour
+    canvas[warm[1]:warm[3], warm[0]:warm[2]] = skin_of(region, np.full((130, 200), 0.55, np.float32), colour=0.52)
     canvas += rng.normal(0, 1.5, canvas.shape)
     frame = np.rint(np.clip(canvas, 0, 255)).astype(np.uint8)
     facts = dict(facts, patch=(x0, y0, x0 + 360, y0 + 360), spots=[(x0 + cx, y0 + cy) for cx, cy in spots],
@@ -350,6 +350,19 @@ def check_engine():
     limit = float(np.abs(full - f_in).max() * 255.0)
     check("engine: no wild pixel in the result, with every slider at 100", np.isfinite(full).all() and limit < 110,
           f"largest change {limit:.0f} levels")
+    # where a layer lies, to the pixel: the layer of the eyes adds clarity - the fine detail of the eyes themselves -
+    # so what it adds fits the detail of the photo best when it is not shifted at all
+    grey = np.array([0.299, 0.587, 0.114], np.float32)
+    eye_adds = adds_of(by_kind["eyes"], frame.shape) @ grey
+    detail = (f_in - P.gauss(f_in, 0.6 * u)) @ grey
+    fits = {}
+    for dy in (-1, 0, 1):
+        for dx in (-2, -1, 0, 1, 2):
+            fits[(dx, dy)] = float((eye_adds * np.roll(detail, (dy, dx), axis=(0, 1))).sum())
+    best = max(fits, key=fits.get)
+    check("engine: a layer lies where its correction belongs, to the pixel: what the layer of the eyes adds fits the "
+          "detail of the eyes best unshifted", best == (0, 0) and fits[(0, 0)] > 0,
+          f"the best fit is at a shift of {best} px; one pixel aside it is {100.0 * max(fits[(1, 0)], fits[(-1, 0)]) / max(fits[(0, 0)], 1e-9):.0f} % of that")
 
     # ---- the sliders: a layer of its own each, its opacity is the slider
     alone = {}
@@ -509,7 +522,7 @@ def check_engine():
           "body_tone" in b_kind and "body_smooth" in b_kind and b_before > 5.0 and b_after < 0.35 * b_before and b_after < b_std < b_before,
           f"blotches redder than the skin around by {b_before:.1f} levels, standard {b_std:.1f}, at 100: {b_after:.1f}")
     check("engine: a mole on the body stays as dark against its skin as it was",
-          bm_dark > 40 and abs(bm_dark_after - bm_dark) <= 0.12 * bm_dark,
+          bm_dark > 40 and abs(bm_dark_after - bm_dark) <= 0.04 * bm_dark,
           f"darker than the skin around by {bm_dark:.0f} levels, after by {bm_dark_after:.0f} (it moved by {bm_change:.0f} with its skin)")
     b_changed = np.abs(b_full - b_in).max(axis=2) > 0
     not_skin = np.zeros(body.shape[:2], bool)
@@ -553,8 +566,10 @@ def check_engine():
           f"done {[p['done'] for p in p2]}, changed px on the face of person 1: {left_changed}; person 2 differs by {right_same:.1f} levels")
     p_none, l_none = P.retouch_frame(pair, finder(), only=[])
     p_far, l_far = P.retouch_frame(pair, finder(), only=[7])
+    _, l_body_none = P.retouch_frame(body, finder(), only=[])
     check("engine: nobody chosen, or a number nobody has - nothing is done (the body neither), the people are still listed",
-          len(l_none) == 0 and len(l_far) == 0 and len(p_none) == 2 and len(p_far) == 2 and not any(p["done"] for p in p_none + p_far))
+          len(l_none) == 0 and len(l_far) == 0 and len(l_body_none) == 0 and len(p_none) == 2 and len(p_far) == 2
+          and not any(p["done"] for p in p_none + p_far), f"layers {len(l_none)}, {len(l_far)}, with a body in the frame {len(l_body_none)}")
 
     pn, ln = P.retouch_frame(no_face(), finder(), who=who())
     check("engine: a photo without a face - nobody, no layers", pn == [] and ln == [])
@@ -903,7 +918,9 @@ def check_setup():
               r.returncode == 0, (r.stdout.strip().splitlines() or [""])[-1][:150])
 
     sizes = {"face_detection_yunet_2023mar.onnx": (232589, "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"),
-             "face_landmark_468.onnx": (2687351, None)}
+             "face_landmark_468.onnx": (2687351, None),
+             "age_gender_model-shard1": (429708, "49f92bbc0afef2342c4385e4a2b0acb6d7a727c6f0aa539499719a81acf9abaa"),
+             "age_gender_model-weights_manifest.json": (7774, None)}
     wrong = []
     for name, (size, digest) in sizes.items():
         path = os.path.join(SERVER_DIR, "models", name)

@@ -21,6 +21,8 @@ CleanVinylPro2/*.ini -text
 CleanPortraitPro/*.bat -text
 CleanPortraitPro/*.txt -text
 *.onnx binary
+CleanPortraitPro/server/models/age_gender_model-shard1 binary
+CleanPortraitPro/server/models/age_gender_model-weights_manifest.json -text
 
 # The files kept of the original program (v3.2.1) are a reference: stored byte for byte, never converted.
 tests/baseline_v321/** -text

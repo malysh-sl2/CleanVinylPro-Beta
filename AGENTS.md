@@ -934,6 +934,34 @@ written here and in the repository.
   at full size. He waited without a word. Reply #45: what was wrong in Retouch Studio, in two
   sentences; what the new plugin does and does not do; that nothing of it has run in Photoshop; the
   link; a before/after sheet of his own frame `0Q5A3522` (`tools/portrait/owner_sheet.py`).
+- **2026-12-06, on 0.1.0** (about 15:50 UTC, two hours after reply #45; one message; NO file - the upload
+  folder held the same 36 files; `аа.jpg` there is his marked result of `0Q5A0942` from 4.23.0).
+  «Є установив робе. У хлопчика між вухом і щоков жосткий перехід. Треба щоб була ретуш живота всіх
+  частин тіла.  Прищі не було на цій фото. Добав по максимому функції треба щоб оприділяляло людей хто
+  і яка ретуш для неї потрібна і відстань на різних фото різна відстань і різна ретуш. Та у нашій
+  папці з моделями є різні моделі подивись щось треба. Ще не розумію як роблять повзунки у реальному
+  часі чи як»
+  Read as, point by point:
+  - «Є установив робе» - **0.1.0 is installed and WORKS in his Photoshop**: the first run of that
+    program outside the sandbox. The installer, the start of the server, the layers and their group;
+  - the frame he tried is `0Q5A0942` (the mother with a bare pregnant belly and the boy: «хлопчик»,
+    «живіт» - no other frame of his has both). On the boy a hard line between the cheek and the ear:
+    found at once on that frame - the tone was evened inside the oval of the landmarks only;
+  - «ретуш живота всіх частин тіла» - the skin of the body, the belly first (it has fine red lines);
+  - «Прищі не було на цій фото» - his answer to «do real pimples stay»: nothing to judge by. Open;
+  - «по максимому функції»; the program must tell WHO a person is and what retouch that person needs;
+    the distance differs from photo to photo, and so must the retouch;
+  - «у нашій папці з моделями … подивись» - `D:\model AI fotoshop` on HIS PC. It cannot be seen from
+    here, and he was told so (reply #46 asks for a list of the folder);
+  - «як роблять повзунки у реальному часі» - a question, and a wish: the sliders of 0.1.0 needed the
+    button.
+  What it shows: he reports in one breath - a fact, a defect, wishes, a question - and expects every
+  one to be taken up; he says «у нашій папці», «наш»: the work is shared in his eyes; and he judges
+  a version by trying it on one frame within two hours.
+  Done in the same turn: 0.2.0 (section 2, «The second product»): the hard line cured, the skin of the
+  body, a layer for every slider so that sliders work at once, who is who and how near, a slider for
+  smoothness. Reply #46 answers each point, says how real-time sliders are made, what of «максимум» is
+  NOT in it, and asks for the list of his models.
 
 ## 2. What is in the repository
 
@@ -998,36 +1026,77 @@ second plugin next to the installed one and lose his presets.
 
 ### The second product: «Чистий Портрет Pro» (folder `CleanPortraitPro`, since 2026-12-06)
 
-A second Photoshop panel with a local server of its own. It retouches FACES. The owner asked for it on
-2026-12-06 (section 1, «after reply #44») as a remake of his other project, Retouch Studio, «з іншою
-назвою щоб робив у фотошоп». **It shares nothing with the cleaning. Work on it must never change a file
-under `CleanVinylPro2/`** - `tests/portrait_checks.py setup` compares the cleaning with its release tag.
+A second Photoshop panel with a local server of its own. It retouches PEOPLE: faces, and since 0.2.0 the
+bare skin of bodies. The owner asked for it on 2026-12-06 (section 1, «after reply #44») as a remake of
+his other project, Retouch Studio, «з іншою назвою щоб робив у фотошоп». **It shares nothing with the
+cleaning. Work on it must never change a file under `CleanVinylPro2/`** - `tests/portrait_checks.py setup`
+compares the cleaning with its release tag.
 
-What the owner gets. One button, «Ретушувати обличчя». The panel reads the picture of the document;
-the server finds every face and answers with layers; the panel lays them over the photo - for each
-person a group «Портрет N · Чистий Портрет» with up to three layers, bottom first:
+**0.1.0 RAN IN HIS PHOTOSHOP 28** («Є установив робе», section 1, «on 0.1.0»): the installer, the start of
+the server from the panel, the layers, the group. 0.2.0 has not run there yet.
 
-- «Шкіра N» - even tone (no blur: pores stay), less shine, a lighter band under the eyes;
-- «Плями й волосинки N» - pimples, red marks, small dark specks and single thin hairs lying on the
-  skin, mended. Moles stay, and the status line counts them;
-- «Очі й зуби N» - eyes a little brighter, teeth whiter when they are seen.
+What the owner gets (0.2.0). One button, «Ретушувати обличчя». The panel reads the picture of the
+document; the server finds every face and the bare skin and answers with layers FOR THE WHOLE FRAME; the
+panel lays them over the photo in one group, «Ретуш · Чистий Портрет», bottom first:
 
-The photo itself is never changed. Seven sliders, 0 to 100, 0 = "do not do this"; the standard values
-are spots 60, hairs 50, tone 40, shine 30, undereye 30, eyes 20, teeth 30. People are numbered left to
-right; with more than one, a row of numbered chips lets him leave people out. A second press replaces
-the layers of the people it retouches - the photo is read with the plugin's own layers switched off,
-so nobody is retouched twice. «До / Після» switches the plugin's layers off and on.
+- «Плями й волосинки» - an ordinary layer of pixels: the pimples, red marks, small dark specks and single
+  thin hairs of every face, mended. Moles stay, and the status line counts them;
+- ONE LAYER FOR EVERY SLIDER that has a strength, in the blend mode Linear Light: «Рівний тон»,
+  «Гладкість», «Блиск», «Під очима», «Очі», «Зуби» (faces) and «Тіло: рівний тон», «Тіло: гладкість»
+  (the skin of bodies). Such a layer holds its correction at FULL strength; its opacity is the slider.
 
-No video card, no model to download, no internet at work: two small ONNX models (2.9 MB together,
-inside the ZIP) run by OpenCV on the processor; everything else is NumPy and OpenCV arithmetic. About
-one second a face on the two cores of the sandbox (0.6 to 1.3 s on his frames, 2.7 s for the largest).
+**That is how the sliders work at once** (his question: «не розумію як роблять повзунки у реальному
+часі»): moving one of those eight sliders only sets the opacity of its layer (`applyLive` in `main.js`,
+on mouse-up, one History step named after the slider) - no request to the server, no computation. He can
+do the same in Photoshop's own Layers panel, where the change is seen WHILE the opacity is dragged. The
+two sliders that say what to LOOK FOR - «Плями та прищі», «Волосинки на шкірі» - need the button; the
+panel says so when they are moved. Why not live while dragging in the panel: every change of a layer
+from a plugin is a History step, and a drag would push his older steps out of the History (50 by
+default). An idea not tried: one modal scope for the whole drag (`interactive: true`), or stepping back
+(`doc.activeHistoryState`) before the last value is set - both need his Photoshop to be seen.
+
+Ten sliders, 0 to 100, 0 = "do not do this"; the standard values: spots 60, hairs 50, tone 40, smooth
+20, shine 30, undereye 30, eyes 20, teeth 30, body_tone 60, body_smooth 50 (`DEFAULTS` in `portrait.py`,
+`main.js`, `index.html` - the panel check compares the three). A slider at 0 still gets its layer, at
+opacity 0, so that it can be raised later.
+
+**Who is on the photo.** For each face the server says woman / man / child (`whois.py`, a 420 KB network)
+and how near the person is (`plan_of`: close / medium / far, by the size of the face against the shorter
+side of the frame; his full-length frames are «far», a face of 390 px in 3840). The panel shows a row
+«Кого ретушувати»: for each person a chip with the number (a click leaves the person out) and a chip with
+the word (a click changes woman → man → child; what the user said goes to the server as `kinds` and wins
+over the model). The kind and the plan scale the corrections of that person's FACE (`KIND_FACTORS`,
+`PLAN_FACTORS` in `portrait.py`): a man tone 0.8, smooth 0.5, undereye 0.7, eyes 0.7, teeth 0.8; a child
+tone 0.6, smooth 0.3, shine 0.6, undereye 0.3, eyes 0.6, teeth 0 (no layer); close: smooth 0.7; far:
+smooth 1.25, tone 1.1. **These numbers are the agent's, not his - he was told so and may give others.**
+The factors are baked into the pixels of the layers, so changing a kind needs the button. The skin of
+the bodies is one for all people (nothing says whose arm it is).
+
+A second press replaces the whole group - the photo is read with the plugin's own layers switched off,
+so nobody is retouched twice. Everything whose name ENDS with « · Чистий Портрет» is the plugin's own,
+the groups «Портрет N · Чистий Портрет» of 0.1.0 included. «До / Після» switches the group off and on.
+
+**The way out when Photoshop will not take Linear Light.** After a layer of a slider is made, its blend
+mode is read back; if it is not Linear Light (or making it threw), what was laid in this run is taken
+back, the SAME photo is sent once more with `"live": false`, and the server answers with ONE ordinary
+layer, «Ретуш (усе разом)», holding everything at the sliders' values. The status line then says «Ретуш
+лягла ОДНИМ шаром … повзунки діють після наступного натискання кнопки», and until the panel is loaded
+again every press asks for one layer (`liveRefused`). If he reports that sentence, Linear Light is what
+his Photoshop refused: ask for a screenshot of the Layers panel.
+
+No video card, no model to download, no internet at work: three small models (3.3 MB together, inside
+the ZIP), everything else is NumPy and OpenCV arithmetic. On the two cores of the sandbox his frames of
+22 MP take 4.5 to 8.5 s (0.1.0: 2.4 to 3.4 s) - the faces about a second each, the skin of the bodies
+1 to 3 s, putting the layers together 2 s. The answer is large: 83 to 95 MB for his frames (a layer of
+the body spans from the neck to the feet; each layer is cut to the box of what it holds). The cleaning
+plugin has been sending 88 MB to his Photoshop, so the size itself is known to pass; 16 bit doubles it.
 
 Nothing that is registered is shared with the cleaning; both panels can be open together:
 
 | | cleaning | portrait |
 |---|---|---|
 | folder, ZIP, `.ccx` | `CleanVinylPro2` | `CleanPortraitPro` |
-| name in Photoshop | «Чистий Вініл Pro 4.24.0» | «Чистий Портрет Pro 0.1.0» |
+| name in Photoshop | «Чистий Вініл Pro 4.24.0» | «Чистий Портрет Pro 0.2.0» |
 | plugin id | `com.cleanvinylpro2.photoshop` | `com.cleanportraitpro.photoshop` |
 | panel id | `cleanVinylPro2Panel` | `cleanPortraitProPanel` |
 | server port | 18746 | 18760 |
@@ -1049,20 +1118,30 @@ The files:
   MediaPipe Face Mesh. YuNet finds a face (the frame is searched at 960 and 1920 px, a dark one once
   more lifted by gamma 0.5); the landmark model runs on a rotated square, twice more from its own
   points. Both model files are read by Python and given to OpenCV as BYTES: on Windows OpenCV cannot
-  open a file under a folder named in Cyrillic. `read_picture` reads a picture the same way.
-- `server/portrait.py` - the engine. `retouch_frame(img, finder, params, only, progress)` returns
-  `(people, layers)` for a whole frame in the numbers of Photoshop: 8 bit 0..255, 16 bit 0..32768
-  (not 65535), 3 or 4 channels. Each layer is `{person, kind, left, top, width, height, rgba}`, cut to
-  what it changes. `retouch_face` works on one face in float 0..1; `lay_over(img, layers)` is what
-  Photoshop will show. Every length is in `u`, one hundredth of the size of the face (3.2 to 8.0 px on
-  his frames), so a face of 300 px and one of 1500 px get the same treatment.
-- `server/server.py` - FastAPI on `127.0.0.1:18760`. `GET /health`; `POST /retouch` (the packet
-  `[uint32 length][JSON][pixels]` both ways, as in the cleaning; the header of the answer lists the
-  people and, for every layer, its place and where its RGBA bytes lie in the block that follows);
-  `GET /progress`; `POST /shutdown`. A web page is refused with 403 by the same three signs as in the
-  cleaning, and NO `Access-Control-…` header is sent at all (Retouch Studio has worked without one in
-  his Photoshop since its 1.6.7). `--quiet`: no window, `server.log`, and it leaves by itself after
-  30 idle minutes. A frame lives in memory only: nothing of it is written to disk or to the log.
+  open a file under a folder named in Cyrillic. `read_picture` reads a picture the same way (BGR!).
+- `server/portrait.py` - the engine. `retouch_frame(img, finder, params, only, progress, live, kinds,
+  who)` returns `(people, layers)` for a whole frame in the numbers of Photoshop: 8 bit 0..255, 16 bit
+  0..32768 (not 65535), 3 or 4 channels; `img` is RGB. `people`: `{n, box, done, kind, age, plan, info}`.
+  Each layer is `{kind, blend ("normal" | "linearLight"), opacity, left, top, width, height, rgba}`, cut
+  to what it holds - there is no `person` any more. `lay_over(img, layers, opacity)` is what Photoshop
+  will show, FLOAT 0..1 (multiply by 255); `opacity` gives other opacities, i.e. what moving sliders
+  does. Inside: `Region` (one face and its masks; `attach` takes in the skin beyond the oval),
+  `FrameSkin` (the skin of the whole frame), `Sheet` (a frame-size picture kept as patches),
+  `even_tone`, `smooth_skin`, `calm_body`, `edge_calm`, `to_linear_light` / `linear_light_adds`. Every
+  length is in `u`, one hundredth of the size of the face (3.2 to 4.7 px on his frames).
+- `server/whois.py` - woman / man / child and an age for a face: the age and gender network of
+  face-api.js (MIT), a tiny Xception, run in plain NumPy from the two ORIGINAL files of face-api.js in
+  `models/` (12 ms a face). `WhoIs.forward` gives the same numbers as face-api.js in node to every
+  printed digit (`tools/portrait/whois_reference.js` is that proof); `crop` cuts a face as face-api.js
+  does. A child is an age under 13. On his frames all 15 faces were named rightly. The retouch works
+  without it (`who=None`: everybody is a woman).
+- `server/server.py` - FastAPI on `127.0.0.1:18760`. `GET /health` (also `live`: the sliders that have a
+  layer; `who`); `POST /retouch` (the packet `[uint32 length][JSON][pixels]` both ways, as in the
+  cleaning; the request may carry `params`, `only`, `kinds`, `live`; the header of the answer lists the
+  people and, for every layer, its kind, blend mode, opacity, place and where its RGBA bytes lie in the
+  block that follows); `GET /progress`; `POST /shutdown`. A web page is refused with 403 by the same
+  three signs as in the cleaning, and NO `Access-Control-…` header is sent at all. `--quiet`: no window,
+  `server.log`, and it leaves by itself after 30 idle minutes. A frame lives in memory only.
 - `server/setup_env.py` - `install | status | stop`, standard library only. `install`: the environment
   `server\.venv`, `pip install -r requirements.txt`, the self-test, the registry key of
   `cleanportrait://` with the same VBS as the cleaning writes. What it prints is kept in
@@ -1085,16 +1164,17 @@ The files:
 - `server/selftest.py`, `server/selftest_face.png` - the installer's proof that the retouch works on
   that PC: a public-domain portrait (the astronaut Eileen Collins, NASA; 256 px, enlarged four times).
   The same picture, with a pimple, a mole and a hair PLANTED, is the face of every check.
-- `server/models/` - the two models, `README.txt`, `licenses/` (YuNet: MIT; Face Mesh: Apache 2.0, and
-  the file is a conversion - the README says so, as the licence asks).
+- `server/models/` - the models, `README.txt`, `licenses/` (YuNet: MIT; Face Mesh: Apache 2.0, and the
+  file is a conversion - the README says so, as the licence asks; face-api.js: MIT, files unchanged).
 - `uxp-plugin/` - `main.js`, `index.html`, `styles.css`, `manifest.json`, `icons/` (drawn by
   `tools/portrait/make_icons.py`). No big window, no preview: the layers in Photoshop are the preview.
-- `install_windows.bat`, `start_server.bat`, `stop_server.bat`, `ІНСТРУКЦІЯ.txt` (72 lines).
+- `install_windows.bat`, `start_server.bat`, `stop_server.bat`, `ІНСТРУКЦІЯ.txt` (101 lines, CRLF).
 - `tools/portrait/` - `tfl2onnx_face.py` and `verify_onnx.py` (the landmark model converted from
-  Google's `face_landmark.tflite`; against the original 0.0002 px at most), `owner_sheet.py` (a
-  before/after sheet of a frame for the owner), `make_icons.py`, and the developer's bench of
-  2026-12-06 (`dev.py`, `t_*.py`, `dbg_*.py`, `find_all.py`, `compare_mp.py`): those carry paths of
-  that sandbox (`/tmp/w31`, `/tmp/arena-coding-uploads`, `/tmp/look`) and are kept as notes, not tools.
+  Google's `face_landmark.tflite`; against the original 0.0002 px at most), `whois_reference.js`,
+  `owner_sheet.py` (a before/after sheet of a frame for the owner; rows may be given by hand as
+  `"title|x0,y0,x1,y1|slider=value,…"`), `make_icons.py`, and the developer's bench of 2026-12-06
+  (`dev.py`, `t_*.py`, `dbg_*.py`, `find_all.py`, `compare_mp.py`): those carry paths of that sandbox
+  and call the engine of 0.1.0 (`retouch_face`, a layer per person) - notes, not tools.
 
 **A version bump** touches: `server.py` `APP_VERSION`; `manifest.json` three times (`version`, `name`,
 the panel label); `main.js` `PLUGIN_VERSION`; the title of `ІНСТРУКЦІЯ.txt`; `README.md`.
@@ -1119,45 +1199,44 @@ the section «Друга програма: «Чистий Портрет Pro» X
 cleaning. Release 0.1.0: tag `cpp-v0.1.0` on commit `8ced01f`; the ZIP has 36 files, 1,861,655 bytes;
 the file under the tag was byte for byte the file of the tree. (The link itself answers with a
 redirect to `raw.githubusercontent.com`, which the sandbox cannot reach - as with the cleaning's.)
+Release 0.2.0: tag `cpp-v0.2.0`; the ZIP has 40 files (the numbers are in section 3).
 
 **The checks** (none needs Photoshop; the Python must have the server's libraries - in the sandbox
 `python3 -m venv /tmp/cpenv && /tmp/cpenv/bin/pip install -r CleanPortraitPro/server/requirements.txt`):
 
 ```
-/tmp/cpenv/bin/python tests/portrait_checks.py           # 50 checks, half a minute: engine | http | setup
+/tmp/cpenv/bin/python tests/portrait_checks.py           # 67 checks, 90 s: engine 38 | http 16 | setup 13
 /tmp/cpenv/bin/python tests/portrait_checks.py install   # 7 checks: the installer in a copy, with pip
-CPP_PYTHON=/tmp/cpenv/bin/python node tests/portrait_panel.test.js    # 20 scenarios, 123 checks, 30 s
-/tmp/cpenv/bin/python tests/portrait_try_defects.py      # 24 planted defects, each must be noticed; 4 min
+CPP_PYTHON=/tmp/cpenv/bin/python node tests/portrait_panel.test.js    # 23 scenarios, 169 checks, 75 s
+/tmp/cpenv/bin/python tests/portrait_try_defects.py      # 41 planted defects, each must be noticed; 30 min
 python3 tools/build_portrait.py --check
 ```
 
-All of them passed on 2026-12-06, on the tree of the release, with OpenCV 5.1 (what pip gives a new
-installation: 57 checks, 123 of the panel, 24 defects planted and none missed); with OpenCV 4.14 the
-checks and the panel passed too (the defects were tried with it when there were 23); the engine alone
-was also run with 4.10. Three more things were done once, by hand:
+What they stand on. The face is the astronaut's with a pimple, a mole and a hair planted. Two more frames
+are made from it in `portrait_checks.py`: `body_frame` (a square of skin of the colour of that face with
+quiet blotches and a mole; beside it a red square - a dress - and a warm grey one - a wall in warm
+light) and `ear_frame` (skin that goes on beyond the oval of the landmarks, with a blotch lying across
+the oval - **the check of the hard line he saw in 0.1.0**: the blotch must be evened on both sides of
+the oval, with no step). The skin of those two frames is made by `skin_of`, which is the engine's own
+idea of skin (the hue of the face, colour in step with lightness): the checks prove the masks, the
+guards and the layers, NOT that real skin is found - that was looked at on his frames (below).
 
-- `engine` and `http` with OpenCV 5.1, NumPy 2.4.6 and
-  `PYTHONWARNINGS=error::DeprecationWarning,error::FutureWarning,error::PendingDeprecationWarning`:
-  41 checks, none failed - nothing the engine or the server calls is announced for removal;
-- the ZIP as committed (`git show HEAD:CleanPortraitPro.zip`) was unpacked into «як у власника/Plugin
-  Photoshop/», installed by its own `setup_env.py install` (`CLEAN_PORTRAIT_TEST_PORT=18795`), and
-  its server retouched `0Q5A3522` over HTTP in 2.6 s: six layers, equal to the engine of the tree;
-- his frame `0Q5A3522` with «Волосинки на шкірі» at 50, 75 and 100, looked at five times enlarged
-  («Known limits» says what was seen).
+`portrait_panel.test.js` runs the real `main.js` against the real server and a stand-in for Photoshop
+that is strict where Photoshop is: everything that changes a document throws outside `executeAsModal`,
+a new layer appears above the selected one - INSIDE a group when a group is selected - and the picture
+of a document is what its visible layers give with their blend modes and opacities (`blendOver`: Normal
+and Linear Light; with 8 bits 128 is "nothing", 127 takes 1, 129 adds 2 - the arithmetic every
+description of the mode gives; the engine codes its layers for exactly that, with a fixed pattern of
+noise so that the average is right). It can refuse Linear Light three ways (`ps.fail.light`).
 
-`portrait_panel.test.js` runs the real
-`main.js` against the real server and a stand-in for Photoshop that is strict where Photoshop is:
-everything that changes a document throws outside `executeAsModal`, a new layer appears above the
-selected one - INSIDE a group when a group is selected - and the picture of a document is what its
-visible layers give. It found one fault on its first run (the caption of «До / Після» stayed on
-«оригінал» after a new retouch).
-
-**Never run:** Photoshop, UXP, Windows, the three `.bat`, the registry key, the Adobe installer, Python
-3.12 (the sandbox has 3.11 only; `uv python install 3.12` was tried - the file is a release asset of
-GitHub, a host out of reach here). Every Photoshop call of the panel is one the cleaning has been
-making on his PC, but for two:
-`doc.createLayerGroup({ name, fromLayers })` and `layer.delete()`. Both are wrapped: no group - the
-layers stay loose and the next press groups them; no delete - the old layer is switched off.
+**Never run:** 0.2.0 in Photoshop; UXP; Windows; Python 3.12 (the sandbox has 3.11 only; `uv python
+install 3.12` was tried - the file is a release asset of GitHub, a host out of reach here). Of 0.1.0 the
+three `.bat`, the registry key, the Adobe installer, `createLayerGroup` and `layer.delete` DID run on his
+PC. New for his Photoshop in 0.2.0, read in Adobe's documentation (`ps-reference/classes/layer.md`,
+`modules/constants.md`, `objects/createoptions/pixellayercreateoptions.md`) and never seen: a layer made
+with `blendMode: constants.BlendMode.LINEARLIGHT` (the documentation: since 24.2 an impossible mode
+throws instead of failing silently), `layer.blendMode` read back, `layer.opacity = n`, and how his
+Photoshop rounds 8-bit Linear Light - if not as the stand-in does, the picture is off by one level.
 
 **How the engine decides** (each rule was paid for on his frames; change one only with the frame open):
 
@@ -1185,30 +1264,71 @@ layers stay loose and the next press groups them; no delete - the old layer is s
 To find WHICH effect changes a place, switch the sliders off one by one (`dbg_which.py` did that):
 twice the rule that was "obviously" guilty was not.
 
-**Known limits of 0.1.0** (seen on his frames; said to him in reply #45 and in `ІНСТРУКЦІЯ.txt`):
+New in 0.2.0:
+
+- **the skin of the frame** (`FrameSkin`): every found face gives a colour, (L, a, b) of its lit skin.
+  A pixel has that colour when its hue is within -18°…+10° of it (+ is yellower: fair hair is +10…+20;
+  hands and knees are redder) and it has 0.45 to 1.9 of the colour skin has at that lightness
+  (`skin_colour`: «likely»; «sure» is -11°…+7° and 0.62…1.6). Measured on his frames: real skin 0.7 to
+  1.2 of that colour, a grey wall or a floor in warm light 0.38 to 0.5 with the right hue, a red dress
+  far above 2. The frame is looked at 1500 px wide; within 4.5 faces to the sides, 1.5 up and 9.5 down
+  of a face; hair is a mass of fine texture (against the texture of the faces' own skin); a piece is
+  kept when a fifth of it is «sure». `piece()` then cuts a piece exactly at full size by the colour of
+  the full-size pixels, and fills small islands in it (a mole, a pale mark, a link of a chain): left as
+  holes they stay untouched while the skin around is evened, and stand out more than before;
+- **no correction of the tone stops at a line** - the cure of his «жосткий перехід між вухом і щокою».
+  0.1.0 evened the tone inside the oval of the landmarks only. Now a face's tone and smoothness are
+  computed on ALL the skin of its piece of the frame (`Region.attach`: `wide_hard`), every face has a
+  share of each pixel that fades to nothing within 14u around its oval (`near`), and the body gets the
+  rest - the shares add up to one, so with equal sliders nothing shows where a face ends. And
+  `edge_calm`: a wide average that listens only to the skin is lopsided near the rim of the skin, and
+  where the light falls off toward the rim it reads the form of the body as a dark patch; how lopsided
+  it is can be measured (the distance from the pixel to the middle of the skin the average listens
+  to), and the correction fades with it;
+- **the body** (`calm_body`): the same even tone and smoothness, but nothing on a body is mended
+  first, so the loud things (a mole, a red dot, a chain, a hair on a shoulder) are found and the skin
+  is looked at once more WITHOUT them; the thing itself is not touched, and under it the tone of the
+  skin around goes on. Taking only the blurred part of a small red dot away had left a pale ring with
+  the dot in it; gating the correction around it had left an island of untouched skin;
+- **smoothness** (`smooth_skin`): the band just above the finest grain (0.14u…0.55u, at least 0.5 px),
+  only its quiet part (under about 6 levels). At 100 the belly of `0Q5A0942` loses its fine red lines
+  and keeps its form; the finest grain stays;
+- **an 8-bit Linear Light layer** can say 0, +2, +4… and -1, -3… only. `to_linear_light` rounds each
+  pixel up or down by a fixed pattern of noise (`_NOISE`, by the place in the frame) so that the
+  average is exact; without it smooth skin would show bands at high opacities.
+
+**Known limits of 0.2.0** (seen on his frames; said to him in reply #46 and in `ІНСТРУКЦІЯ.txt`):
 
 - no face is found on the three `0Q5A3610` frames (a dark profile). A profile, a very dark face and a
-  face under about 48 px are not seen; the panel then says that no face was found;
+  face under about 48 px are not seen - and then NOTHING is retouched, the body neither: the colour of
+  the skin comes from a face;
+- the skin of the body is told by colour, with no model. Seen on his frames (overlays of 11 of them):
+  faces, necks, chests, the belly, arms, hands, legs and feet were found; blond hair, the red and the
+  blue dresses, grey walls and floors in warm light were not. NOT seen and to be expected: cloth of
+  the colour of skin taken for skin (the pink tulle of `0Q5A3610` could not be tried - no face there);
+  skin under coloured light or in deep shade missed (the hand in shade on `2.jpg` is); a piece of skin
+  smaller than 60u² dropped. The proper cure is a model that names body parts - he has such models
+  (Sapiens2 in Retouch Studio) and a video card; it cannot be run in the sandbox;
+- on the body only the tone and the smoothness are evened. Pimples, bruises and scratches are not
+  looked for there; moles, tattoos, jewellery stay;
+- at 100 the tone evens the lines of the neck and the blush of a cheek too; a glitter on an eyelid
+  turned into an orange dot with «Блиск» at 100 (`0Q5A3522`, the woman) - at the standard 30 it does not;
+- very short hair at a temple (the boy of `0Q5A0942`) counts as skin and is smoothed a little;
 - a thick dark hair (2 px on a face of 430 px) is taken for a lock and stays; thin ones are mended;
 - **thin hairs can stay at the standard 50.** The woman of `0Q5A3522` - his own trial frame, the one of
   `docs/AGENT_TEST.md` - has hairs across the cheek and across the forehead. At 50 the three found lie
   on the cheek, and the forehead is untouched. At 100 the group at the top of the forehead is mended
-  too (frame x 1620…1700, y 885…1005; four or five strokes; by the numbers of the layer the same group
-  is found at 75) and one fainter hair lower on the forehead stays. The man of that frame gets one
-  "hair" at 100 (none at 50 and 75): a short skin fold beside the corner of his mouth, softened over
-  466 px by 21 levels at most - a false find, a mild one. The standard value was left at 50: a higher
-  one was not tried on the other frames. Reply #45 tells him to move the slider and names the fold;
+  too (frame x 1620…1700, y 885…1005) and one fainter hair lower on the forehead stays. The man of
+  that frame gets one "hair" at 100: a short skin fold beside the corner of his mouth, softened;
 - where many hairs crossed a cheek, the mended skin looks a little smoother than the skin around;
 - a mended hair can leave a streak 2 to 3 levels LIGHTER than the skin beside it (the woman of
-  `0Q5A3522`, beside the nose, frame x 1685…1687, y 1121…1186; found only at five times enlargement).
-  The cause was not looked for: the ring around a hair is replaced as well, by the estimate;
-- small pimples in stubble and among freckles are skipped on purpose. The three last rules of a spot
-  cut the counts hard (the boy of `0Q5A0942` 13 → 1, the woman of `0Q5A3534` 12 → 1, the bald man of
-  `1` 20 → 7) and were judged by numbers and four pictures, not on every face: **the first thing to
-  ask him about is whether real pimples stay**;
-- only the face: the neck, hands and body are not touched. No reshaping, no wrinkles;
-- the faces of his frames were found on 22 of 25; against MediaPipe's own Face Mesh the landmarks lie
-  0.4 to 2.1 % of the face away (3.8 % on the profile `0Q5A3411`).
+  `0Q5A3522`, beside the nose; found only at five times enlargement). The cause was not looked for;
+- small pimples in stubble and among freckles are skipped on purpose. **Whether real pimples stay is
+  still not known: «Прищі не було на цій фото».** Ask again when he retouches a face that has some;
+- the kind of a person is a guess of a small network: right on all 15 faces of his frames, but a
+  child of 12 to 14, or a face turned away, can be named wrongly - the chip in the panel is the cure;
+- no reshaping, no wrinkles, no eyelashes, no lips, no hair. He asked for «по максимому функції»:
+  what would come next is in section 3, «Open questions».
 
 **Retouch Studio** - his other project, the one this replaces. Read on 2026-12-06 at commit `1575fae`
 of branch `arena/a26e3de8-retouch-studio` of `maliszahar/Retouch_Studio` (public; 154 commits, 88 ZIPs
@@ -3136,16 +3256,20 @@ It stays installed on his PC beside the new plugin; nothing of the new one touch
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #45 (2026-12-06). Two programs now. The
-cleaning: the last release is 4.24.0, untouched since. The retouch of faces, «Чистий Портрет Pro»:
-release 0.1.0, the first, sent with reply #45 - nothing of it has run in Photoshop._
+_Last updated: by the agent of the first session, after reply #46 (2026-12-06). Two programs. The
+cleaning: the last release is 4.24.0, untouched since. The retouch of people, «Чистий Портрет Pro»:
+0.1.0 ran in his Photoshop; 0.2.0, sent with reply #46, has not run there yet._
 
-**The newest thing (reply #45): «Чистий Портрет Pro» 0.1.0**, tag `cpp-v0.1.0`, a pre-release:
-`https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.1.0/CleanPortraitPro.zip` (1,861,655 bytes).
-All about it is in
-section 2, «The second product». He asked for it with a link to Retouch Studio (section 1, «after reply
-#44»). What comes next is his report - see «Open questions», the first entry. Until it comes, do not
-tune the engine further: the next facts are in his Photoshop, not here.
+**The newest thing (reply #46): «Чистий Портрет Pro» 0.2.0**, tag `cpp-v0.2.0`, a pre-release:
+`https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.2.0/CleanPortraitPro.zip` (40 files).
+It answers his message on 0.1.0 (section 1, «on 0.1.0»); all about it is in section 2, «The second
+product». What comes next is his report - see «Open questions», the entry on 0.2.0. Reply #46 came with
+a sheet of his frame `0Q5A0942` (the boy's cheek and ear; the belly at the standard sliders and at 100;
+the mother), shown in his viewer and never committed (`tools/portrait/owner_sheet.py`).
+
+Before it (reply #45): 0.1.0, tag `cpp-v0.1.0`,
+`https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.1.0/CleanPortraitPro.zip` (1,861,655 bytes) -
+the version that is installed on his PC until he installs 0.2.0.
 
 **On the table since 2026-12-06:** the owner wants ONE program - the cleaning, the retouch of each person,
 crop and more canvas - working outside Photoshop, opened from Lightroom, with no risk for the cleaning.
@@ -4192,23 +4316,38 @@ plugin is built here, in a new folder, the cleaning untouched («If he says «т
   do not say which model runs this chat (the system prompt forbids it; say that Arena uses different
   models). If the candidate saw things the key does not list, HE decides whether they are real - he
   is the retoucher. The key is never to be pasted into a chat with a candidate.
-- **«Чистий Портрет Pro» 0.1.0 (reply #45): everything about it in his Photoshop is unknown.** He said
-  «тут» with a link, and the plugin was built (section 2, «The second product»). Read his report for:
-  1. the installer - did `install_windows.bat` reach «ГОТОВО»? It runs a self-test on a real face, so
-     «Самоперевірка пройшла» means the engine works on his PC. If not: `server\install.log`;
-  2. the panel - is it under Plugins; did the button start the server (Photoshop may ask leave to open
-     `cleanportrait://`; the cleaning's button works the same way on his PC); how many seconds;
-  3. the layers - is there a group «Портрет N · Чистий Портрет» with its layers; does a SECOND press
-     replace them (the two calls never made before: `createLayerGroup`, `layer.delete`); are they in
-     the right place (a shift would mean `putPixels` with `targetBounds` behaves otherwise than in
-     the cleaning's «У виділенні», which uses it too);
-  4. the retouch - what is too strong, too weak, missed, spoiled. Ask for the frame and a screenshot;
-     «Known limits of 0.1.0» lists what to expect. First of all: do real pimples stay?
+- **«Чистий Портрет Pro» 0.2.0 (reply #46).** 0.1.0 worked in his Photoshop; of 0.2.0 nothing is known.
+  Read his report for:
+  1. the layers - is there ONE group «Ретуш · Чистий Портрет» with a layer for every slider, the
+     layers of the sliders in the mode «Лінійне світло» (Linear Light)? Or does the status line say
+     «Ретуш лягла ОДНИМ шаром»? Then his Photoshop refused the mode (section 2 says what happens);
+  2. the sliders - does the photo change when a slider is let go, and how fast? Does a History step
+     «Чистий Портрет: <повзунок> N» appear? Did he try the Opacity of a layer in the Layers panel?
+  3. the picture - a grey or dull patch over a face would mean a layer in Linear Light is shown as an
+     ordinary one; a face one level lighter or darker than its surroundings along the edge of a
+     layer would mean his Photoshop rounds 8-bit Linear Light otherwise than the stand-in (128);
+  4. the time of a press (the answer is 80 to 95 MB now) and the size of the saved PSD;
+  5. the skin of the body on HIS frames - what was taken for skin that is not, what skin was missed;
+     the belly of `0Q5A0942`: enough at the standard 60 / 50, or does he work at 100?
+  6. who is who - right or not; are the softer hands for a man and a child what he wants? The
+     numbers (`KIND_FACTORS`, `PLAN_FACTORS`) are the agent's guess: ask for his;
+  7. the cheek and the ear of the boy - is the line gone in his eyes?
+  8. still open from 0.1.0: do real pimples stay («Прищі не було на цій фото»)?
+  Asked of him in reply #46: **the list of the folder `D:\model AI fotoshop`** (he wrote «у нашій папці
+  з моделями є різні моделі подивись» - it is on his PC and cannot be seen from here). When it comes:
+  a model that names body parts or skin (Sapiens2 is what Retouch Studio used for its skin mask) would
+  replace `FrameSkin` - the weak part of 0.2.0 - but it needs Torch or ONNX Runtime with his video
+  card, weighs gigabytes, and CANNOT BE RUN IN THE SANDBOX: every version of it would be tried by him
+  only (he was told so in replies #44 and #46). Read the code of Retouch Studio that makes its skin
+  mask before proposing anything (`/tmp/rs` is gone with the sandbox: clone
+  `maliszahar/Retouch_Studio`, branch `arena/a26e3de8-retouch-studio`, READ ONLY).
+  «По максимому функції» - what 0.2.0 does NOT do and what each would take, as told to him:
+  pimples and bruises on the body (the spot search of the face, run on the body's skin - doable here);
+  wrinkles, lips, lashes, eyebrows (each a new rule on the landmarks - doable, each needs his frames);
+  the shape of a face or a body, hair, clothes (models, his video card - not runnable here);
+  the sliders followed WHILE dragged in the panel (section 2 says why not yet).
   Nothing of the cleaning may change while this goes on - his condition since 2026-12-06 («щоб не
   спортив нашу чистку»): `tests/portrait_checks.py setup` proves it, name it in every reply.
-  What he may ask next, and what it would take: the neck and hands (a skin mask beyond the face oval:
-  his advice texts in `docs/` name the models); a brush to add or take a spot by hand (he can already
-  erase on the layer); wrinkles and reshaping (not classical image arithmetic: a model, and a GPU).
 - **If he says «новий чат»**: give him, for the agent that passes, the starting pack in one message -
   the three advice texts (he has them as code blocks of replies #38 to #40), the link to
   `docs/STUDIO_PLAN.md`, and the rule that the repository of the cleaning is not connected to that chat.
@@ -5191,6 +5330,27 @@ or anything else that lives on the internet, facts can be READ; nothing heavy ca
     whether Lightroom shows them.
 
 ### Traps already paid for
+
+Of «Чистий Портрет Pro» 0.2.0 (2026-12-06), each cost a wrong picture or a wrong check:
+
+- `faces.read_picture` gives BGR, `retouch_frame` wants RGB, and `lay_over` returns FLOAT 0..1. A bench
+  script that forgets one of the three still runs and still finds "skin" - and every number is wrong;
+- a small island that fails the colour of skin (a pale mark, a mole) is a HOLE in a skin mask; the
+  skin around it is evened, the island is not, and it stands out more than before. It looked like a
+  blotch the correction had made; it was found by measuring the layers at that place (the change in
+  the middle of the "blotch" was exactly 0);
+- taking the middle band of a small loud thing away leaves a pale ring with the thing still in it;
+  switching the correction off around it leaves an island. The thing has to be left out of the
+  ANALYSIS, and the correction carried on under it (`calm_body`);
+- skin for a check must not be made by scaling RGB numbers: darker "skin" made that way is 7° yellower
+  in Lab and falls out of the hue of skin (`skin_of` in `portrait_checks.py` keeps the hue);
+- a request with megabytes of body that the server refuses on its HEADERS ends for the sender as a
+  broken connection, not as the 403 (the body was still on its way). The check of the refusals sends
+  a small photo;
+- the alpha of a layer made by `heal` must go with the mended pixels themselves, not with pixels
+  already mixed into the photo by that alpha - 0.1.0 applied the soft rim twice;
+- a centre of mass does not prove where a layer lies (what the layer of the eyes adds is not
+  symmetric); the fit of what it adds against the detail of the photo, at shifts of a pixel, does.
 
 - **`read_file` can show the picture it showed before when the path is the same** (2026-12-06, seen
   once for certain: the file on disk was new - other size, other checksum - and the picture was the

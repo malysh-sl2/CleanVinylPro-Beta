@@ -246,7 +246,8 @@ def cmd_install() -> int:
     say(f"Python: {sys.executable}  ({sys.version.split()[0]})")
     say(f"Папка програми: {ROOT_DIR}")
 
-    for name in ("face_detection_yunet_2023mar.onnx", "face_landmark_468.onnx"):
+    for name in ("face_detection_yunet_2023mar.onnx", "face_landmark_468.onnx", "age_gender_model-shard1",
+                 "age_gender_model-weights_manifest.json"):
         if not os.path.isfile(os.path.join(SERVER_DIR, "models", name)):
             say(f"[ПОМИЛКА] Немає файлу server\\models\\{name}. Розпакуйте архів програми ще раз - повністю.")
             return 1
