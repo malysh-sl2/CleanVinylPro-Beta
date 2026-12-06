@@ -129,7 +129,9 @@ def main(src, out):
         d.text((x + 50, y), text, font=f_leg, fill=(235, 235, 235))
         d.text((x + 50, y + 30), f"x {px}, y {py}", font=f_xy, fill=(150, 150, 150))
     d.text((xb, yb - 38), "Завдання 3: родимка до і після (×6)", font=f_cap, fill=rgb(RED))
-    d.text((xb, yb + ba[0].shape[0] + 10), f"Змінено {changed} пікселів поруч із нею. Решта фото — та сама.",
+    word = "піксель" if changed % 10 == 1 and changed % 100 != 11 else (
+        "пікселі" if changed % 10 in (2, 3, 4) and changed % 100 not in (12, 13, 14) else "пікселів")
+    d.text((xb, yb + ba[0].shape[0] + 10), f"Змінено {changed} {word} поруч із нею. Решта фото — та сама.",
            font=f_sub, fill=(190, 190, 190))
     # nothing may be drawn outside the picture or over another column
     longest = max(d.textlength(t, font=f_leg) for _n, p, t, *_ in PLACES if p == "w")
