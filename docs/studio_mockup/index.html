@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Вініл Студія — ескіз вікна</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <g id="i-move" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></g>
+    <g id="i-brush" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.500 3.500l-9.500 9.500"/><path d="M11 13c1.600.300 2.500 1.400 2.500 3 0 3-3.500 4.500-9.500 4 1.500-1 2-2 2-3.500C6 14.300 8.500 12.600 11 13z"/></g>
+    <g id="i-eraser" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4.500l6 6-8.500 8.500H7l-3.500-3.500z"/><path d="M9 9l6 6M11 19h9.500"/></g>
+    <g id="i-box" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/></g>
+    <g id="i-cursor" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 8.500-6.200 1.800L10.500 20z"/></g>
+    <g id="i-plus" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.500"/><path d="M12 8v8M8 12h8"/></g>
+    <g id="i-minus" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.500"/><path d="M8 12h8"/></g>
+    <g id="i-crop" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.500 2.500v15h15M2.500 6.500h15v15"/></g>
+    <g id="i-eye" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></g>
+    <g id="i-check" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></g>
+    <g id="i-right" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></g>
+    <g id="i-layers" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.500l9 4.500-9 4.500L3 8z"/><path d="M3 12l9 4.500 9-4.500M3 16l9 4.500 9-4.500"/></g>
+    <g id="i-size" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 15v5h-5M4 4l6.500 6.500M20 20l-6.500-6.500"/></g>
+    <g id="i-stack" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="7" width="13" height="13" rx="1.500"/><path d="M7.500 7V4h13v13h-4"/></g>
+    <g id="i-same" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.500"/><path d="M8 12.300l2.800 2.800L16 9.500"/></g>
+    <g id="i-redo" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500"/><path d="M19.500 3.500v4.500H15"/></g>
+    <g id="i-min" fill="none" stroke="currentColor" stroke-width="1.300"><path d="M7 12h10"/></g>
+    <g id="i-max" fill="none" stroke="currentColor" stroke-width="1.300"><rect x="7.500" y="7.500" width="9" height="9"/></g>
+    <g id="i-close" fill="none" stroke="currentColor" stroke-width="1.300"><path d="M7.500 7.500l9 9M16.500 7.500l-9 9"/></g>
+  </defs>
+</svg>
+
+<div class="sheet-head">
+  <h1>Вініл Студія <small>робоча назва · ескіз вікна</small></h1><br>
+  <div class="note">Це малюнок, а не програма: так вона виглядала б. Нічого з цього ще не зроблено.</div>
+  <div class="doors">
+    <div class="door"><b><span class="k">Lightroom</span>Edit In <svg class="inl" viewBox="0 0 24 24"><use href="#i-right"/></svg> Вініл Студія</b><span>Права кнопка на фото, «Редагувати в». Lightroom сам робить копію й передає її програмі.</span></div>
+    <div class="door"><b><span class="k">Photoshop</span>Кнопка «У Студію»</b><span>Відкрите фото переходить у вікно, шари повертаються назад. Панель чистки не чіпаємо.</span></div>
+    <div class="door"><b><span class="k">Файл</span>Перетягнути у вікно</b><span>JPEG, TIFF або PSD — без Lightroom і без Photoshop.</span></div>
+  </div>
+</div>
+
+<!-- ============================================================ 1. the backdrop -->
+<div class="step-cap"><div class="n">1</div><h2>Фон</h2><p>та сама чистка, що зараз у Photoshop: той самий рушій, ті самі пресети й повзунки</p><span class="draft">ескіз — програми ще немає</span></div>
+<div class="win" id="w1">
+  <div class="titlebar"><div class="disc"></div><span class="app">Вініл Студія</span><span class="file">— 0Q5A0942-Edit.tif</span>
+    <div class="wc"><i><svg width="24" height="24" viewBox="0 0 24 24"><use href="#i-min"/></svg></i><i><svg width="24" height="24" viewBox="0 0 24 24"><use href="#i-max"/></svg></i><i><svg width="24" height="24" viewBox="0 0 24 24"><use href="#i-close"/></svg></i></div></div>
+  <div class="steps">
+    <div class="tab on"><span class="num">1</span>Фон</div><div class="sep"></div>
+    <div class="tab"><span class="num">2</span>Люди</div><div class="sep"></div>
+    <div class="tab"><span class="num">3</span>Кадр</div>
+    <div class="meta"><div class="chip">Розмір<b>3840 × 5760</b></div><div class="chip"><b style="margin:0">16 біт</b></div><div class="chip"><b style="margin:0">sRGB</b></div></div>
+  </div>
+  <div class="body">
+    <div class="tools">
+      <div class="tool on"><svg viewBox="0 0 24 24"><use href="#i-move"/></svg>Рука</div>
+      <div class="tool"><svg viewBox="0 0 24 24"><use href="#i-brush"/></svg>Пензель</div>
+      <div class="tool"><svg viewBox="0 0 24 24"><use href="#i-eraser"/></svg>Гумка</div>
+      <div class="tool"><svg viewBox="0 0 24 24"><use href="#i-box"/></svg>Предмет</div>
+    </div>
+    <div class="view">
+      <div class="photo"><img src="assets/after.jpg" alt=""></div>
+      <div class="pill tl"><div class="b">До / Після</div><div class="b">Маска</div></div>
+      <div class="before"><img src="assets/before.jpg" alt=""><span>До — як знято</span></div>
+      <div class="pill bl"><div class="b">−</div><div class="t">Усе фото</div><div class="b">+</div></div>
+    </div>
+    <div class="side">
+      <h3>Чистка фону</h3>
+      <div class="card" style="padding:6px">
+        <div class="preset on">Дальній план<small>АВТО</small></div>
+        <div class="preset">Студія (Стандарт)</div>
+        <div class="preset">Ближній план</div>
+        <div class="preset">Делікатний</div>
+      </div>
+      <div class="tgs"><span class="tg on">Стійки</span><span class="tg on">Рівняти одяг</span><span class="tg on">Мікс</span><span class="tg">Дим</span></div>
+      <div class="card">
+        <div class="sl"><div class="cap"><span>Пил, крихти та волосся</span><b>75%</b></div><div class="tr"><i style="width:75%"></i><u style="left:75%"></u></div></div>
+        <div class="sl"><div class="cap"><span>Сліди взуття та розводи</span><b>65%</b></div><div class="tr"><i style="width:65%"></i><u style="left:65%"></u></div></div>
+        <div class="sl"><div class="cap"><span>Шов з’єднання вінілу</span><b>85%</b></div><div class="tr"><i style="width:85%"></i><u style="left:85%"></u></div></div>
+        <div class="sl"><div class="cap"><span>Захист моделі та країв</span><b>70%</b></div><div class="tr"><i style="width:70%"></i><u style="left:70%"></u></div></div>
+        <div class="sl"><div class="cap"><span>Збереження текстури вінілу</span><b>90%</b></div><div class="tr"><i style="width:90%"></i><u style="left:90%"></u></div></div>
+        <div class="sl"><div class="cap"><span>Сила рівняння одягу</span><b>45%</b></div><div class="tr"><i style="width:45%"></i><u style="left:45%"></u></div></div>
+      </div>
+      <div class="btn wide"><svg viewBox="0 0 24 24"><use href="#i-redo"/></svg>Перерахувати</div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="hint"><b>Пензель</b> — зафарбувати пляму · <b>Гумка</b> — лишити як є · <b>Предмет</b> — одне клацання по речі</div>
+    <div class="sp"></div>
+    <div class="btn">Відкрити у Photoshop</div><div class="btn pri">Зберегти в Lightroom</div>
+  </div>
+</div>
+
+<!-- ============================================================ 2. the people -->
+<div class="step-cap"><div class="n">2</div><h2>Люди</h2><p>кожна людина окремо: клацнули — і повзунки вже її</p><span class="draft">ескіз — програми ще немає</span></div>
+<div class="win" id="w2">
+  <div class="titlebar"><div class="disc"></div><span class="app">Вініл Студія</span><span class="file">— 0Q5A0942-Edit.tif</span>
+    <div class="wc"><i><svg width="24" height="24" viewBox="0 0 24 24"><use href="#i-min"/></svg></i><i><svg width="24" height="24" viewBox="0 0 24 24"><use href="#i-max"/></svg></i><i><svg width="24" height="24" viewBox="0 0 24 24"><use href="#i-close"/></svg></i></div></div>
+  <div class="steps">
+    <div class="tab done"><span class="num"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-check"/></svg></span>Фон</div><div class="sep"></div>
+    <div class="tab on"><span class="num">2</span>Люди</div><div class="sep"></div>
+    <div class="tab"><span class="num">3</span>Кадр</div>
+    <div class="meta"><div class="chip">Розмір<b>3840 × 5760</b></div><div class="chip"><b style="margin:0">16 біт</b></div><div class="chip"><b style="margin:0">sRGB</b></div></div>
+  </div>
+  <div class="body">
+    <div class="tools">
+      <div class="tool"><svg viewBox="0 0 24 24"><use href="#i-move"/></svg>Рука</div>
+      <div class="tool on"><svg viewBox="0 0 24 24"><use href="#i-cursor"/></svg>Людина</div>
+      <div class="gap"></div>
+      <div class="tool"><svg viewBox="0 0 24 24"><use href="#i-plus"/></svg>Додати</div>
+      <div class="tool"><svg viewBox="0 0 24 24"><use href="#i-minus"/></svg>Забрати</div>
+    </div>
+    <div class="view">
+      <div class="photo"><img src="assets/after.jpg" alt=""><img src="assets/people_1.png" alt="">
+        <div class="badge p1" style="left:44.6%;top:18.4%">1</div>
+        <div class="badge p2" style="left:66.6%;top:43.6%">2</div>
+      </div>
+      <div class="pill tl"><div class="b">До / Після</div><div class="b on">Контури</div></div>
+      <div class="pill bl"><div class="b">−</div><div class="t">Усе фото</div><div class="b">+</div></div>
+    </div>
+    <div class="side" style="gap:8px">
+      <h3>Люди на фото</h3>
+      <div class="person on"><img src="assets/face1.jpg" alt=""><div><div class="nm">Жінка</div><div class="ds">вибрана · клавіша 1</div></div><div class="dot" style="background:var(--amber);margin-left:auto">1</div><div class="eye" style="margin-left:6px"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div></div>
+      <div class="person"><img src="assets/face2.jpg" alt=""><div><div class="nm">Дитина</div><div class="ds">клавіша 2</div></div><div class="dot" style="background:var(--cyan);margin-left:auto">2</div><div class="eye" style="margin-left:6px"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div></div>
+      <div class="seg"><span class="on">Обличчя</span><span>Усе тіло</span><span>Усі разом</span></div>
+      <div class="grp">Шкіра<i></i></div>
+      <div class="sl" style="margin:2px 0"><div class="cap"><span>Прищі та плями</span><b>70</b></div><div class="tr"><i style="width:70%"></i><u style="left:70%"></u></div></div>
+      <div class="sl" style="margin:2px 0"><div class="cap"><span>Рівний тон</span><b>45</b></div><div class="tr"><i style="width:45%"></i><u style="left:45%"></u></div></div>
+      <div class="sl" style="margin:2px 0"><div class="cap"><span>Зморшки</span><b>30</b></div><div class="tr"><i style="width:30%"></i><u style="left:30%"></u></div></div>
+      <div class="sl" style="margin:2px 0"><div class="cap"><span>Під очима</span><b>40</b></div><div class="tr"><i style="width:40%"></i><u style="left:40%"></u></div></div>
+      <div class="grp">Очі та зуби<i></i></div>
+      <div class="sl" style="margin:2px 0"><div class="cap"><span>Очі яскравіші</span><b>20</b></div><div class="tr"><i style="width:20%"></i><u style="left:20%"></u></div></div>
+      <div class="sl" style="margin:2px 0"><div class="cap"><span>Зуби біліші</span><b>15</b></div><div class="tr"><i style="width:15%"></i><u style="left:15%"></u></div></div>
+      <div class="grp">Макіяж<i></i></div>
+      <div class="sl" style="margin:2px 0"><div class="cap"><span><span class="sw" style="background:#b8324a"></span>Губи</span><b>35</b></div><div class="tr"><i style="width:35%"></i><u style="left:35%"></u></div></div>
+      <div class="sl" style="margin:2px 0"><div class="cap"><span><span class="sw" style="background:#e08a86"></span>Рум’яна</span><b>20</b></div><div class="tr"><i style="width:20%"></i><u style="left:20%"></u></div></div>
+      <div class="btn wide" style="margin-top:4px">Ті самі числа — людині 2</div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="hint">Клацніть людину — перемкнутись <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">Tab</span> · <b>Не та рука?</b> Клацніть по ній — перейде до вибраної.</div>
+    <div class="sp"></div>
+    <div class="btn">Відкрити у Photoshop</div><div class="btn pri">Зберегти в Lightroom</div>
+  </div>
+</div>
+
+<!-- ============================================================ 3. the frame -->
+<div class="step-cap"><div class="n">3</div><h2>Кадр</h2><p>обрізати, вибрати формат, розширити — нове місце програма домальовує</p><span class="draft">ескіз — програми ще немає</span></div>
+<div class="win" id="w3">
+  <div class="titlebar"><div class="disc"></div><span class="app">Вініл Студія</span><span class="file">— 0Q5A0942-Edit.tif</span>
+    <div class="wc"><i><svg width="24" height="24" viewBox="0 0 24 24"><use href="#i-min"/></svg></i><i><svg width="24" height="24" viewBox="0 0 24 24"><use href="#i-max"/></svg></i><i><svg width="24" height="24" viewBox="0 0 24 24"><use href="#i-close"/></svg></i></div></div>
+  <div class="steps">
+    <div class="tab done"><span class="num"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-check"/></svg></span>Фон</div><div class="sep"></div>
+    <div class="tab done"><span class="num"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#i-check"/></svg></span>Люди</div><div class="sep"></div>
+    <div class="tab on"><span class="num">3</span>Кадр</div>
+    <div class="meta"><div class="chip">Розмір<b>4400 × 6160</b></div><div class="chip"><b style="margin:0">16 біт</b></div><div class="chip"><b style="margin:0">sRGB</b></div></div>
+  </div>
+  <div class="body">
+    <div class="tools">
+      <div class="tool"><svg viewBox="0 0 24 24"><use href="#i-move"/></svg>Рука</div>
+      <div class="tool on"><svg viewBox="0 0 24 24"><use href="#i-crop"/></svg>Рамка</div>
+    </div>
+    <div class="view">
+      <div class="canvas" style="top:49%">
+        <div class="ph"><img src="assets/after.jpg" alt=""></div>
+        <div class="thirds"></div><div class="frame"></div>
+        <div class="hd" style="left:0;top:0"></div><div class="hd" style="left:50%;top:0"></div><div class="hd" style="left:100%;top:0"></div>
+        <div class="hd" style="left:0;top:50%"></div><div class="hd" style="left:100%;top:50%"></div>
+        <div class="hd" style="left:0;top:100%"></div><div class="hd" style="left:50%;top:100%"></div><div class="hd" style="left:100%;top:100%"></div>
+        <div class="newtag" style="right:100%;top:50%;margin-right:14px;transform:translateY(-50%)">+360</div>
+        <div class="newtag" style="left:100%;top:50%;margin-left:14px;transform:translateY(-50%)">+200</div>
+        <div class="newtag" style="left:50%;bottom:100%;margin-bottom:13px;transform:translateX(-50%)">+250</div>
+        <div class="newtag" style="left:50%;top:100%;margin-top:13px;transform:translateX(-50%)">+150</div>
+      </div>
+      <div class="legend"><i></i>нове місце — буде домальовано</div>
+    </div>
+    <div class="side">
+      <h3>Формат</h3>
+      <div class="fmts"><div class="fmt">Вільно</div><div class="fmt">Як є</div><div class="fmt">2 : 3</div><div class="fmt on">5 : 7</div><div class="fmt">4 : 5</div><div class="fmt">1 : 1</div></div>
+      <div class="card"><div class="sizes"><span class="old">3840 × 5760</span><svg viewBox="0 0 24 24"><use href="#i-right"/></svg><span class="new">4400 × 6160 пкс</span></div></div>
+      <h3 style="margin-top:2px">Додано полотна, пкс</h3>
+      <div class="pads"><div class="pad">Зліва<b>360</b></div><div class="pad">Справа<b>200</b></div><div class="pad">Згори<b>250</b></div><div class="pad">Знизу<b>150</b></div></div>
+      <h3 style="margin-top:2px">Нове місце</h3>
+      <div class="opt on"><div class="rb"></div><div><b>Продовжити фон</b><span>Стіна й підлога, із зерном вінілу. Швидко.</span></div></div>
+      <div class="opt"><div class="rb"></div><div><b>Домалювати ШІ</b><span>Коли біля краю обрізані речі чи люди. Довше.</span></div></div>
+      <div class="btn pri wide">Домалювати нове місце</div>
+      <div class="sl off" style="margin:4px 0 0"><div class="cap"><span>Нахил</span><b>0,0°</b></div><div class="tr"><i style="width:50%"></i><u style="left:50%"></u></div></div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="hint"><b>Потягніть рамку за край фото</b> — нове місце програма домалює. Усередину — обріже.</div>
+    <div class="sp"></div>
+    <div class="btn">Відкрити у Photoshop</div><div class="btn pri">Зберегти в Lightroom</div>
+  </div>
+</div>
+
+<!-- ============================================================ 4. what lands in Photoshop -->
+<div class="step-cap"><div class="n">4</div><h2>Зберегти</h2><p>один файл із шарами: його відкриває Photoshop і показує Lightroom</p><span class="draft">ескіз — програми ще немає</span></div>
+<div class="out" id="w4">
+  <div class="ps">
+    <div class="tabs"><span class="on">Шари</span><span>Канали</span><span>Контури</span></div>
+    <div class="bar"><i>Звичайний</i><span>Непрозорість:</span><i>100%</i></div>
+    <div class="ly gr"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in"></div><div class="ar"></div><div class="fo"></div><div class="nm">2 · Дитина</div></div>
+    <div class="ly"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in2"></div><div class="th"><img src="assets/face2.jpg" alt=""></div><div class="nm">Шкіра обличчя</div></div>
+    <div class="ly gr"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in"></div><div class="ar"></div><div class="fo"></div><div class="nm">1 · Жінка</div></div>
+    <div class="ly"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in2"></div><div class="th"><i style="left:6px;top:11px;width:13px;height:6px;background:#b8324a"></i></div><div class="nm">Макіяж · губи</div><div class="op">35%</div></div>
+    <div class="ly"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in2"></div><div class="th"><i style="left:4px;top:7px;width:7px;height:5px;background:#dfe6ee"></i><i style="left:14px;top:7px;width:7px;height:5px;background:#dfe6ee"></i></div><div class="nm">Очі та зуби</div></div>
+    <div class="ly sel"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in2"></div><div class="th"><img src="assets/face1.jpg" alt=""></div><div class="mk"><i style="left:5px;top:3px;width:15px;height:19px"></i></div><div class="nm">Шкіра обличчя</div></div>
+    <div class="ly"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in2"></div><div class="th"><i style="left:7px;top:2px;width:12px;height:22px;background:#e2b79f"></i></div><div class="nm">Шкіра тіла</div></div>
+    <div class="ly"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in"></div><div class="th" style="background:#f4f4f4"><i style="left:3px;top:2px;width:19px;height:21px;border-radius:0;background:conic-gradient(#c9c9c9 0 25%,#fff 0 50%,#c9c9c9 0 75%,#fff 0) 0 0/8px 8px"></i></div><div class="nm">Нове місце (5:7)</div></div>
+    <div class="ly"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in"></div><div class="th"><i style="left:0;top:0;width:10px;height:26px;border-radius:0;background:#f4f4f4"></i></div><div class="nm">Чистий вініл (AI)</div></div>
+    <div class="ly" style="border-bottom:0"><div class="e"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg></div><div class="in"></div><div class="th"><img src="assets/before.jpg" alt=""></div><div class="nm">Фото</div></div>
+  </div>
+  <div class="facts">
+    <div class="fact"><div class="ic"><svg viewBox="0 0 24 24"><use href="#i-size"/></svg></div><b>Розмір і якість ті самі</b><span>Шари без зменшення, піксель у піксель. 16 біт лишаються 16 біт, профіль кольору той самий. Розмір змінює лише «Кадр».</span></div>
+    <div class="fact"><div class="ic"><svg viewBox="0 0 24 24"><use href="#i-layers"/></svg></div><b>Кожна людина — своя група</b><span>Слабша помада в однієї людини — це непрозорість одного шару. Нічого не перераховується.</span></div>
+    <div class="fact"><div class="ic"><svg viewBox="0 0 24 24"><use href="#i-stack"/></svg></div><b>Lightroom бачить результат</b><span>Файл лягає поруч з оригіналом — так само, як після Edit In Photoshop.</span></div>
+    <div class="fact"><div class="ic"><svg viewBox="0 0 24 24"><use href="#i-same"/></svg></div><b>Чистка лишається своя</b><span>Шар «Чистий вініл (AI)» робить той самий рушій, що й тепер. Панель у Photoshop працює як працювала.</span></div>
+  </div>
+</div>
+
+<div class="legal">Фото на малюнку — ваш кадр 0Q5A0942 і ваш же результат його чистки (версія 4.23.0). Контури людей обведено від руки, а не моделлю.
+  Числа на повзунках, назви зон і шарів — для прикладу.</div>
+
+</body>
+</html>

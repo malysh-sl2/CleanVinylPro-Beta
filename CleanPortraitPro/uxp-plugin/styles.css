@@ -1,0 +1,448 @@
+/* Чистий Портрет Pro - the panel. Only what Photoshop's UXP is known to draw (the same subset as the cleaning
+   plugin uses): flex, plain selectors, no :not(), no gradients. */
+:root {
+  --bg: #2b2b2b;
+  --card: #242424;
+  --border: #3d3d3d;
+  --border-soft: #353535;
+  --text: #ececec;
+  --muted: #a8a8a8;
+  --accent: #c9567f;
+  --accent-hover: #d96a92;
+  --green: #33b66f;
+  --red: #e35d5d;
+  --amber: #f0a43a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 11.5px;
+  line-height: 1.3;
+  overflow: hidden;
+}
+
+.panel-root {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.plugin-header {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  background: #303030;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.brand-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.brand-version {
+  margin-top: 1px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #d9a9bb;
+  white-space: nowrap;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+}
+
+.srv-pill {
+  display: flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 10px;
+  border: 1px solid #2f6b4a;
+  background: #1f3a2b;
+  color: #bff0d3;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.srv-pill.loading {
+  border-color: #6b5a2f;
+  background: #3a331f;
+  color: #f0dfb0;
+}
+
+.srv-pill.off {
+  border-color: #6b2f2f;
+  background: #3a1f1f;
+  color: #f0bfbf;
+}
+
+.srv-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  margin-right: 5px;
+}
+
+.srv-pill.loading .srv-dot {
+  background: var(--amber);
+}
+
+.srv-pill.off .srv-dot {
+  background: var(--red);
+}
+
+.play-btn {
+  margin-left: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid #3f8f5f;
+  background: #24573a;
+  color: #dfffe9;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.error-card {
+  display: none;
+  margin: 8px 10px 0 10px;
+  padding: 8px 9px;
+  border: 1px solid #7a3535;
+  border-radius: 5px;
+  background: #3a2020;
+}
+
+.error-card.shown {
+  display: block;
+}
+
+.err-head {
+  font-weight: 700;
+  color: #ffd0d0;
+  margin-bottom: 4px;
+}
+
+.err-body {
+  font-size: 10.5px;
+  color: #f0d8d8;
+  line-height: 1.4;
+}
+
+.err-actions {
+  display: flex;
+  margin-top: 7px;
+}
+
+.err-actions .btn-sec {
+  margin-right: 5px;
+}
+
+.panel-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.btn-primary {
+  width: 100%;
+  border: 1px solid #e58aaa;
+  border-radius: 5px;
+  padding: 10px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--accent);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-primary.is-disabled {
+  opacity: 0.55;
+  cursor: wait;
+  pointer-events: none;
+}
+
+.btn-row {
+  display: flex;
+  margin-top: 6px;
+}
+
+.btn-sec {
+  flex: 1;
+  border: 1px solid #6a5a62;
+  background: #3a3237;
+  color: #f3e9ee;
+  border-radius: 5px;
+  padding: 5px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.btn-row .btn-sec {
+  margin-right: 5px;
+}
+
+.btn-sec:hover {
+  background: #4a3f46;
+  border-color: #8a7480;
+}
+
+.btn-sec.active {
+  background: #7a3550;
+  border-color: #e58aaa;
+  color: #ffffff;
+}
+
+.btn-sec.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.btn-mini {
+  border: 1px solid #4a4a4a;
+  background: #303030;
+  color: #bdbdbd;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.btn-mini:hover {
+  background: #3a3a3a;
+  color: #e0e0e0;
+}
+
+.progress {
+  display: none;
+  margin-top: 8px;
+}
+
+.progress.shown {
+  display: block;
+}
+
+.progress-track {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  background: #121212;
+  border-radius: 3px;
+  border: 1px solid #3a3a3a;
+  overflow: hidden;
+}
+
+.progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: var(--accent);
+}
+
+.progress-text {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.status {
+  margin-top: 8px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  min-height: 14px;
+}
+
+.status.success {
+  color: #9fe0bb;
+}
+
+.status.error {
+  color: #ffb3b3;
+}
+
+.section {
+  margin-top: 10px;
+  padding: 8px 9px 4px 9px;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  background: var(--card);
+}
+
+.section-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #d9a9bb;
+  margin-bottom: 6px;
+}
+
+.section-note {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.slider-row {
+  margin-bottom: 7px;
+}
+
+.slider-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #dcdcdc;
+  margin-bottom: 2px;
+}
+
+.slider-val {
+  color: #ffffff;
+  font-weight: 600;
+  min-width: 22px;
+  text-align: right;
+}
+
+.slider-val.is-off {
+  color: #8a8a8a;
+}
+
+/* A slider that answers only to a drag (the same construction as in the cleaning plugin) */
+.cv-slider {
+  position: relative;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.cv-slider-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  background: #121212;
+  border-radius: 2px;
+  border: 1px solid #3a3a3a;
+}
+
+.cv-slider-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--accent);
+  border-radius: 2px;
+  width: 50%;
+}
+
+.cv-slider-thumb {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin-top: -5.5px;
+  margin-left: -5.5px;
+  border-radius: 50%;
+  background: #efefef;
+  border: 2px solid var(--accent-hover);
+  pointer-events: none;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.chip {
+  min-width: 26px;
+  height: 22px;
+  padding: 0 7px;
+  margin: 0 5px 5px 0;
+  border-radius: 11px;
+  border: 1px solid #5a5a5a;
+  background: #303030;
+  color: #9a9a9a;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.chip.on {
+  border-color: #e58aaa;
+  background: #7a3550;
+  color: #ffffff;
+}
+
+.hint {
+  margin-top: 10px;
+  font-size: 10px;
+  line-height: 1.45;
+  color: #9a9a9a;
+}
+
+/* Кого ретушувати: номер і слово «хто це» поруч */
+.person {
+  display: flex;
+  margin: 0 8px 0 0;
+}
+.chip.kind {
+  min-width: 52px;
+  font-weight: 400;
+  margin-left: -2px;
+}
+.chip.kind.on {
+  border-color: #7a6a70;
+  background: #4a3a40;
+  color: #f0e0e6;
+}
+.section-hint {
+  font-size: 10px;
+  line-height: 1.4;
+  color: #9a9a9a;
+  margin-bottom: 2px;
+}

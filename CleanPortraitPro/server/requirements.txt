@@ -1,0 +1,13 @@
+# The libraries of the server of «Чистий Портрет Pro». Nothing here needs a video card.
+#
+# Each upper bound is the newest version the checks were run with (2026-12-06: NumPy 2.4.6, OpenCV 5.1.0.95,
+# FastAPI 0.165.2, uvicorn 0.55.0), so pip installs what was tried and not something newer that nobody has run.
+# To lift a bound: make an environment from this file with the bound moved, run tests/portrait_checks.py
+# (with `install`) and tests/portrait_panel.test.js in it, and only then change the line.
+#
+# NumPy: 2.5 exists, but it has no build for Python 3.11 - the only Python the checks could be run with.
+# OpenCV: the engine was run with 4.10, 4.14 and 5.1 (the same faces, spots and hairs found with each).
+numpy>=2.0,<2.5
+opencv-python-headless>=4.10,<5.2
+fastapi>=0.115,<0.166
+uvicorn>=0.32,<0.56

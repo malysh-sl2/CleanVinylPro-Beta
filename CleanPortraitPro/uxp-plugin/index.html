@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <title>Чистий Портрет Pro</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="panel-root" id="panelRoot">
+    <div class="plugin-header">
+      <div class="brand-text">
+        <div class="brand-title">Чистий Портрет Pro</div>
+        <!-- версію вписує main.js із PLUGIN_VERSION: видно, яку версію встановлено -->
+        <div class="brand-version" id="brandVersion"></div>
+      </div>
+      <div class="header-right">
+        <div role="button" tabindex="0" class="srv-pill loading" id="srvPill" title="Натисніть, щоб перевірити сервер">
+          <span class="srv-dot"></span>
+          <span id="srvText">Перевірка...</span>
+        </div>
+        <div role="button" tabindex="0" class="play-btn" id="btnPlay" title="Запустити сервер" style="display:none">▶</div>
+      </div>
+    </div>
+
+    <!-- Сервер не відповідає: що зробити -->
+    <div class="error-card" id="errorCard">
+      <div class="err-head">Сервер не запущено</div>
+      <div class="err-body" id="errorBody"></div>
+      <div class="err-actions">
+        <div role="button" tabindex="0" class="btn-sec" id="btnRetryPlay">▶ Запустити</div>
+        <div role="button" tabindex="0" class="btn-sec" id="btnRecheck">↻ Перевірити</div>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <div role="button" tabindex="0" class="btn-primary" id="btnRun">Ретушувати обличчя</div>
+
+      <div class="btn-row">
+        <div role="button" tabindex="0" class="btn-sec" id="btnCompare" title="Вимикає і вмикає шари ретуші у Photoshop">До / Після</div>
+        <div role="button" tabindex="0" class="btn-sec" id="btnReset" title="Повертає всі повзунки до стандартних значень">Стандартні</div>
+      </div>
+
+      <div class="progress" id="progressBox">
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-text" id="progressText"></div>
+      </div>
+
+      <div class="status" id="statusBox"></div>
+
+      <!-- Хто на фото: з'являється після першого запуску на цьому фото -->
+      <div class="section" id="peopleSection" style="display:none">
+        <div class="section-title">Кого ретушувати <span class="section-note">(зліва направо)</span></div>
+        <div class="chips" id="peopleChips"></div>
+        <div class="section-hint">Номер — ретушувати чи пропустити. Слово поруч — кого бачить програма: клацніть, якщо вона помилилась. Дитині й чоловікові ретуш м'якша.</div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Прибрати <span class="section-note">— після кнопки</span></div>
+        <div class="slider-row" title="Чистка: прищі, червоні плями, дрібні темні цятки на обличчі. Родимки лишаються. Діє після кнопки «Ретушувати обличчя».">
+          <div class="slider-head"><span>Плями та прищі</span><span class="slider-val" id="val_spots">60</span></div>
+          <div class="cv-slider" id="sl_spots" data-key="spots"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+        <div class="slider-row" title="Окремі довгі волосини, що лежать на шкірі обличчя, темні й світлі. Пасма, чубчик, брови й вії лишаються; волосини поверх ока, брів і губ теж. Діє після кнопки «Ретушувати обличчя».">
+          <div class="slider-head"><span>Волосинки на шкірі</span><span class="slider-val" id="val_hairs">50</span></div>
+          <div class="cv-slider" id="sl_hairs" data-key="hairs"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Обличчя <span class="section-note">— одразу</span></div>
+        <div class="slider-row" title="Чистить шкіру, як ретушер: прибирає нерівності, горбики й плями кольору. Текстура шкіри (пори) і світло на обличчі лишаються.">
+          <div class="slider-head"><span>Рівний тон</span><span class="slider-val" id="val_tone">60</span></div>
+          <div class="cv-slider" id="sl_tone" data-key="tone"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+        <div class="slider-row" title="Приглушує саму текстуру шкіри — пори. Ретушер так не робить, тому стандартно 0. Для «напудреної» шкіри.">
+          <div class="slider-head"><span>Гладкість</span><span class="slider-val" id="val_smooth">0</span></div>
+          <div class="cv-slider" id="sl_smooth" data-key="smooth"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+        <div class="slider-row" title="Приглушує жирний блиск на лобі, носі та щоках. Стандартно 0: блиск — частина світлового малюнка.">
+          <div class="slider-head"><span>Блиск</span><span class="slider-val" id="val_shine">0</span></div>
+          <div class="cv-slider" id="sl_shine" data-key="shine"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+        <div class="slider-row" title="Висвітлює темну смугу під очима.">
+          <div class="slider-head"><span>Під очима</span><span class="slider-val" id="val_undereye">30</span></div>
+          <div class="cv-slider" id="sl_undereye" data-key="undereye"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Очі й зуби <span class="section-note">— одразу</span></div>
+        <div class="slider-row" title="Робить очі трохи яснішими та чіткішими.">
+          <div class="slider-head"><span>Очі</span><span class="slider-val" id="val_eyes">20</span></div>
+          <div class="cv-slider" id="sl_eyes" data-key="eyes"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+        <div class="slider-row" title="Прибирає жовтизну зубів і трохи їх висвітлює. Працює, коли зуби видно.">
+          <div class="slider-head"><span>Зуби</span><span class="slider-val" id="val_teeth">30</span></div>
+          <div class="cv-slider" id="sl_teeth" data-key="teeth"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Тіло <span class="section-note">— одразу</span></div>
+        <div class="slider-row" title="Шия, груди, живіт, руки, ноги: прибирає нерівності шкіри (розтяжки, «гусячу шкіру») і плями кольору. Текстура, світло й родимки лишаються.">
+          <div class="slider-head"><span>Рівний тон тіла</span><span class="slider-val" id="val_body_tone">60</span></div>
+          <div class="cv-slider" id="sl_body_tone" data-key="body_tone"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+        <div class="slider-row" title="Приглушує саму текстуру шкіри тіла. Стандартно 0.">
+          <div class="slider-head"><span>Гладкість тіла</span><span class="slider-val" id="val_body_smooth">0</span></div>
+          <div class="cv-slider" id="sl_body_smooth" data-key="body_smooth"><div class="cv-slider-track"><div class="cv-slider-fill"></div></div><div class="cv-slider-thumb"></div></div>
+        </div>
+      </div>
+
+      <div class="hint">
+        Повзунки «Обличчя», «Очі й зуби» та «Тіло» діють одразу, щойно відпустите мишу: кожен — це
+        непрозорість свого шару у Photoshop. «Плями» й «Волосинки» — що шукати: після них натисніть кнопку.
+        0 — цього не робити. Саме фото не змінюється.
+      </div>
+
+      <div class="btn-row">
+        <div role="button" tabindex="0" class="btn-mini" id="btnStop" title="Зупиняє сервер ретуші. Він запуститься сам, коли натиснете кнопку.">Зупинити сервер</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>
