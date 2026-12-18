@@ -47,6 +47,10 @@ written here and in the repository.
   | Python 3.12 | `C:\Users\malys\AppData\Local\Programs\Python\Python312` |
   | Python libraries, one copy for all versions (folder chosen by the agent) | `D:\model AI fotoshop\CleanVinyl_python_libs` |
 
+  Beside the program in `D:\Plugin Photoshop`, as he listed it on 2026-12-18: `CleanPortraitPro` and
+  `Retouch_Studio` (he wants to delete both - see the entry of that day), `Retouch0ne` (new, not made
+  here), `check.bat`.
+
 - Standing wishes, in his words:
   - one ZIP with the whole program in one folder ("зроби мені зіп з повністю цілою програмою");
   - models and libraries must never be downloaded a second time ("щоб не качало у різні версії");
@@ -1008,6 +1012,41 @@ written here and in the repository.
   And asked plainly for a list, he sent it at once and in full.
   Done in the same turn: 0.3.0 (section 2, «New in 0.3.0») and reply #47 with a sheet of that frame in
   three columns - before, his 0.2.0, now (`owner_sheet.py --was`).
+- **2026-12-18, his folders; «хочу видалити CleanPortraitPro Retouch_Studio»** (by the clock of the
+  sandbox; reply #47 was of 2026-12-06; one message, no file; NOT A WORD on 0.3.0). It is the output
+  of a `check.bat` that lies in `D:\Plugin Photoshop` - not written here; by what it looks for, the
+  work of an agent of another chat - and under it:
+  «хочу видалити CleanPortraitPro Retouch_Studio чи не спорте нам плагін»
+  What the listing shows:
+  - `D:\Plugin Photoshop` holds `CleanPortraitPro`, `CleanVinylPro2`, `Retouch_Studio`, `check.bat` and
+    a NEW folder **`Retouch0ne`** (with a zero). It was not made here and is in none of the
+    repositories this session can read (`malysh-sl2`; the public ones of `maliszahar`): most likely a
+    third attempt at the retouch, by an agent of another chat;
+  - `CleanPortraitPro` holds the unpacked program and three downloads of its ZIP (`CleanPortraitPro.zip`,
+    `… (1).zip`, `… (2).zip`). Which versions they are, and whether 0.3.0 was ever installed and
+    tried, is not known;
+  - `Retouch_Studio` holds its versions up to 2.0.39, its tests, and two archives of ANOTHER project
+    (`drone-command.zip`, `drone-command-arena-264200ad-drone-command.zip`);
+  - `D:\model AI fotoshop` holds nine things it did not hold on 2026-12-06 (section 2, «His folder of
+    models»), and still all that the cleaning needs: `bria-rmbg-2.0.onnx`, `lama_fp32.onnx`,
+    `CleanVinyl_python_libs`;
+  - its last block, «Sapiens / SAM31 found», finds those names inside `Retouch_Studio` only;
+  - three names came garbled (`?Ќ‘’ђ“Љ–?џ.txt` is `ІНСТРУКЦІЯ.txt`): the code page of his console,
+    cp866 shown as cp1251 - `name.encode("cp1251").decode("cp866")` reads them. The files are fine.
+  Read as: he clears the two older retouch programs off his PC and asks whether the cleaning survives.
+  «Наш плагін» was read as the cleaning - the one program of this chat he does not delete - and the
+  reply spoke of `Retouch0ne` too: it cannot be seen from here, and that was said.
+  Checked before answering (the facts are in section 2: «Removing the program from a PC», and the
+  paragraph on Retouch Studio): the cleaning names neither folder anywhere in its files; at run time
+  it reads its own folder and the three folders of `folders.ini` (`MODELS_DIR`, `LIBS_DIR`,
+  `PYTHON_DIR`), all outside the two; the folders beside its own are looked at by its INSTALLER only,
+  as places to copy a missing model or library from.
+  Answered (reply #48): yes, both may go, the cleaning is not harmed. How: uninstall the panels in
+  Creative Cloud («Чистий Портрет Pro …», «Retouch Studio», «Retouch Studio Retouch Lab» - NOT
+  «Чистий Вініл Pro 4.24.0»); close Photoshop; `stop_server.bat` and `STOP_LOCAL_ENGINE.bat`; RENAME
+  both folders; clean one photo; then delete. Leave `D:\model AI fotoshop` alone. Move the two
+  `drone-command` archives first if he needs them. Asked back: is «Чистий Портрет» given up, or only
+  cleared off the disk? Nothing was built or released in that turn.
 
 ## 2. What is in the repository
 
@@ -1167,6 +1206,22 @@ The name «Чистий Портрет Pro» stands in: `manifest.json` (name, p
 header), `main.js` (`PLUGIN_NAME`, the layer mark `OWN_MARK`, `HISTORY_NAME`, the texts), `server.py`
 (texts), the three `.bat`, `ІНСТРУКЦІЯ.txt`, `README.md`. The folder, the ids, the port and the scheme
 need not follow a new name - and must not change once he has installed it.
+
+**Removing the program from a PC** (he asked on 2026-12-18; there is no uninstaller). All it installs
+lies in its own folder, `server\.venv` included, but for two things:
+
+- the panel: Adobe's installer copied it into Photoshop's own store. It goes in Creative Cloud → Stock
+  & Marketplace → Plugins → Manage plugins → the three dots → Uninstall;
+- the registry key `HKCU\Software\Classes\cleanportrait`. It stays, and then names a `.vbs` that is
+  gone. Nothing but the panel ever opens `cleanportrait://`, so it is harmless once the panel is
+  uninstalled; with the panel left in place, a press of its button would have Windows Script Host
+  complain about the missing file (not tried).
+
+A running server keeps the folder locked: `stop_server.bat` first. The manual says «ВИДАЛЕННЯ» in two
+lines and names neither that step nor the key. If the program lives on: give `setup_env.py` an
+`uninstall` (stop the server, delete the key) and the manual three numbered steps. The cleaning is
+not touched by any of it: it names this folder nowhere, and the folders beside its own are read by
+its installer only (`other_install_roots` in `cvpaths.py`), never by its server.
 
 The files:
 
@@ -1590,6 +1645,24 @@ in the root of the repository, version 2.0.35, several agents):
   loaded anew at each press. Its engine listens on port 8765; its plugin id is
   `ua.agentmode.retouchstudio`.
 
+Read again on 2026-12-18 at commit `228b877` (of 2026-12-08) of the same branch, for his question about
+deleting it (section 1; his PC has 2.0.39):
+
+- since 2.0.36 the plugin is «Retouch Studio Retouch Lab», id `ua.agentmode.retouchstudio.retouchlab`;
+  up to 2.0.35 it was «Retouch Studio», `ua.agentmode.retouchstudio`. Two ids: both can be installed
+  side by side;
+- `REGISTER_START_BUTTON.bat` (`register_engine.ps1`) writes `HKCU\Software\Classes\retouchstudio`
+  (the command: `wscript.exe "<folder>\RS_ENGINE_HIDDEN_START.vbs"`) and deletes the login autostart
+  `RetouchStudioEngine` of older versions. The panel starts the engine when it OPENS: with the folder
+  gone and the panel still installed, every opening of the panel would ask Windows for a script that
+  is not there;
+- the engine runs on the system Python 3.12 of his profile - the one the cleaning's environment is
+  built on - with its libraries put in by `pip install --user`: they lie in his user profile, not in
+  the folder, and stay when the folder goes. Do not tell him to delete them: `Retouch0ne` may live on
+  them;
+- nothing of it is shared with the cleaning: other folder, port, plugin id, scheme; the cleaning's
+  libraries are an environment of their own in `LIBS_DIR`.
+
 **His folder of models** - `D:\model AI fotoshop`, as he listed it on 2026-12-06 (section 1, «on 0.2.0»).
 Nothing of it can be run or even seen from the sandbox; what a file IS, is read from its name:
 
@@ -1612,6 +1685,21 @@ Nothing of it can be run or even seen from the sandbox; what a file IS, is read 
   `pytorch_model.pt` (unknown) - people and things, depth: what Retouch Studio selects with. Not
   needed for the retouch of skin.
 
+On 2026-12-18 the folder held nine things more (section 1, the entry of that day). Other chats put them
+there; none was asked for, run or seen here, and what each IS, is again read from its name:
+
+- `bisenet_resnet_34.onnx` - BiSeNet face parsing: a face cut into skin, brows, eyes, nose, lips and
+  HAIR. **By its name, the mask of hair that «Known limits» waits for** (the hairs over an eye, the
+  fair lock taken for skin);
+- `segformer_b2_clothes.onnx` - SegFormer human parsing: clothes, hair, face, arms and legs;
+- `codeformer.onnx` - face restoration: it paints a face anew. Whether that can stand beside his
+  measure - the texture kept, the light kept - only he could say, on his frames;
+- `genderage.onnx`, `age_googlenet.onnx` - age and sex; `face_recognition_sface_2021dec.onnx` - SFace,
+  tells one face from another;
+- `yolo11n-pose.onnx`, `yolo11n-seg.onnx` - people: pose and outline. As far as the agent knows,
+  Ultralytics gives YOLO11 out under AGPL-3.0: have the licence checked before a program carries it;
+- a folder `ollama` - by its name, the store of Ollama (language models run on the PC).
+
 What using one of them takes: this program has its own small environment WITHOUT ONNX Runtime; the models
 would run through the libraries of the cleaning or through one more `pip install` (ONNX Runtime); the
 names and sizes of a model's inputs and outputs are not known here (a ten-line script for him to run
@@ -1621,7 +1709,8 @@ alone. Reply #47 offered it and asked which first: the hairs (LaMa) or the skin.
 What was taken from it: the YuNet model file; the facts that a UXP panel reaches a local server
 without any CORS header and that UXP silently drops CSS with `:not()` and `linear-gradient` (the panel
 check refuses both); and the lesson - a button that DOES the retouch first, tools for selecting later.
-It stays installed on his PC beside the new plugin; nothing of the new one touches it.
+It stays installed on his PC beside the new plugin; nothing of the new one touches it. (On 2026-12-18
+he wrote that he wants both it and this program off his PC: section 1.)
 
 ### What each version added
 
@@ -3529,12 +3618,22 @@ It stays installed on his PC beside the new plugin; nothing of the new one touch
 
 ## 3. Current state — update this at the end of every session
 
-_Last updated: by the agent of the first session, after reply #47 (2026-12-06). Two programs. The
+_Last updated: by the agent of the first session, after reply #48 (2026-12-18). Two programs. The
 cleaning: the last release is 4.24.0, untouched since. The retouch of people, «Чистий Портрет Pro»:
 0.1.0 and 0.2.0 ran in his Photoshop; he called the result of 0.2.0 «замилено»; 0.3.0, sent with reply
-#47, answers that and has not run there yet._
+#47, answers that - and he has said nothing about it. On 2026-12-18 he asked whether he may delete the
+folders `CleanPortraitPro` and `Retouch_Studio` from his PC: the portrait program may be given up. He
+was asked; he has not answered yet._
 
-**The newest thing (reply #47): «Чистий Портрет Pro» 0.3.0**, tag `cpp-v0.3.0`, a pre-release:
+**The newest thing (reply #48, 2026-12-18): an answer, no release.** He wants `CleanPortraitPro` and
+`Retouch_Studio` off his PC and asked whether that spoils «наш плагін» (section 1, the entry of that
+day). The answer, from the code: no - the cleaning takes nothing from either folder; the steps he got
+are in that entry. A new folder `Retouch0ne` lies beside the others on his PC: not ours, not seen.
+**Do not go on with the portrait program on your own.** Its last word is 0.3.0; whether he tried it is
+not known; he was asked whether the program is given up or only cleared off the disk («Open
+questions», the first entry on the portrait). If he comes back to it, all stands as reply #47 left it.
+
+Before it (reply #47): «Чистий Портрет Pro» 0.3.0, tag `cpp-v0.3.0`, a pre-release:
 `https://github.com/malysh-sl2/CleanVinylPro-Beta/raw/cpp-v0.3.0/CleanPortraitPro.zip` (40 files,
 2,262,420 bytes). It answers his verdict on 0.2.0 (section 1, «on 0.2.0»): the skin is cleaned by size,
 its texture and the light stay, the standard values are a retoucher's, light hairs are found (section 2,
@@ -4601,7 +4700,14 @@ plugin is built here, in a new folder, the cleaning untouched («If he says «т
   do not say which model runs this chat (the system prompt forbids it; say that Arena uses different
   models). If the candidate saw things the key does not list, HE decides whether they are real - he
   is the retoucher. The key is never to be pasted into a chat with a candidate.
-- **«Чистий Портрет Pro» 0.3.0 (reply #47).** Asked of him, in his own three words: is the texture of
+- **«Чистий Портрет Pro» - given up, or only cleared off his disk? (reply #48, 2026-12-18.)** He asked
+  whether he may delete its folder and that of Retouch Studio (section 1). Asked back in one line; no
+  answer yet. If he says it is given up: say so at the top of «The second product» and in `README.md`,
+  keep the releases and the code (the links he has must keep working), build nothing more on it. If
+  he only tidied up, or comes back with a verdict on 0.3.0: the entry below stands. If he asks about
+  `Retouch0ne`: it is not in this repository - ask him for what its agent wrote; do not guess.
+- **«Чистий Портрет Pro» 0.3.0 (reply #47).** No word on it has come (as of 2026-12-18).
+  Asked of him, in his own three words: is the texture of
   the skin there; is the light pattern there; is the cleaning enough at the standard values, or with
   «Рівний тон» at 100 - and which model first, LaMa for the hairs or the skin network. Read his answer
   for:
